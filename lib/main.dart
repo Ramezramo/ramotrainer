@@ -99,8 +99,9 @@ class AiService {
     String userAttempt,
   ) async {
     // Preprocess both in Dart before sending
-    String normalize(String s) =>
-        s.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), '');
+    String normalize(String s) => s
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
 
     final normalizedPhrase = normalize(originalPhrase);
     final normalizedAttempt = normalize(userAttempt);
@@ -195,14 +196,13 @@ class AiService {
     String context = '',
   ]) async {
     final contextLine = context.isNotEmpty ? '\nContext: $context\n' : '';
-    // Preprocess both answers in Dart before sending to AI
-    String normalize(String s) => s.toLowerCase().replaceAll(
-      RegExp(r'[^\w\s]'),
-      '',
-    ); // removes all punctuation
+ // Preprocess both answers in Dart before sending to AI
+String normalize(String s) => s
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
 
-    final normalizedCorrect = normalize(correct);
-    final normalizedUserAnswer = normalize(userAnswer);
+final normalizedCorrect = normalize(correct);
+final normalizedUserAnswer = normalize(userAnswer);
 
     final prompt =
         'You are a strict but fair language trainer marking an exercise.\n\n'

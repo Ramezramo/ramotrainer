@@ -56,8 +56,9 @@ class ConversationAiService {
     required String userInput,
   }) async {
     // Preprocess both in Dart before sending
-    String normalize(String s) =>
-        s.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), '');
+String normalize(String s) => s
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
 
     final normalizedExpected = normalize(expected);
     final normalizedUserInput = normalize(userInput);
