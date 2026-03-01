@@ -1,0 +1,859 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'main.dart';
+
+// ── Dictionary Entry Model ────────────────────────────────────────────────
+class DictionaryEntry {
+  final String word;
+  final String arabicTranslation;
+  final String? article; // der / die / das / null
+  final String exampleSentence;
+  final String exampleSentenceArabic;
+  final DateTime savedAt;
+
+  DictionaryEntry({
+    required this.word,
+    required this.arabicTranslation,
+    this.article,
+    required this.exampleSentence,
+    required this.exampleSentenceArabic,
+    required this.savedAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'word': word,
+        'arabicTranslation': arabicTranslation,
+        'article': article,
+        'exampleSentence': exampleSentence,
+        'exampleSentenceArabic': exampleSentenceArabic,
+        'savedAt': savedAt.toIso8601String(),
+      };
+
+  factory DictionaryEntry.fromJson(Map<String, dynamic> json) =>
+      DictionaryEntry(
+        word: json['word'] as String,
+        arabicTranslation: json['arabicTranslation'] as String,
+        article: json['article'] as String?,
+        exampleSentence: json['exampleSentence'] as String,
+        exampleSentenceArabic: json['exampleSentenceArabic'] as String,
+        savedAt: DateTime.parse(json['savedAt'] as String),
+      );
+}
+
+// ── Translation Result ────────────────────────────────────────────────────
+class TranslationResult {
+  final String word;
+  final String arabicTranslation;
+  final String? article;
+  final String exampleSentence;
+  final String exampleSentenceArabic;
+
+  TranslationResult({
+    required this.word,
+    required this.arabicTranslation,
+    this.article,
+    required this.exampleSentence,
+    required this.exampleSentenceArabic,
+  });
+}
+
+// ── Dictionary Service ────────────────────────────────────────────────────
+class DictionaryService {
+  static const _storageKey = 'phrase_trainer_dictionary';
+
+  // ── AI Translation ──────────────────────────────────────────────────────
+  static Future<TranslationResult> translate(String word) async {
+    final prompt =
+        'You are a German-Arabic dictionary assistant.\n\n'
+        'Translate the following German word to Arabic and provide grammar info.\n\n'
+        'Word: "$word"\n\n'
+        'Instructions:\n'
+        '- Determine if this word is a German noun. If yes, find its article (der/die/das).\n'
+        '- Translate the word to Arabic.\n'
+        '- Write one short, natural example sentence in German using this word.\n'
+        '- Translate that example sentence to Arabic.\n'
+        '- If the word is not German or not a real word, still do your best.\n\n'
+        'Respond ONLY in this exact JSON format (no extra text, no markdown):\n'
+        '{\n'
+        '  "article": "der" or "die" or "das" or null,\n'
+        '  "arabic": "Arabic translation here",\n'
+        '  "example_de": "Example sentence in German",\n'
+        '  "example_ar": "Arabic translation of the example"\n'
+        '}';
+
+    final url = Uri.parse(
+        '${AppConfig.baseUrl}/v1beta/models/gemini-pro:generateContent');
+    final body = jsonEncode({
+      'contents': [
+        {
+          'parts': [
+            {'text': prompt}
+          ]
+        }
+      ]
+    });
+
+    try {
+      final response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: body,
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final text = _extractText(data);
+      if (text.isEmpty) throw Exception('Empty response');
+
+      return _parseTranslation(word, text);
+    } catch (e) {
+      // Fallback
+      return TranslationResult(
+        word: word,
+        arabicTranslation: '(ترجمة غير متاحة)',
+        article: null,
+        exampleSentence: 'Server offline.',
+        exampleSentenceArabic: 'الخادم غير متصل.',
+      );
+    }
+  }
+
+  static String _extractText(Map<String, dynamic> data) {
+    try {
+      final c = data['candidates'] as List?;
+      if (c != null && c.isNotEmpty) {
+        final p = c[0]['content']['parts'] as List?;
+        if (p != null) {
+          return p.whereType<Map>().map((x) => x['text']?.toString() ?? '').join().trim();
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  static TranslationResult _parseTranslation(String word, String raw) {
+    try {
+      // Strip markdown code fences if present
+      var text = raw.trim();
+      text = text.replaceAll(RegExp(r'```json\s*'), '').replaceAll(RegExp(r'```\s*'), '').trim();
+
+      final json = jsonDecode(text) as Map<String, dynamic>;
+      return TranslationResult(
+        word: word,
+        arabicTranslation: json['arabic'] as String? ?? '—',
+        article: json['article'] as String?,
+        exampleSentence: json['example_de'] as String? ?? '—',
+        exampleSentenceArabic: json['example_ar'] as String? ?? '—',
+      );
+    } catch (_) {
+      return TranslationResult(
+        word: word,
+        arabicTranslation: '(خطأ في التحليل)',
+        article: null,
+        exampleSentence: raw.length > 100 ? raw.substring(0, 100) : raw,
+        exampleSentenceArabic: '—',
+      );
+    }
+  }
+
+  // ── Local Storage ───────────────────────────────────────────────────────
+  static Future<List<DictionaryEntry>> loadDictionary() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null) return [];
+      final list = jsonDecode(raw) as List;
+      return list.map((e) => DictionaryEntry.fromJson(e as Map<String, dynamic>)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveEntry(TranslationResult result) async {
+    final existing = await loadDictionary();
+    // Remove duplicate if word already saved
+    existing.removeWhere((e) => e.word.toLowerCase() == result.word.toLowerCase());
+    final entry = DictionaryEntry(
+      word: result.word,
+      arabicTranslation: result.arabicTranslation,
+      article: result.article,
+      exampleSentence: result.exampleSentence,
+      exampleSentenceArabic: result.exampleSentenceArabic,
+      savedAt: DateTime.now(),
+    );
+    existing.insert(0, entry); // newest first
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
+  }
+
+  static Future<void> deleteEntry(String word) async {
+    final existing = await loadDictionary();
+    existing.removeWhere((e) => e.word.toLowerCase() == word.toLowerCase());
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
+  }
+
+  static Future<bool> isInDictionary(String word) async {
+    final existing = await loadDictionary();
+    return existing.any((e) => e.word.toLowerCase() == word.toLowerCase());
+  }
+}
+
+// ── Tappable Word Text Widget ─────────────────────────────────────────────
+/// Wraps a sentence so each word is individually tappable.
+class TappableWordText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  final WrapAlignment alignment;
+
+  const TappableWordText({
+    super.key,
+    required this.text,
+    this.style,
+    this.alignment = WrapAlignment.start,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final words = text.split(' ');
+    return Wrap(
+      spacing: 4,
+      runSpacing: 2,
+      alignment: alignment,
+      children: words.map((word) {
+        // Strip punctuation for lookup but display original
+        final clean = word.replaceAll(RegExp(r'[.,!?;:"()]'), '').trim();
+        if (clean.isEmpty) return Text(word, style: style);
+        return GestureDetector(
+          onLongPress: () => _showTranslationPopup(context, clean, word),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+            child: Text(word, style: style),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  void _showTranslationPopup(BuildContext context, String cleanWord, String displayWord) {
+    showDialog(
+      context: context,
+      builder: (ctx) => WordTranslationDialog(word: cleanWord),
+    );
+  }
+}
+
+// ── Word Translation Dialog ───────────────────────────────────────────────
+class WordTranslationDialog extends StatefulWidget {
+  final String word;
+  const WordTranslationDialog({super.key, required this.word});
+
+  @override
+  State<WordTranslationDialog> createState() => _WordTranslationDialogState();
+}
+
+class _WordTranslationDialogState extends State<WordTranslationDialog> {
+  TranslationResult? _result;
+  bool _loading = true;
+  bool _saved = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _translate();
+  }
+
+  Future<void> _translate() async {
+    try {
+      final result = await DictionaryService.translate(widget.word);
+      final alreadySaved = await DictionaryService.isInDictionary(widget.word);
+      if (mounted) {
+        setState(() {
+          _result = result;
+          _loading = false;
+          _saved = alreadySaved;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleSave() async {
+    if (_result == null) return;
+    if (_saved) {
+      await DictionaryService.deleteEntry(widget.word);
+      if (mounted) setState(() => _saved = false);
+    } else {
+      await DictionaryService.saveEntry(_result!);
+      if (mounted) setState(() => _saved = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return Dialog(
+      backgroundColor: cs.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header row
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_result?.article != null)
+                        Text(
+                          _result!.article!,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: _articleColor(_result!.article!, cs),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      Text(
+                        widget.word,
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: cs.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(Icons.close, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            if (_loading)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Column(
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 12),
+                      Text('Translating...', style: TextStyle(color: cs.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+              )
+            else if (_error != null)
+              Text('Error: $_error', style: const TextStyle(color: Colors.red))
+            else if (_result != null) ...[
+              // Arabic translation (RTL)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer.withOpacity(0.4),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Text(
+                    _result!.arabicTranslation,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: cs.primary,
+                    ),
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Example sentence
+              Text(
+                'Example:',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cs.surface.withOpacity(0.6),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: cs.outline.withOpacity(0.3)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _result!.exampleSentence,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: cs.onSurface,
+                        height: 1.5,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Text(
+                        _result!.exampleSentenceArabic,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Save button
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _toggleSave,
+                  icon: Icon(_saved ? Icons.bookmark : Icons.bookmark_border, size: 18),
+                  label: Text(_saved ? 'Saved to Dictionary' : 'Save to Dictionary'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _saved ? Colors.green : cs.primary,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color _articleColor(String article, ColorScheme cs) {
+    switch (article.toLowerCase()) {
+      case 'der': return Colors.blue;
+      case 'die': return Colors.pink;
+      case 'das': return Colors.green;
+      default: return cs.primary;
+    }
+  }
+}
+
+// ── Dictionary Screen ─────────────────────────────────────────────────────
+class DictionaryScreen extends StatefulWidget {
+  const DictionaryScreen({super.key});
+
+  @override
+  State<DictionaryScreen> createState() => _DictionaryScreenState();
+}
+
+class _DictionaryScreenState extends State<DictionaryScreen> {
+  List<DictionaryEntry> _entries = [];
+  bool _loading = true;
+  String _search = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final entries = await DictionaryService.loadDictionary();
+    if (mounted) setState(() { _entries = entries; _loading = false; });
+  }
+
+  Future<void> _delete(String word) async {
+    await DictionaryService.deleteEntry(word);
+    await _load();
+  }
+
+  List<DictionaryEntry> get _filtered {
+    if (_search.isEmpty) return _entries;
+    final q = _search.toLowerCase();
+    return _entries.where((e) =>
+      e.word.toLowerCase().contains(q) ||
+      e.arabicTranslation.contains(q)
+    ).toList();
+  }
+
+  Color _articleColor(String? article) {
+    switch (article?.toLowerCase()) {
+      case 'der': return Colors.blue;
+      case 'die': return Colors.pink;
+      case 'das': return Colors.green;
+      default: return Colors.grey;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      backgroundColor: cs.surface,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Row(children: [
+          Icon(Icons.menu_book_rounded, color: cs.primary, size: 22),
+          const SizedBox(width: 8),
+          const Text('My Dictionary', style: TextStyle(fontWeight: FontWeight.bold)),
+        ]),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: Text(
+                '${_entries.length} words',
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Search bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: TextField(
+              onChanged: (v) => setState(() => _search = v),
+              style: TextStyle(color: cs.onSurface),
+              decoration: InputDecoration(
+                hintText: 'Search words...',
+                hintStyle: TextStyle(color: cs.onSurfaceVariant),
+                prefixIcon: Icon(Icons.search, color: cs.onSurfaceVariant, size: 20),
+                filled: true,
+                fillColor: cs.surfaceContainerHighest,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ),
+
+          // Legend
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                _ArticlePill('der', Colors.blue),
+                const SizedBox(width: 8),
+                _ArticlePill('die', Colors.pink),
+                const SizedBox(width: 8),
+                _ArticlePill('das', Colors.green),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _filtered.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.menu_book_outlined,
+                                size: 64, color: cs.onSurfaceVariant.withOpacity(0.4)),
+                            const SizedBox(height: 16),
+                            Text(
+                              _search.isNotEmpty
+                                  ? 'No results for "$_search"'
+                                  : 'No words saved yet.\nLong-press any word to translate & save!',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: cs.onSurfaceVariant, fontSize: 14, height: 1.6),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        itemCount: _filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, i) {
+                          final entry = _filtered[i];
+                          return Dismissible(
+                            key: Key(entry.word),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 20),
+                              decoration: BoxDecoration(
+                                color: Colors.red.withOpacity(0.8),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: const Icon(Icons.delete_outline, color: Colors.white),
+                            ),
+                            onDismissed: (_) => _delete(entry.word),
+                            child: GestureDetector(
+                              onTap: () => showDialog(
+                                context: context,
+                                builder: (_) => _DictionaryEntryDialog(entry: entry),
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: cs.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Row(
+                                  children: [
+                                    // Article badge
+                                    if (entry.article != null)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: _articleColor(entry.article)
+                                              .withOpacity(0.15),
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(
+                                            color: _articleColor(entry.article)
+                                                .withOpacity(0.5),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          entry.article!,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: _articleColor(entry.article),
+                                          ),
+                                        ),
+                                      ),
+                                    if (entry.article != null) const SizedBox(width: 10),
+                                    // Word
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            entry.word,
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                              color: cs.onSurface,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            entry.exampleSentence,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: cs.onSurfaceVariant,
+                                              fontStyle: FontStyle.italic,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    // Arabic
+                                    Directionality(
+                                      textDirection: TextDirection.rtl,
+                                      child: Text(
+                                        entry.arabicTranslation,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          color: cs.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArticlePill extends StatelessWidget {
+  final String article;
+  final Color color;
+  const _ArticlePill(this.article, this.color);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.4)),
+      ),
+      child: Text(article,
+          style: TextStyle(
+              fontSize: 11, fontWeight: FontWeight.bold, color: color)),
+    );
+  }
+}
+
+// ── Dictionary Entry Detail Dialog ────────────────────────────────────────
+class _DictionaryEntryDialog extends StatelessWidget {
+  final DictionaryEntry entry;
+  const _DictionaryEntryDialog({required this.entry});
+
+  Color _articleColor(String? article) {
+    switch (article?.toLowerCase()) {
+      case 'der': return Colors.blue;
+      case 'die': return Colors.pink;
+      case 'das': return Colors.green;
+      default: return Colors.grey;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Dialog(
+      backgroundColor: cs.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (entry.article != null)
+                        Text(entry.article!,
+                            style: TextStyle(
+                                fontSize: 13,
+                                color: _articleColor(entry.article),
+                                fontWeight: FontWeight.w600)),
+                      Text(entry.word,
+                          style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: cs.onSurface)),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(Icons.close, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: cs.primaryContainer.withOpacity(0.4),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Text(entry.arabicTranslation,
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: cs.primary),
+                    textAlign: TextAlign.right),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('Example:',
+                style: TextStyle(
+                    fontSize: 11,
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: cs.surface.withOpacity(0.6),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: cs.outline.withOpacity(0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(entry.exampleSentence,
+                      style: TextStyle(
+                          fontSize: 14,
+                          color: cs.onSurface,
+                          height: 1.5,
+                          fontStyle: FontStyle.italic)),
+                  const SizedBox(height: 6),
+                  Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Text(entry.exampleSentenceArabic,
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: cs.onSurfaceVariant,
+                            height: 1.4),
+                        textAlign: TextAlign.right),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Saved: ${_formatDate(entry.savedAt)}',
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatDate(DateTime dt) {
+    return '${dt.day}/${dt.month}/${dt.year}';
+  }
+}
