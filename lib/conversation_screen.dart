@@ -12,10 +12,6 @@ const String kDefaultPhrase =
     'verschiedenen Programmen und habe praktische Erfahrung in der Anwendungsentwicklung. '
     'Deshalb lerne ich neue Software und Systeme – wie CRM-Tools oder Ticketing-Systeme – sehr schnell';
 
-class _ConvConfig {
-  static String get baseUrl => AppConfig.baseUrl;
-}
-
 // ── Models ────────────────────────────────────────────────────────────────
 class ScriptLine {
   final String role; // 'A' or 'B'
@@ -23,16 +19,18 @@ class ScriptLine {
   ScriptLine(this.role, this.text);
 }
 
+enum MessageType { user, ai, coaching, translationHint }
+
 class ChatMessage {
   final String text;
-  final bool isUser;
-  final bool isCoaching;
+  final MessageType type;
   final DateTime time;
-  ChatMessage({
-    required this.text,
-    required this.isUser,
-    this.isCoaching = false,
-  }) : time = DateTime.now();
+
+  ChatMessage({required this.text, required this.type}) : time = DateTime.now();
+
+  bool get isUser => type == MessageType.user;
+  bool get isCoaching => type == MessageType.coaching;
+  bool get isTranslationHint => type == MessageType.translationHint;
 }
 
 // ── Script parser ─────────────────────────────────────────────────────────
@@ -51,53 +49,65 @@ List<ScriptLine> parseScript(String script) {
 
 // ── AI Service ────────────────────────────────────────────────────────────
 class ConversationAiService {
+  static String _extractText(Map<String, dynamic> data) {
+    try {
+      final c = data['candidates'] as List?;
+      if (c != null && c.isNotEmpty) {
+        final p = c[0]['content']['parts'] as List?;
+        if (p != null) {
+          return p
+              .whereType<Map>()
+              .map((x) => x['text']?.toString() ?? '')
+              .join()
+              .trim();
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
   static Future<(bool, String)> evaluate({
     required String expected,
     required String userInput,
   }) async {
-    // Preprocess both in Dart before sending
-String normalize(String s) => s
-    .toLowerCase()
-    .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
+    String normalize(String s) => s
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
 
     final normalizedExpected = normalize(expected);
     final normalizedUserInput = normalize(userInput);
 
     final prompt =
         'You are a strict language coach evaluating a learner\'s spoken line in a conversation exercise.\n\n'
-        'Expected line (already cleaned — lowercased, no punctuation): "$normalizedExpected"\n'
-        'Learner said (already cleaned — lowercased, no punctuation): "$normalizedUserInput"\n\n'
-        'Both have already been normalized. Do NOT penalize capitalization or punctuation under any circumstances.\n\n'
-        'Evaluation rules — read carefully:\n'
-        '\n'
+        'Expected line (already cleaned): "$normalizedExpected"\n'
+        'Learner said (already cleaned): "$normalizedUserInput"\n\n'
+        'Do NOT penalize capitalization or punctuation.\n\n'
         'Mark CORRECT only if ALL of these are true:\n'
-        '- All key words and vocabulary from the expected line are present (correct spelling required)\n'
-        '- No grammatical errors: correct verb conjugation, correct articles (der/die/das/den), correct word endings\n'
-        '- The meaning matches the expected line\n'
-        '- Minor differences in word order are acceptable\n'
-        '\n'
+        '- All key words are present with correct spelling\n'
+        '- No grammatical errors (verb form, articles, word endings)\n'
+        '- The meaning matches\n'
+        '- Minor word order differences are OK\n\n'
         'Mark WRONG if ANY of these are true:\n'
-        '- Spelling mistakes on key words (e.g. "praktishe" instead of "praktische", "efahrung" instead of "erfahrung")\n'
-        '- Wrong or missing articles (e.g. "der" instead of "die")\n'
-        '- Wrong verb form (e.g. "ich bin" instead of "ich habe")\n'
-        '- Missing important words from the expected line\n'
-        '- The meaning is clearly different\n'
-        '\n'
-        'Respond ONLY in this exact format (no extra text):\n'
+        '- Spelling mistakes on key words\n'
+        '- Wrong or missing articles\n'
+        '- Wrong verb form\n'
+        '- Missing important words\n'
+        '- Meaning is clearly different\n\n'
+        'Respond ONLY in this exact format:\n'
         'RESULT: CORRECT\n'
         'FEEDBACK: [one short encouraging line in the same language as the expected line]\n\n'
         'or\n\n'
         'RESULT: WRONG\n'
-        'FEEDBACK: [one short line naming exactly which word was spelled wrong or which grammar rule was broken, in the same language as the expected line]';
+        'FEEDBACK: [one short line naming exactly what was wrong, in the same language as the expected line]';
+
     final url = Uri.parse(
-      '${_ConvConfig.baseUrl}/v1beta/models/$_kModelName:generateContent',
-    );
+        '${AppConfig.baseUrl}/v1beta/models/$_kModelName:generateContent');
     final body = jsonEncode({
       'contents': [
         {
           'role': 'user',
           'parts': [
-            {'text': prompt},
+            {'text': prompt}
           ],
         },
       ],
@@ -105,14 +115,12 @@ String normalize(String s) => s
 
     try {
       final response = await http
-          .post(
-            url,
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: body,
-          )
+          .post(url,
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: body)
           .timeout(const Duration(seconds: 30));
       if (response.statusCode != 200)
         throw Exception('HTTP ${response.statusCode}');
@@ -138,22 +146,6 @@ String normalize(String s) => s
     );
   }
 
-  static String _extractText(Map<String, dynamic> data) {
-    try {
-      final c = data['candidates'] as List?;
-      if (c != null && c.isNotEmpty) {
-        final p = c[0]['content']['parts'] as List?;
-        if (p != null)
-          return p
-              .whereType<Map>()
-              .map((x) => x['text']?.toString() ?? '')
-              .join()
-              .trim();
-      }
-    } catch (_) {}
-    return '';
-  }
-
   static (bool, String) _parseResult(String r) {
     final isOk = r.toUpperCase().contains('RESULT: CORRECT');
     String fb = isOk ? 'Great job!' : 'Not quite right.';
@@ -167,47 +159,38 @@ String normalize(String s) => s
 
   static Future<String> generateScriptFromText(String text) async {
     final prompt =
-        'I have a text that I want to practice as a conversation.\n\n'
-        'Please read the text below and convert it into a realistic dialogue between two people (A and B) '
-        'that naturally covers all the key ideas and vocabulary from the text.\n\n'
-        'Rules for the conversation:\n'
-        '- B always speaks FIRST — B opens the conversation with a greeting or question\n'
-        '- A is the person I will practice (the learner / candidate / customer / speaker)\n'
-        '- B is the other person (interviewer / colleague / teacher etc.) '
-        '— choose the most natural role based on the text\n'
-        '- Each line must start with either A: or B:\n'
-        '- Each line should be one sentence or two at most — keep it natural and spoken\n'
-        '- A\'s lines must use ONLY words, phrases, and ideas that appear in the original text — do NOT invent new information, examples, or details\n'
-        '- B\'s lines are questions or short reactions that guide A to say the content of the text\n'
-        '- Cover ALL the important vocabulary and ideas from the text across A\'s lines — do not skip anything\n'
-        '- Use the SAME LANGUAGE as the text\n'
-        '- The conversation should have between 10 and 20 lines total\n'
-        '- Output ONLY the A: and B: lines — no title, no explanation, nothing else\n\n'
-        'Here is my text:\n\n$text';
+        'Convert the text below into a realistic dialogue between two people (A and B).\n\n'
+        'Rules:\n'
+        '- B always speaks FIRST\n'
+        '- A is the learner — use ONLY words/ideas from the original text in A\'s lines\n'
+        '- B asks questions/reactions to guide A\n'
+        '- Each line starts with A: or B:\n'
+        '- One or two sentences per line max\n'
+        '- Same language as the text\n'
+        '- 10 to 20 lines total\n'
+        '- Output ONLY the A:/B: lines, nothing else\n\n'
+        'Text:\n\n$text';
 
     final url = Uri.parse(
-      '${_ConvConfig.baseUrl}/v1beta/models/$_kModelName:generateContent',
-    );
+        '${AppConfig.baseUrl}/v1beta/models/$_kModelName:generateContent');
     final body = jsonEncode({
       'contents': [
         {
           'role': 'user',
           'parts': [
-            {'text': prompt},
+            {'text': prompt}
           ],
         },
       ],
     });
 
     final response = await http
-        .post(
-          url,
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: body,
-        )
+        .post(url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: body)
         .timeout(const Duration(seconds: 60));
 
     if (response.statusCode != 200)
@@ -221,6 +204,7 @@ String normalize(String s) => s
 class ConversationSetupScreen extends StatefulWidget {
   final String? initialPhrase;
   const ConversationSetupScreen({super.key, this.initialPhrase});
+
   @override
   State<ConversationSetupScreen> createState() =>
       _ConversationSetupScreenState();
@@ -238,9 +222,8 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
     });
     try {
       final phraseToUse = widget.initialPhrase ?? kDefaultPhrase;
-      final script = await ConversationAiService.generateScriptFromText(
-        phraseToUse,
-      );
+      final script =
+          await ConversationAiService.generateScriptFromText(phraseToUse);
       if (mounted) setState(() => _scriptController.text = script);
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not generate: $e');
@@ -287,20 +270,16 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
           children: [
             Icon(Icons.forum_rounded, color: cs.primary, size: 22),
             const SizedBox(width: 8),
-            const Text(
-              'Conversation Practice',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+            const Text('Conversation Practice',
+                style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
         actions: [
           IconButton(
             icon: Icon(Icons.menu_book_rounded, color: cs.primary),
             tooltip: 'My Dictionary',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const DictionaryScreen()),
-            ),
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const DictionaryScreen())),
           ),
         ],
       ),
@@ -318,16 +297,15 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                   border: Border.all(color: cs.primary.withOpacity(0.3)),
                 ),
                 child: Text(
-                  '1. Paste your A: / B: script, or tap "Generate example".\n'
+                  '1. Paste your A: / B: script, or tap "Generate".\n'
                   '2. B speaks first automatically.\n'
-                  '3. You type each A: line from memory.\n'
-                  '4. AI checks your answer and gives feedback.\n'
-                  '💡 Long-press any word to translate it to Arabic.',
+                  '3. An Arabic hint appears before your turn.\n'
+                  '4. Type each A: line — AI checks your answer.\n'
+                  '💡 Long-press any word to save it to your dictionary.',
                   style: TextStyle(
-                    color: cs.onSurface.withOpacity(0.85),
-                    fontSize: 13,
-                    height: 1.6,
-                  ),
+                      color: cs.onSurface.withOpacity(0.85),
+                      fontSize: 13,
+                      height: 1.6),
                 ),
               ),
               const SizedBox(height: 20),
@@ -335,14 +313,11 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Conversation Script',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface,
-                    ),
-                  ),
+                  Text('Conversation Script',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: cs.onSurface)),
                   TextButton.icon(
                     onPressed: _loadingExample ? null : _loadExample,
                     icon: _loadingExample
@@ -350,21 +325,12 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                             width: 12,
                             height: 12,
                             child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: cs.primary,
-                            ),
-                          )
-                        : Icon(
-                            Icons.auto_awesome_rounded,
-                            size: 14,
-                            color: cs.primary,
-                          ),
+                                strokeWidth: 2, color: cs.primary))
+                        : Icon(Icons.auto_awesome_rounded,
+                            size: 14, color: cs.primary),
                     label: Text(
-                      _loadingExample
-                          ? 'Generating...'
-                          : 'Generate from phrase',
-                      style: TextStyle(fontSize: 12, color: cs.primary),
-                    ),
+                        _loadingExample ? 'Generating...' : 'Generate',
+                        style: TextStyle(fontSize: 12, color: cs.primary)),
                   ),
                 ],
               ),
@@ -375,26 +341,22 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                   color: cs.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: cs.primary.withOpacity(0.4),
-                    width: 1.5,
-                  ),
+                      color: cs.primary.withOpacity(0.4), width: 1.5),
                 ),
                 child: TextField(
                   controller: _scriptController,
                   maxLines: 14,
                   style: TextStyle(
-                    color: cs.onSurface,
-                    fontSize: 14,
-                    fontFamily: 'monospace',
-                    height: 1.6,
-                  ),
+                      color: cs.onSurface,
+                      fontSize: 14,
+                      fontFamily: 'monospace',
+                      height: 1.6),
                   decoration: InputDecoration(
                     hintText:
                         'B: Guten Morgen! Wie heißen Sie?\nA: Ich heiße ...\nB: ...',
                     hintStyle: TextStyle(
-                      color: cs.onSurfaceVariant.withOpacity(0.5),
-                      fontFamily: 'monospace',
-                    ),
+                        color: cs.onSurfaceVariant.withOpacity(0.5),
+                        fontFamily: 'monospace'),
                     contentPadding: const EdgeInsets.all(16),
                     border: InputBorder.none,
                   ),
@@ -402,40 +364,30 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(
-                'A: = your lines   B: = AI lines',
-                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-              ),
+              Text('A: = your lines   B: = AI lines',
+                  style:
+                      TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
 
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
+                      horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.red.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.red.withOpacity(0.4)),
+                    border:
+                        Border.all(color: Colors.red.withOpacity(0.4)),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.error_outline,
-                        color: Colors.red,
-                        size: 16,
-                      ),
+                      const Icon(Icons.error_outline,
+                          color: Colors.red, size: 16),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
+                          child: Text(_error!,
+                              style: const TextStyle(
+                                  color: Colors.red, fontSize: 13))),
                     ],
                   ),
                 ),
@@ -447,15 +399,13 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                 child: FilledButton.icon(
                   onPressed: _start,
                   icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                  label: const Text(
-                    'Start Conversation',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                  ),
+                  label: const Text('Start Conversation',
+                      style: TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.bold)),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 18),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
+                        borderRadius: BorderRadius.circular(16)),
                   ),
                 ),
               ),
@@ -476,8 +426,10 @@ class ConversationChatScreen extends StatefulWidget {
     required this.script,
     required this.scriptLines,
   });
+
   @override
-  State<ConversationChatScreen> createState() => _ConversationChatScreenState();
+  State<ConversationChatScreen> createState() =>
+      _ConversationChatScreenState();
 }
 
 class _ConversationChatScreenState extends State<ConversationChatScreen> {
@@ -489,6 +441,8 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
   bool _waitingForUser = false;
   bool _evaluating = false;
   bool _finished = false;
+  bool _loadingTranslation = false;
+  int _attemptCount = 0;
 
   @override
   void initState() {
@@ -496,25 +450,47 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
     _advance();
   }
 
-  void _advance() {
+  /// Advance through B lines, then fetch Arabic hint for the next A line
+  Future<void> _advance() async {
     final lines = widget.scriptLines;
+
+    // Consume all consecutive B lines
     while (_lineIndex < lines.length && lines[_lineIndex].role == 'B') {
-      _messages.add(ChatMessage(text: lines[_lineIndex].text, isUser: false));
+      _messages.add(
+          ChatMessage(text: lines[_lineIndex].text, type: MessageType.ai));
       _lineIndex++;
     }
+
     if (_lineIndex >= lines.length) {
       _finished = true;
-      _messages.add(
-        ChatMessage(
+      _messages.add(ChatMessage(
           text: '🎉 Conversation complete! Excellent work!',
-          isUser: false,
-          isCoaching: true,
-        ),
-      );
-    } else {
-      _waitingForUser = true;
+          type: MessageType.coaching));
+      if (mounted) setState(() {});
+      _scrollToBottom();
+      return;
     }
+
+    // Next is an A line — show translation hint first
+    _attemptCount = 0;
+    _waitingForUser = false;
+    _loadingTranslation = true;
     if (mounted) setState(() {});
+    _scrollToBottom();
+
+    final expectedLine = lines[_lineIndex].text;
+    final arabic =
+        await DictionaryService.quickTranslateToArabic(expectedLine);
+
+    if (!mounted) return;
+    setState(() {
+      _loadingTranslation = false;
+      if (arabic.isNotEmpty) {
+        _messages.add(ChatMessage(
+            text: arabic, type: MessageType.translationHint));
+      }
+      _waitingForUser = true;
+    });
     _scrollToBottom();
   }
 
@@ -524,36 +500,34 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
     final expected = widget.scriptLines[_lineIndex].text;
     _controller.clear();
+    _attemptCount++;
 
     setState(() {
-      _messages.add(ChatMessage(text: userText, isUser: true));
+      _messages.add(ChatMessage(text: userText, type: MessageType.user));
       _waitingForUser = false;
       _evaluating = true;
     });
     _scrollToBottom();
 
     final (isCorrect, feedback) = await ConversationAiService.evaluate(
-      expected: expected,
-      userInput: userText,
-    );
+        expected: expected, userInput: userText);
 
     if (!mounted) return;
     setState(() {
       _evaluating = false;
       if (isCorrect) {
         _messages.add(
-          ChatMessage(text: '✓ $feedback', isUser: false, isCoaching: true),
-        );
+            ChatMessage(text: '✓ $feedback', type: MessageType.coaching));
         _lineIndex++;
         _advance();
       } else {
-        _messages.add(
-          ChatMessage(
-            text: '💡 $feedback\n📝 Hint: "$expected"',
-            isUser: false,
-            isCoaching: true,
-          ),
-        );
+        // After 2nd wrong attempt, reveal the full correct line
+        final showFullHint = _attemptCount >= 2;
+        final hintText = showFullHint
+            ? '💡 $feedback\n📝 الجملة الكاملة: "$expected"'
+            : '💡 $feedback\n🔁 Try again!';
+        _messages
+            .add(ChatMessage(text: hintText, type: MessageType.coaching));
         _waitingForUser = true;
       }
     });
@@ -564,13 +538,9 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
     if (!_waitingForUser || _finished) return;
     final expected = widget.scriptLines[_lineIndex].text;
     setState(() {
-      _messages.add(
-        ChatMessage(
+      _messages.add(ChatMessage(
           text: '⏭ Skipped\n📝 The line was: "$expected"',
-          isUser: false,
-          isCoaching: true,
-        ),
-      );
+          type: MessageType.coaching));
       _lineIndex++;
       _waitingForUser = false;
     });
@@ -584,6 +554,8 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       _waitingForUser = false;
       _evaluating = false;
       _finished = false;
+      _loadingTranslation = false;
+      _attemptCount = 0;
       _controller.clear();
     });
     _advance();
@@ -601,61 +573,121 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
     });
   }
 
-  void _showScript() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return Padding(
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Full Script',
+void _showScript() {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+    shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (ctx) {
+      final cs = Theme.of(ctx).colorScheme;
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Full Script',
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: cs.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 320),
-                  child: SingleChildScrollView(
-                    child: Text(
-                      widget.script,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: cs.onSurface)),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(Icons.touch_app,
+                      size: 11,
+                      color: cs.onSurfaceVariant.withOpacity(0.5)),
+                  const SizedBox(width: 4),
+                  Text('long-press any word to save to dictionary',
                       style: TextStyle(
-                        color: cs.onSurface,
-                        fontSize: 13,
-                        fontFamily: 'monospace',
-                        height: 1.7,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Close'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+                          fontSize: 10,
+                          color: cs.onSurfaceVariant.withOpacity(0.5))),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: widget.script
+                        .split('\n')
+                        .map((line) {
+                          final trimmed = line.trim();
+                          if (trimmed.isEmpty) return const SizedBox(height: 4);
 
+                          String prefix = '';
+                          String content = trimmed;
+                          if (trimmed.startsWith('A:') ||
+                              trimmed.startsWith('B:')) {
+                            prefix = trimmed.substring(0, 2);
+                            content = trimmed.substring(2).trim();
+                          }
+
+                          final isA = prefix == 'A:';
+
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (prefix.isNotEmpty)
+                                  Container(
+                                    margin: const EdgeInsets.only(
+                                        right: 6, top: 1),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: isA
+                                          ? cs.primary.withOpacity(0.2)
+                                          : cs.tertiary.withOpacity(0.2),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      prefix,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'monospace',
+                                        color: isA ? cs.primary : cs.tertiary,
+                                      ),
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: TappableWordText(
+                                    text: content,
+                                    style: TextStyle(
+                                      color: cs.onSurface,
+                                      fontSize: 13,
+                                      fontFamily: 'monospace',
+                                      height: 1.6,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        })
+                        .toList(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close')),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
   @override
   void dispose() {
     _controller.dispose();
@@ -678,35 +710,30 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
           children: [
             Icon(Icons.forum_rounded, color: cs.primary, size: 20),
             const SizedBox(width: 8),
-            const Text(
-              'Conversation',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+            const Text('Conversation',
+                style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
         actions: [
           IconButton(
             icon: Icon(Icons.menu_book_rounded, color: cs.primary),
             tooltip: 'My Dictionary',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const DictionaryScreen()),
-            ),
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const DictionaryScreen())),
           ),
           IconButton(
-            icon: const Icon(Icons.article_outlined),
-            tooltip: 'View script',
-            onPressed: _showScript,
-          ),
+              icon: const Icon(Icons.article_outlined),
+              tooltip: 'View script',
+              onPressed: _showScript),
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Restart',
-            onPressed: _restart,
-          ),
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Restart',
+              onPressed: _restart),
         ],
       ),
       body: Column(
         children: [
+          // ── Progress bar ──
           Container(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
             color: cs.primaryContainer.withOpacity(0.4),
@@ -714,37 +741,29 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
               children: [
                 Row(
                   children: [
-                    _RoleBadge(label: 'You', role: 'A', color: cs.primary),
+                    _RoleBadge(
+                        label: 'You', role: 'A', color: cs.primary),
                     const SizedBox(width: 8),
-                    Icon(
-                      Icons.swap_horiz,
-                      size: 16,
-                      color: cs.onSurfaceVariant,
-                    ),
+                    Icon(Icons.swap_horiz,
+                        size: 16, color: cs.onSurfaceVariant),
                     const SizedBox(width: 8),
-                    _RoleBadge(label: 'AI', role: 'B', color: cs.tertiary),
+                    _RoleBadge(
+                        label: 'AI', role: 'B', color: cs.tertiary),
                     const Spacer(),
-                    Icon(
-                      Icons.touch_app,
-                      size: 12,
-                      color: cs.onSurfaceVariant.withOpacity(0.6),
-                    ),
+                    Icon(Icons.touch_app,
+                        size: 12,
+                        color: cs.onSurfaceVariant.withOpacity(0.6)),
                     const SizedBox(width: 4),
-                    Text(
-                      'long-press word to translate',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: cs.onSurfaceVariant.withOpacity(0.6),
-                      ),
-                    ),
+                    Text('long-press to save word',
+                        style: TextStyle(
+                            fontSize: 10,
+                            color:
+                                cs.onSurfaceVariant.withOpacity(0.6))),
                     const SizedBox(width: 8),
-                    Text(
-                      '$_lineIndex / $total',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
+                    Text('$_lineIndex / $total',
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant)),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -760,31 +779,46 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
             ),
           ),
 
+          // ── Messages list ──
           Expanded(
             child: ListView.builder(
               controller: _scrollController,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              itemCount: _messages.length + (_evaluating ? 1 : 0),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 16, vertical: 12),
+              itemCount: _messages.length +
+                  (_evaluating || _loadingTranslation ? 1 : 0),
               itemBuilder: (_, i) {
-                if (i == _messages.length) return _TypingBubble(cs: cs);
-                return _MessageBubble(message: _messages[i], cs: cs);
+                if (i == _messages.length) {
+                  return _TypingBubble(
+                    cs: cs,
+                    label: _evaluating
+                        ? 'Checking...'
+                        : 'Translating...',
+                  );
+                }
+                return _MessageBubble(
+                    message: _messages[i], cs: cs);
               },
             ),
           ),
 
+          // ── Input area ──
+          // ── Input area ──
           if (!_finished)
             Container(
               padding: const EdgeInsets.fromLTRB(8, 8, 12, 16),
               decoration: BoxDecoration(
                 color: cs.surface,
                 border: Border(
-                  top: BorderSide(color: cs.outlineVariant.withOpacity(0.4)),
-                ),
+                    top: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4))),
               ),
               child: SafeArea(
                 top: false,
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    // ── Skip ──
                     IconButton(
                       onPressed: (_waitingForUser && !_evaluating)
                           ? _skip
@@ -793,38 +827,134 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                       tooltip: 'Skip this line',
                       color: cs.onSurfaceVariant,
                     ),
+                    // ── Text field — grows as user types ──
                     Expanded(
                       child: TextField(
                         controller: _controller,
                         enabled: _waitingForUser && !_evaluating,
                         style: TextStyle(color: cs.onSurface),
-                        maxLines: 3,
+                        maxLines: null,        // unlimited growth
                         minLines: 1,
+                        keyboardType: TextInputType.multiline,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
-                          hintText: _waitingForUser
-                              ? 'Type your line (Role A)...'
-                              : 'Wait for B...',
-                          hintStyle: TextStyle(color: cs.onSurfaceVariant),
+                          hintText: _loadingTranslation
+                              ? 'Loading translation...'
+                              : _waitingForUser
+                                  ? 'Type your line (Role A)...'
+                                  : 'Wait for B...',
+                          hintStyle:
+                              TextStyle(color: cs.onSurfaceVariant),
                           filled: true,
                           fillColor: cs.surfaceContainerHighest,
                           contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
+                              horizontal: 16, vertical: 12),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24),
                             borderSide: BorderSide.none,
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24),
-                            borderSide: BorderSide(color: cs.primary, width: 2),
+                            borderSide:
+                                BorderSide(color: cs.primary, width: 2),
                           ),
                         ),
-                        onSubmitted: (_) => _submit(),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 4),
+                    // ── Hint button ──
+                    IconButton(
+                      tooltip: 'Show what to say',
+                      color: (_waitingForUser && !_evaluating)
+                          ? Colors.amber.shade600
+                          : cs.onSurfaceVariant.withOpacity(0.3),
+                      onPressed: (_waitingForUser && !_evaluating)
+                          ? () {
+                              final expected =
+                                  widget.scriptLines[_lineIndex].text;
+                              showModalBottomSheet(
+                                context: context,
+                                backgroundColor:
+                                    cs.surfaceContainerHighest,
+                                shape: const RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.vertical(
+                                        top: Radius.circular(20))),
+                                builder: (ctx) => Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                              Icons.lightbulb_rounded,
+                                              color:
+                                                  Colors.amber.shade600,
+                                              size: 20),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'What you should say:',
+                                            style: TextStyle(
+                                                fontWeight:
+                                                    FontWeight.bold,
+                                                fontSize: 15,
+                                                color: cs.onSurface),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 16),
+                                      Container(
+                                        width: double.infinity,
+                                        padding:
+                                            const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: cs.primaryContainer
+                                              .withOpacity(0.4),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                              color: cs.primary
+                                                  .withOpacity(0.3)),
+                                        ),
+                                        child: TappableWordText(
+                                          text: expected,
+                                          style: TextStyle(
+                                              color: cs.onSurface,
+                                              fontSize: 16,
+                                              height: 1.5,
+                                              fontWeight:
+                                                  FontWeight.w500),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        '💡 Long-press any word to save it',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: cs.onSurfaceVariant
+                                                .withOpacity(0.6)),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx),
+                                          child: const Text('Got it'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
+                          : null,
+                      icon: const Icon(Icons.lightbulb_outline_rounded),
+                    ),
+                    const SizedBox(width: 4),
+                    // ── Send ──
                     FilledButton(
                       onPressed: (_waitingForUser && !_evaluating)
                           ? _submit
@@ -839,7 +969,6 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                 ),
               ),
             ),
-
           if (_finished)
             Padding(
               padding: const EdgeInsets.all(16),
@@ -850,10 +979,10 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                   icon: const Icon(Icons.replay_rounded),
                   label: const Text('Practice Again'),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ),
@@ -872,6 +1001,59 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ── Arabic translation hint bubble ──
+    if (message.isTranslationHint) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.amber.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.amber.withOpacity(0.5)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ── Label row (always LTR) ──
+              Row(
+                children: [
+                  Icon(Icons.translate_rounded,
+                      size: 14, color: Colors.amber.shade700),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'ما يجب أن تقوله — now say it in the lesson language:',
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.amber.shade800,
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // ── Arabic text — RTL + long-press to save ──
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: TappableWordText(
+                  text: message.text,
+                  style: TextStyle(
+                      color: cs.onSurface,
+                      fontSize: 17,
+                      height: 1.5,
+                      fontWeight: FontWeight.w500),
+                  textDirection: TextDirection.rtl,
+                  alignment: WrapAlignment.start,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // ── Coaching / feedback bubble ──
     if (message.isCoaching) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
@@ -882,54 +1064,47 @@ class _MessageBubble extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: cs.secondary.withOpacity(0.3)),
           ),
-          child: Text(
-            message.text,
+          child: TappableWordText(
+            text: message.text,
             style: TextStyle(
-              color: cs.onSecondaryContainer,
-              fontSize: 13,
-              fontStyle: FontStyle.italic,
-              height: 1.5,
-            ),
+                color: cs.onSecondaryContainer,
+                fontSize: 13,
+                fontStyle: FontStyle.italic,
+                height: 1.5),
           ),
         ),
       );
     }
 
+    // ── Normal chat bubbles ──
     final isUser = message.isUser;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
-        mainAxisAlignment: isUser
-            ? MainAxisAlignment.end
-            : MainAxisAlignment.start,
+        mainAxisAlignment:
+            isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!isUser) ...[
             CircleAvatar(
               radius: 16,
               backgroundColor: cs.tertiaryContainer,
-              child: Text(
-                'B',
-                style: TextStyle(
-                  color: cs.onTertiaryContainer,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: Text('B',
+                  style: TextStyle(
+                      color: cs.onTertiaryContainer,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold)),
             ),
             const SizedBox(width: 8),
           ],
           Flexible(
             child: Column(
-              crossAxisAlignment: isUser
-                  ? CrossAxisAlignment.end
-                  : CrossAxisAlignment.start,
+              crossAxisAlignment:
+                  isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
+                      horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color: isUser ? cs.primary : cs.surfaceContainerHighest,
                     borderRadius: BorderRadius.only(
@@ -939,32 +1114,26 @@ class _MessageBubble extends StatelessWidget {
                       bottomRight: Radius.circular(isUser ? 4 : 18),
                     ),
                   ),
-                  // ── TAPPABLE WORDS only on B's messages ──
                   child: isUser
-                      ? Text(
-                          message.text,
+                      ? Text(message.text,
                           style: TextStyle(
-                            color: cs.onPrimary,
-                            fontSize: 15,
-                            height: 1.4,
-                          ),
-                        )
+                              color: cs.onPrimary,
+                              fontSize: 15,
+                              height: 1.4))
                       : TappableWordText(
                           text: message.text,
                           style: TextStyle(
-                            color: cs.onSurface,
-                            fontSize: 15,
-                            height: 1.4,
-                          ),
+                              color: cs.onSurface,
+                              fontSize: 15,
+                              height: 1.4),
                         ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${message.time.hour.toString().padLeft(2, '0')}:${message.time.minute.toString().padLeft(2, '0')}',
                   style: TextStyle(
-                    fontSize: 10,
-                    color: cs.onSurfaceVariant.withOpacity(0.6),
-                  ),
+                      fontSize: 10,
+                      color: cs.onSurfaceVariant.withOpacity(0.6)),
                 ),
               ],
             ),
@@ -974,14 +1143,11 @@ class _MessageBubble extends StatelessWidget {
             CircleAvatar(
               radius: 16,
               backgroundColor: cs.primaryContainer,
-              child: Text(
-                'A',
-                style: TextStyle(
-                  color: cs.onPrimaryContainer,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: Text('A',
+                  style: TextStyle(
+                      color: cs.onPrimaryContainer,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold)),
             ),
           ],
         ],
@@ -989,11 +1155,11 @@ class _MessageBubble extends StatelessWidget {
     );
   }
 }
-
 // ── Typing Indicator ──────────────────────────────────────────────────────
 class _TypingBubble extends StatelessWidget {
   final ColorScheme cs;
-  const _TypingBubble({required this.cs});
+  final String label;
+  const _TypingBubble({required this.cs, this.label = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -1004,18 +1170,16 @@ class _TypingBubble extends StatelessWidget {
           CircleAvatar(
             radius: 16,
             backgroundColor: cs.tertiaryContainer,
-            child: Text(
-              'B',
-              style: TextStyle(
-                color: cs.onTertiaryContainer,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            child: Text('B',
+                style: TextStyle(
+                    color: cs.onTertiaryContainer,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold)),
           ),
           const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+                horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: cs.surfaceContainerHighest,
               borderRadius: const BorderRadius.only(
@@ -1033,6 +1197,13 @@ class _TypingBubble extends StatelessWidget {
                 _Dot(delay: 150),
                 const SizedBox(width: 4),
                 _Dot(delay: 300),
+                if (label.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text(label,
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant)),
+                ],
               ],
             ),
           ),
@@ -1045,6 +1216,7 @@ class _TypingBubble extends StatelessWidget {
 class _Dot extends StatefulWidget {
   final int delay;
   const _Dot({required this.delay});
+
   @override
   State<_Dot> createState() => _DotState();
 }
@@ -1057,13 +1229,10 @@ class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 600),
-    );
-    _anim = Tween(
-      begin: 0.3,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
+        vsync: this,
+        duration: const Duration(milliseconds: 600));
+    _anim = Tween(begin: 0.3, end: 1.0).animate(
+        CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
     Future.delayed(Duration(milliseconds: widget.delay), () {
       if (mounted) _ctrl.repeat(reverse: true);
     });
@@ -1083,7 +1252,8 @@ class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
         width: 8,
         height: 8,
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          color:
+              Theme.of(context).colorScheme.onSurfaceVariant,
           shape: BoxShape.circle,
         ),
       ),
@@ -1095,11 +1265,10 @@ class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
 class _RoleBadge extends StatelessWidget {
   final String label, role;
   final Color color;
-  const _RoleBadge({
-    required this.label,
-    required this.role,
-    required this.color,
-  });
+  const _RoleBadge(
+      {required this.label,
+      required this.role,
+      required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -1109,24 +1278,18 @@ class _RoleBadge extends StatelessWidget {
         CircleAvatar(
           radius: 10,
           backgroundColor: color.withOpacity(0.2),
-          child: Text(
-            role,
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          child: Text(role,
+              style: TextStyle(
+                  color: color,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold)),
         ),
         const SizedBox(width: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: color,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
+        Text(label,
+            style: TextStyle(
+                fontSize: 12,
+                color: color,
+                fontWeight: FontWeight.w500)),
       ],
     );
   }

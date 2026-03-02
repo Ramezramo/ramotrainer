@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'conversation_screen.dart';
 import 'dictionary_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   runApp(const PhraseTrainerApp());
@@ -99,9 +100,10 @@ class AiService {
     String userAttempt,
   ) async {
     // Preprocess both in Dart before sending
-    String normalize(String s) => s
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
+    String normalize(String s) => s.toLowerCase().replaceAll(
+      RegExp(r'[^\p{L}\p{N}\s]', unicode: true),
+      '',
+    );
 
     final normalizedPhrase = normalize(originalPhrase);
     final normalizedAttempt = normalize(userAttempt);
@@ -196,13 +198,14 @@ class AiService {
     String context = '',
   ]) async {
     final contextLine = context.isNotEmpty ? '\nContext: $context\n' : '';
- // Preprocess both answers in Dart before sending to AI
-String normalize(String s) => s
-    .toLowerCase()
-    .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
+    // Preprocess both answers in Dart before sending to AI
+    String normalize(String s) => s.toLowerCase().replaceAll(
+      RegExp(r'[^\p{L}\p{N}\s]', unicode: true),
+      '',
+    );
 
-final normalizedCorrect = normalize(correct);
-final normalizedUserAnswer = normalize(userAnswer);
+    final normalizedCorrect = normalize(correct);
+    final normalizedUserAnswer = normalize(userAnswer);
 
     final prompt =
         'You are a strict but fair language trainer marking an exercise.\n\n'
@@ -356,14 +359,31 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _phraseController = TextEditingController(text: kDefaultPhrase);
+  final _phraseController = TextEditingController();
+  static const _kPhraseKey = 'saved_phrase';
   bool _editing = false;
   bool? _serverOnline;
 
   @override
   void initState() {
     super.initState();
+    _loadPhrase(); // ← added
     _checkServer();
+  }
+
+  // Add these two methods:
+  Future<void> _loadPhrase() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_kPhraseKey);
+    _phraseController.text = (saved != null && saved.isNotEmpty)
+        ? saved
+        : kDefaultPhrase;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _savePhrase(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kPhraseKey, value);
   }
 
   Future<void> _checkServer() async {
@@ -644,7 +664,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           contentPadding: EdgeInsets.all(16),
                           border: InputBorder.none,
                         ),
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (value) {
+                          setState(() {});
+                          _savePhrase(value);
+                        },
                       ),
                     ),
                     const SizedBox(height: 16),

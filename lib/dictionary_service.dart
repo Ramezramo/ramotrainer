@@ -63,7 +63,31 @@ class TranslationResult {
 class DictionaryService {
   static const _storageKey = 'phrase_trainer_dictionary';
 
-  // ── AI Translation ──────────────────────────────────────────────────────
+// ── Quick Arabic translation via Google Translate (for hints only) ────────
+static Future<String> quickTranslateToArabic(String text) async {
+  try {
+    final url = Uri.parse(
+      'https://translate.googleapis.com/translate_a/single'
+      '?client=gtx&sl=auto&tl=ar&dt=t&q=${Uri.encodeComponent(text)}',
+    );
+    final response = await http
+        .get(url, headers: {'User-Agent': 'Mozilla/5.0'})
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) return '';
+    final data = jsonDecode(response.body) as List;
+    // Response structure: [ [ ["translated", "original", ...], ... ], ... ]
+    final parts = data[0] as List;
+    final arabic = parts
+        .whereType<List>()
+        .map((chunk) => chunk[0]?.toString() ?? '')
+        .join();
+    return arabic.trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+  // ── Full word translation with article + example ─────────────────────────
   static Future<TranslationResult> translate(String word) async {
     final prompt =
         'You are a German-Arabic dictionary assistant.\n\n'
@@ -97,25 +121,22 @@ class DictionaryService {
 
     try {
       final response = await http
-          .post(
-            url,
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: body,
-          )
+          .post(url,
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: body)
           .timeout(const Duration(seconds: 30));
 
-      if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
+      if (response.statusCode != 200)
+        throw Exception('HTTP ${response.statusCode}');
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final text = _extractText(data);
       if (text.isEmpty) throw Exception('Empty response');
-
       return _parseTranslation(word, text);
-    } catch (e) {
-      // Fallback
+    } catch (_) {
       return TranslationResult(
         word: word,
         arabicTranslation: '(ترجمة غير متاحة)',
@@ -132,7 +153,11 @@ class DictionaryService {
       if (c != null && c.isNotEmpty) {
         final p = c[0]['content']['parts'] as List?;
         if (p != null) {
-          return p.whereType<Map>().map((x) => x['text']?.toString() ?? '').join().trim();
+          return p
+              .whereType<Map>()
+              .map((x) => x['text']?.toString() ?? '')
+              .join()
+              .trim();
         }
       }
     } catch (_) {}
@@ -141,10 +166,11 @@ class DictionaryService {
 
   static TranslationResult _parseTranslation(String word, String raw) {
     try {
-      // Strip markdown code fences if present
       var text = raw.trim();
-      text = text.replaceAll(RegExp(r'```json\s*'), '').replaceAll(RegExp(r'```\s*'), '').trim();
-
+      text = text
+          .replaceAll(RegExp(r'```json\s*'), '')
+          .replaceAll(RegExp(r'```\s*'), '')
+          .trim();
       final json = jsonDecode(text) as Map<String, dynamic>;
       return TranslationResult(
         word: word,
@@ -164,14 +190,16 @@ class DictionaryService {
     }
   }
 
-  // ── Local Storage ───────────────────────────────────────────────────────
+  // ── Local Storage ─────────────────────────────────────────────────────────
   static Future<List<DictionaryEntry>> loadDictionary() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
       if (raw == null) return [];
       final list = jsonDecode(raw) as List;
-      return list.map((e) => DictionaryEntry.fromJson(e as Map<String, dynamic>)).toList();
+      return list
+          .map((e) => DictionaryEntry.fromJson(e as Map<String, dynamic>))
+          .toList();
     } catch (_) {
       return [];
     }
@@ -179,8 +207,8 @@ class DictionaryService {
 
   static Future<void> saveEntry(TranslationResult result) async {
     final existing = await loadDictionary();
-    // Remove duplicate if word already saved
-    existing.removeWhere((e) => e.word.toLowerCase() == result.word.toLowerCase());
+    existing
+        .removeWhere((e) => e.word.toLowerCase() == result.word.toLowerCase());
     final entry = DictionaryEntry(
       word: result.word,
       arabicTranslation: result.arabicTranslation,
@@ -189,16 +217,18 @@ class DictionaryService {
       exampleSentenceArabic: result.exampleSentenceArabic,
       savedAt: DateTime.now(),
     );
-    existing.insert(0, entry); // newest first
+    existing.insert(0, entry);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+        _storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
   }
 
   static Future<void> deleteEntry(String word) async {
     final existing = await loadDictionary();
     existing.removeWhere((e) => e.word.toLowerCase() == word.toLowerCase());
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+        _storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
   }
 
   static Future<bool> isInDictionary(String word) async {
@@ -208,17 +238,19 @@ class DictionaryService {
 }
 
 // ── Tappable Word Text Widget ─────────────────────────────────────────────
-/// Wraps a sentence so each word is individually tappable.
+/// Wraps a sentence so each word is individually long-pressable to translate & save.
 class TappableWordText extends StatelessWidget {
   final String text;
   final TextStyle? style;
   final WrapAlignment alignment;
+  final TextDirection textDirection;
 
   const TappableWordText({
     super.key,
     required this.text,
     this.style,
     this.alignment = WrapAlignment.start,
+    this.textDirection = TextDirection.ltr,
   });
 
   @override
@@ -228,12 +260,13 @@ class TappableWordText extends StatelessWidget {
       spacing: 4,
       runSpacing: 2,
       alignment: alignment,
+      textDirection: textDirection,
       children: words.map((word) {
-        // Strip punctuation for lookup but display original
-        final clean = word.replaceAll(RegExp(r'[.,!?;:"()]'), '').trim();
+        final clean =
+            word.replaceAll(RegExp(r'[.,!?;:"()]'), '').trim();
         if (clean.isEmpty) return Text(word, style: style);
         return GestureDetector(
-          onLongPress: () => _showTranslationPopup(context, clean, word),
+          onLongPress: () => _showTranslationDialog(context, clean),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
             child: Text(word, style: style),
@@ -243,10 +276,10 @@ class TappableWordText extends StatelessWidget {
     );
   }
 
-  void _showTranslationPopup(BuildContext context, String cleanWord, String displayWord) {
+  void _showTranslationDialog(BuildContext context, String word) {
     showDialog(
       context: context,
-      builder: (ctx) => WordTranslationDialog(word: cleanWord),
+      builder: (ctx) => WordTranslationDialog(word: word),
     );
   }
 }
@@ -317,7 +350,7 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header row
+            // Header
             Row(
               children: [
                 Expanded(
@@ -360,18 +393,21 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                     children: [
                       const CircularProgressIndicator(),
                       const SizedBox(height: 12),
-                      Text('Translating...', style: TextStyle(color: cs.onSurfaceVariant)),
+                      Text('Translating...',
+                          style: TextStyle(color: cs.onSurfaceVariant)),
                     ],
                   ),
                 ),
               )
             else if (_error != null)
-              Text('Error: $_error', style: const TextStyle(color: Colors.red))
+              Text('Error: $_error',
+                  style: const TextStyle(color: Colors.red))
             else if (_result != null) ...[
-              // Arabic translation (RTL)
+              // Arabic translation
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: cs.primaryContainer.withOpacity(0.4),
                   borderRadius: BorderRadius.circular(12),
@@ -440,17 +476,22 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
               ),
               const SizedBox(height: 16),
 
-              // Save button
+              // Save / unsave button
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: _toggleSave,
-                  icon: Icon(_saved ? Icons.bookmark : Icons.bookmark_border, size: 18),
-                  label: Text(_saved ? 'Saved to Dictionary' : 'Save to Dictionary'),
+                  icon: Icon(
+                    _saved ? Icons.bookmark : Icons.bookmark_border,
+                    size: 18,
+                  ),
+                  label: Text(
+                      _saved ? 'Saved to Dictionary' : 'Save to Dictionary'),
                   style: FilledButton.styleFrom(
                     backgroundColor: _saved ? Colors.green : cs.primary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ),
@@ -463,10 +504,14 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
 
   Color _articleColor(String article, ColorScheme cs) {
     switch (article.toLowerCase()) {
-      case 'der': return Colors.blue;
-      case 'die': return Colors.pink;
-      case 'das': return Colors.green;
-      default: return cs.primary;
+      case 'der':
+        return Colors.blue;
+      case 'die':
+        return Colors.pink;
+      case 'das':
+        return Colors.green;
+      default:
+        return cs.primary;
     }
   }
 }
@@ -492,7 +537,10 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
 
   Future<void> _load() async {
     final entries = await DictionaryService.loadDictionary();
-    if (mounted) setState(() { _entries = entries; _loading = false; });
+    if (mounted) setState(() {
+      _entries = entries;
+      _loading = false;
+    });
   }
 
   Future<void> _delete(String word) async {
@@ -503,18 +551,23 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   List<DictionaryEntry> get _filtered {
     if (_search.isEmpty) return _entries;
     final q = _search.toLowerCase();
-    return _entries.where((e) =>
-      e.word.toLowerCase().contains(q) ||
-      e.arabicTranslation.contains(q)
-    ).toList();
+    return _entries
+        .where((e) =>
+            e.word.toLowerCase().contains(q) ||
+            e.arabicTranslation.contains(q))
+        .toList();
   }
 
   Color _articleColor(String? article) {
     switch (article?.toLowerCase()) {
-      case 'der': return Colors.blue;
-      case 'die': return Colors.pink;
-      case 'das': return Colors.green;
-      default: return Colors.grey;
+      case 'der':
+        return Colors.blue;
+      case 'die':
+        return Colors.pink;
+      case 'das':
+        return Colors.green;
+      default:
+        return Colors.grey;
     }
   }
 
@@ -530,7 +583,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
         title: Row(children: [
           Icon(Icons.menu_book_rounded, color: cs.primary, size: 22),
           const SizedBox(width: 8),
-          const Text('My Dictionary', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text('My Dictionary',
+              style: TextStyle(fontWeight: FontWeight.bold)),
         ]),
         actions: [
           Padding(
@@ -555,7 +609,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
               decoration: InputDecoration(
                 hintText: 'Search words...',
                 hintStyle: TextStyle(color: cs.onSurfaceVariant),
-                prefixIcon: Icon(Icons.search, color: cs.onSurfaceVariant, size: 20),
+                prefixIcon:
+                    Icon(Icons.search, color: cs.onSurfaceVariant, size: 20),
                 filled: true,
                 fillColor: cs.surfaceContainerHighest,
                 border: OutlineInputBorder(
@@ -567,7 +622,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
             ),
           ),
 
-          // Legend
+          // Article legend
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -591,7 +646,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.menu_book_outlined,
-                                size: 64, color: cs.onSurfaceVariant.withOpacity(0.4)),
+                                size: 64,
+                                color: cs.onSurfaceVariant.withOpacity(0.4)),
                             const SizedBox(height: 16),
                             Text(
                               _search.isNotEmpty
@@ -599,13 +655,16 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                   : 'No words saved yet.\nLong-press any word to translate & save!',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                  color: cs.onSurfaceVariant, fontSize: 14, height: 1.6),
+                                  color: cs.onSurfaceVariant,
+                                  fontSize: 14,
+                                  height: 1.6),
                             ),
                           ],
                         ),
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
                         itemCount: _filtered.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (context, i) {
@@ -620,13 +679,15 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                 color: Colors.red.withOpacity(0.8),
                                 borderRadius: BorderRadius.circular(14),
                               ),
-                              child: const Icon(Icons.delete_outline, color: Colors.white),
+                              child: const Icon(Icons.delete_outline,
+                                  color: Colors.white),
                             ),
                             onDismissed: (_) => _delete(entry.word),
                             child: GestureDetector(
                               onTap: () => showDialog(
                                 context: context,
-                                builder: (_) => _DictionaryEntryDialog(entry: entry),
+                                builder: (_) =>
+                                    _DictionaryEntryDialog(entry: entry),
                               ),
                               child: Container(
                                 padding: const EdgeInsets.all(14),
@@ -636,7 +697,6 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                 ),
                                 child: Row(
                                   children: [
-                                    // Article badge
                                     if (entry.article != null)
                                       Container(
                                         padding: const EdgeInsets.symmetric(
@@ -644,10 +704,12 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                         decoration: BoxDecoration(
                                           color: _articleColor(entry.article)
                                               .withOpacity(0.15),
-                                          borderRadius: BorderRadius.circular(6),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
                                           border: Border.all(
-                                            color: _articleColor(entry.article)
-                                                .withOpacity(0.5),
+                                            color:
+                                                _articleColor(entry.article)
+                                                    .withOpacity(0.5),
                                           ),
                                         ),
                                         child: Text(
@@ -655,15 +717,17 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                           style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
-                                            color: _articleColor(entry.article),
+                                            color:
+                                                _articleColor(entry.article),
                                           ),
                                         ),
                                       ),
-                                    if (entry.article != null) const SizedBox(width: 10),
-                                    // Word
+                                    if (entry.article != null)
+                                      const SizedBox(width: 10),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             entry.word,
@@ -688,7 +752,6 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                       ),
                                     ),
                                     const SizedBox(width: 10),
-                                    // Arabic
                                     Directionality(
                                       textDirection: TextDirection.rtl,
                                       child: Text(
@@ -742,10 +805,14 @@ class _DictionaryEntryDialog extends StatelessWidget {
 
   Color _articleColor(String? article) {
     switch (article?.toLowerCase()) {
-      case 'der': return Colors.blue;
-      case 'die': return Colors.pink;
-      case 'das': return Colors.green;
-      default: return Colors.grey;
+      case 'der':
+        return Colors.blue;
+      case 'die':
+        return Colors.pink;
+      case 'das':
+        return Colors.green;
+      default:
+        return Colors.grey;
     }
   }
 
@@ -790,7 +857,8 @@ class _DictionaryEntryDialog extends StatelessWidget {
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: cs.primaryContainer.withOpacity(0.4),
                 borderRadius: BorderRadius.circular(12),
@@ -853,7 +921,5 @@ class _DictionaryEntryDialog extends StatelessWidget {
     );
   }
 
-  String _formatDate(DateTime dt) {
-    return '${dt.day}/${dt.month}/${dt.year}';
-  }
+  String _formatDate(DateTime dt) => '${dt.day}/${dt.month}/${dt.year}';
 }
