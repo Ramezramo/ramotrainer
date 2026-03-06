@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:ramotrainer/mainpagewidgetssection2.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -804,9 +805,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-
 // ─────────────────────────────────────────────────────────────────────────────
-// Text History Screen
+// Text History Screen  (with multi-select + copy)
 // ─────────────────────────────────────────────────────────────────────────────
 
 class TextHistoryScreen extends StatefulWidget {
@@ -821,6 +821,72 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   List<TextEntry> _entries = [];
   bool _loading = true;
 
+  // ── multi-select state ──────────────────────────────────────────────────────
+  bool _selecting = false;
+  final Set<String> _selectedIds = {};
+
+  // ── helpers ─────────────────────────────────────────────────────────────────
+  bool get _allSelected =>
+      _entries.isNotEmpty && _selectedIds.length == _entries.length;
+
+  void _enterSelectMode() => setState(() {
+        _selecting = true;
+        _selectedIds.clear();
+      });
+
+  void _exitSelectMode() => setState(() {
+        _selecting = false;
+        _selectedIds.clear();
+      });
+
+  void _toggleSelect(String id) => setState(() {
+        if (_selectedIds.contains(id)) {
+          _selectedIds.remove(id);
+        } else {
+          _selectedIds.add(id);
+        }
+      });
+
+  void _toggleSelectAll() => setState(() {
+        if (_allSelected) {
+          _selectedIds.clear();
+        } else {
+          _selectedIds.addAll(_entries.map((e) => e.id));
+        }
+      });
+
+  // Copy selected entries (joined by newlines) to clipboard
+  Future<void> _copySelected() async {
+    final texts = _entries
+        .where((e) => _selectedIds.contains(e.id))
+        .map((e) => e.text)
+        .join('\n');
+    await Clipboard.setData(ClipboardData(text: texts));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${_selectedIds.length} text${_selectedIds.length == 1 ? '' : 's'} copied',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  // Copy every entry to clipboard
+  Future<void> _copyAll() async {
+    final texts = _entries.map((e) => e.text).join('\n');
+    await Clipboard.setData(ClipboardData(text: texts));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('All ${_entries.length} texts copied'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  // ── data ops ────────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
@@ -834,14 +900,31 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
 
   Future<void> _delete(String id) async {
     await TextHistoryService.delete(id);
-    setState(() => _entries.removeWhere((e) => e.id == id));
+    setState(() {
+      _entries.removeWhere((e) => e.id == id);
+      _selectedIds.remove(id);
+    });
+  }
+
+  Future<void> _deleteSelected() async {
+    final confirmed =
+        await _confirmClear(context, 'Delete ${_selectedIds.length} selected entries?');
+    if (!confirmed) return;
+    for (final id in List<String>.from(_selectedIds)) {
+      await TextHistoryService.delete(id);
+    }
+    setState(() {
+      _entries.removeWhere((e) => _selectedIds.contains(e.id));
+      _selectedIds.clear();
+      _selecting = false;
+    });
   }
 
   Future<void> _clearAll() async {
     final confirmed = await _confirmClear(context, 'Clear all history?');
     if (!confirmed) return;
     await TextHistoryService.clear();
-    if (mounted) setState(() => _entries = []);
+    if (mounted) setState(() { _entries = []; _selectedIds.clear(); _selecting = false; });
   }
 
   Future<void> _saveToImportant(TextEntry entry) async {
@@ -862,13 +945,86 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     }
   }
 
+  // Save all selected entries to important texts
+  Future<void> _saveSelectedToImportant() async {
+    final selected = _entries.where((e) => _selectedIds.contains(e.id)).toList();
+    int savedCount = 0;
+    for (final entry in selected) {
+      final alreadySaved = await SavedTextsService.isSaved(entry.text);
+      if (!alreadySaved) {
+        await SavedTextsService.save(entry.text);
+        savedCount++;
+      }
+    }
+    if (!mounted) return;
+    final skipped = selected.length - savedCount;
+    final msg = savedCount == 0
+        ? 'All already saved ⭐'
+        : skipped > 0
+            ? '$savedCount saved, $skipped already existed ⭐'
+            : '$savedCount saved to important texts ⭐';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  // ── build ───────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       backgroundColor: cs.surface,
-      appBar: AppBar(
+      appBar: _selecting ? _selectingAppBar(cs) : _normalAppBar(cs),
+      bottomNavigationBar: _selecting ? _selectBottomBar(cs) : null,
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _entries.isEmpty
+              ? EmptyState(
+                  icon: Icons.history_rounded,
+                  title: 'No history yet',
+                  subtitle: 'Phrases you train with will appear here automatically.',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                  itemCount: _entries.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (ctx, i) {
+                    final entry = _entries[i];
+                    final isSelected = _selectedIds.contains(entry.id);
+
+                    return _selecting
+                        // ── selectable card ──
+                        ? _SelectableEntryCard(
+                            entry: entry,
+                            isSelected: isSelected,
+                            onTap: () => _toggleSelect(entry.id),
+                          )
+                        // ── normal card ──
+                        : GestureDetector(
+                            onLongPress: () {
+                              _enterSelectMode();
+                              _toggleSelect(entry.id);
+                            },
+                            child: TextEntryCard(
+                              entry: entry,
+                              accentColor: const Color.fromARGB(255, 67, 171, 223),
+                              onTap: () {
+                                widget.onSelect(entry.text);
+                                Navigator.pop(context);
+                              },
+                              onDelete: null, // deletion only via buttons
+                              onStar: () => _saveToImportant(entry),
+                              showStarAction: true,
+                            ),
+                          );
+                  },
+                ),
+    );
+  }
+
+  // ── normal app bar ──────────────────────────────────────────────────────────
+  PreferredSizeWidget _normalAppBar(ColorScheme cs) => AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Row(
@@ -879,47 +1035,166 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
           ],
         ),
         actions: [
-          if (_entries.isNotEmpty)
+          if (_entries.isNotEmpty) ...[
+            // Copy All
+            IconButton(
+              icon: const Icon(Icons.copy_all_rounded),
+              tooltip: 'Copy all',
+              onPressed: _copyAll,
+            ),
+            // Select mode
+            IconButton(
+              icon: const Icon(Icons.checklist_rounded),
+              tooltip: 'Select',
+              onPressed: _enterSelectMode,
+            ),
+            // Delete all
             IconButton(
               icon: const Icon(Icons.delete_sweep_rounded),
               tooltip: 'Clear all',
               onPressed: _clearAll,
             ),
+          ],
         ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _entries.isEmpty
-              ? EmptyState(
-                  icon: Icons.history_rounded,
-                  title: 'No history yet',
-                  subtitle: 'Phrases you train with will appear here automatically.',
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _entries.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (ctx, i) {
-                    final entry = _entries[i];
-                    return TextEntryCard(
-                      entry: entry,
-                      accentColor: Colors.blueGrey,
-                      onTap: () {
-                        widget.onSelect(entry.text);
-                        Navigator.pop(context);
-                      },
-                      onDelete: () => _delete(entry.id),
-                      onStar: () => _saveToImportant(entry),
-                      showStarAction: true,
-                    );
-                  },
+      );
+
+  // ── selecting app bar ───────────────────────────────────────────────────────
+  PreferredSizeWidget _selectingAppBar(ColorScheme cs) => AppBar(
+        backgroundColor: cs.primaryContainer,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: _exitSelectMode,
+        ),
+        title: Text(
+          _selectedIds.isEmpty ? 'Select entries' : '${_selectedIds.length} selected',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: _toggleSelectAll,
+            icon: Icon(
+              _allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+            ),
+            label: Text(_allSelected ? 'Deselect all' : 'Select all'),
+          ),
+        ],
+      );
+
+  // ── bottom action bar (select mode) ─────────────────────────────────────────
+  Widget _selectBottomBar(ColorScheme cs) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            children: [
+              // Copy selected
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _selectedIds.isEmpty ? null : _copySelected,
+                  icon: const Icon(Icons.copy_rounded),
+                  label: Text(
+                    _selectedIds.isEmpty ? 'Copy' : 'Copy (${_selectedIds.length})',
+                  ),
                 ),
-    );
-  }
+              ),
+              const SizedBox(width: 8),
+              // Save selected to important
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _selectedIds.isEmpty ? null : _saveSelectedToImportant,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.amber.shade600,
+                  ),
+                  icon: const Icon(Icons.star_rounded),
+                  label: Text(
+                    _selectedIds.isEmpty ? 'Save' : 'Save (${_selectedIds.length})',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Delete selected
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _selectedIds.isEmpty ? null : _deleteSelected,
+                  style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                  icon: const Icon(Icons.delete_rounded),
+                  label: Text(
+                    _selectedIds.isEmpty ? 'Delete' : 'Delete (${_selectedIds.length})',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Saved Texts Screen
+// Selectable entry card  (used only in select mode)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SelectableEntryCard extends StatelessWidget {
+  const _SelectableEntryCard({
+    required this.entry,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final TextEntry entry;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? cs.primaryContainer.withOpacity(0.6)
+            : cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isSelected ? cs.primary : Colors.transparent,
+          width: 2,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 150),
+                child: Icon(
+                  isSelected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  key: ValueKey(isSelected),
+                  color: isSelected ? cs.primary : cs.outline,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  entry.text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: cs.onSurface),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+// ─────────────────────────────────────────────────────────────────────────────
+// Saved Texts Screen  (with multi-select + copy)
 // ─────────────────────────────────────────────────────────────────────────────
 
 class SavedTextsScreen extends StatefulWidget {
@@ -934,6 +1209,72 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   List<TextEntry> _entries = [];
   bool _loading = true;
 
+  // ── multi-select state ──────────────────────────────────────────────────────
+  bool _selecting = false;
+  final Set<String> _selectedIds = {};
+
+  // ── helpers ─────────────────────────────────────────────────────────────────
+  bool get _allSelected =>
+      _entries.isNotEmpty && _selectedIds.length == _entries.length;
+
+  void _enterSelectMode() => setState(() {
+        _selecting = true;
+        _selectedIds.clear();
+      });
+
+  void _exitSelectMode() => setState(() {
+        _selecting = false;
+        _selectedIds.clear();
+      });
+
+  void _toggleSelect(String id) => setState(() {
+        if (_selectedIds.contains(id)) {
+          _selectedIds.remove(id);
+        } else {
+          _selectedIds.add(id);
+        }
+      });
+
+  void _toggleSelectAll() => setState(() {
+        if (_allSelected) {
+          _selectedIds.clear();
+        } else {
+          _selectedIds.addAll(_entries.map((e) => e.id));
+        }
+      });
+
+  // Copy selected entries (joined by newlines) to clipboard
+  Future<void> _copySelected() async {
+    final texts = _entries
+        .where((e) => _selectedIds.contains(e.id))
+        .map((e) => e.text)
+        .join('\n');
+    await Clipboard.setData(ClipboardData(text: texts));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${_selectedIds.length} text${_selectedIds.length == 1 ? '' : 's'} copied',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  // Copy every entry to clipboard
+  Future<void> _copyAll() async {
+    final texts = _entries.map((e) => e.text).join('\n');
+    await Clipboard.setData(ClipboardData(text: texts));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('All ${_entries.length} texts copied'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  // ── data ops ────────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
@@ -947,14 +1288,31 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
 
   Future<void> _delete(String id) async {
     await SavedTextsService.delete(id);
-    setState(() => _entries.removeWhere((e) => e.id == id));
+    setState(() {
+      _entries.removeWhere((e) => e.id == id);
+      _selectedIds.remove(id);
+    });
+  }
+
+  Future<void> _deleteSelected() async {
+    final confirmed =
+        await _confirmClear(context, 'Delete ${_selectedIds.length} selected texts?');
+    if (!confirmed) return;
+    for (final id in List<String>.from(_selectedIds)) {
+      await SavedTextsService.delete(id);
+    }
+    setState(() {
+      _entries.removeWhere((e) => _selectedIds.contains(e.id));
+      _selectedIds.clear();
+      _selecting = false;
+    });
   }
 
   Future<void> _clearAll() async {
     final confirmed = await _confirmClear(context, 'Remove all saved texts?');
     if (!confirmed) return;
     await SavedTextsService.clear();
-    if (mounted) setState(() => _entries = []);
+    if (mounted) setState(() { _entries = []; _selectedIds.clear(); _selecting = false; });
   }
 
   Future<void> _editLabel(TextEntry entry) async {
@@ -998,31 +1356,16 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     }
   }
 
+  // ── build ───────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       backgroundColor: cs.surface,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Row(
-          children: [
-            Icon(Icons.star_rounded, color: Colors.amber.shade600, size: 22),
-            const SizedBox(width: 8),
-            const Text('Saved Texts', style: TextStyle(fontWeight: FontWeight.bold)),
-          ],
-        ),
-        actions: [
-          if (_entries.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.delete_sweep_rounded),
-              tooltip: 'Clear all',
-              onPressed: _clearAll,
-            ),
-        ],
-      ),
+      appBar: _selecting ? _selectingAppBar(cs) : _normalAppBar(cs),
+      // ── bottom bar shown only in select mode ──
+      bottomNavigationBar: _selecting ? _selectBottomBar(cs) : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _entries.isEmpty
@@ -1033,27 +1376,142 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
                       'Tap the ⭐ on the home screen or in history to save important phrases here.',
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                   itemCount: _entries.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (ctx, i) {
                     final entry = _entries[i];
-                    return TextEntryCard(
-                      entry: entry,
-                      accentColor: Colors.amber.shade600,
-                      onTap: () {
-                        widget.onSelect(entry.text);
-                        Navigator.pop(context);
-                      },
-                      onDelete: () => _delete(entry.id),
-                      onEditLabel: () => _editLabel(entry),
-                      showStarAction: false,
-                    );
+                    final isSelected = _selectedIds.contains(entry.id);
+
+                    return _selecting
+                        // ── selectable card ──
+                        ? _SelectableEntryCard(
+                            entry: entry,
+                            isSelected: isSelected,
+                            onTap: () => _toggleSelect(entry.id),
+                          )
+                        // ── normal card ──
+                        : GestureDetector(
+                            onLongPress: () {
+                              _enterSelectMode();
+                              _toggleSelect(entry.id);
+                            },
+                            child: TextEntryCard(
+                              entry: entry,
+                              accentColor: Colors.amber.shade600,
+                              onTap: () {
+                                widget.onSelect(entry.text);
+                                Navigator.pop(context);
+                              },
+                              onDelete: null,
+                              onEditLabel: () => _editLabel(entry),
+                              showStarAction: false,
+                            ),
+                          );
                   },
                 ),
     );
   }
+
+  // ── normal app bar ──────────────────────────────────────────────────────────
+  PreferredSizeWidget _normalAppBar(ColorScheme cs) => AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Row(
+          children: [
+            Icon(Icons.star_rounded, color: Colors.amber.shade600, size: 22),
+            const SizedBox(width: 8),
+            const Text('Saved Texts', style: TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        actions: [
+          if (_entries.isNotEmpty) ...[
+            // Copy All
+            IconButton(
+              icon: const Icon(Icons.copy_all_rounded),
+              tooltip: 'Copy all',
+              onPressed: _copyAll,
+            ),
+            // Select mode
+            IconButton(
+              icon: const Icon(Icons.checklist_rounded),
+              tooltip: 'Select',
+              onPressed: _enterSelectMode,
+            ),
+            // Delete all
+            IconButton(
+              icon: const Icon(Icons.delete_sweep_rounded),
+              tooltip: 'Clear all',
+              onPressed: _clearAll,
+            ),
+          ],
+        ],
+      );
+
+  // ── selecting app bar ───────────────────────────────────────────────────────
+  PreferredSizeWidget _selectingAppBar(ColorScheme cs) => AppBar(
+        backgroundColor: cs.primaryContainer,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: _exitSelectMode,
+        ),
+        title: Text(
+          _selectedIds.isEmpty
+              ? 'Select texts'
+              : '${_selectedIds.length} selected',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          // Toggle select-all
+          TextButton.icon(
+            onPressed: _toggleSelectAll,
+            icon: Icon(_allSelected
+                ? Icons.deselect_rounded
+                : Icons.select_all_rounded),
+            label: Text(_allSelected ? 'Deselect all' : 'Select all'),
+          ),
+        ],
+      );
+
+  // ── bottom action bar (select mode) ─────────────────────────────────────────
+  Widget _selectBottomBar(ColorScheme cs) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            children: [
+              // Copy selected
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _selectedIds.isEmpty ? null : _copySelected,
+                  icon: const Icon(Icons.copy_rounded),
+                  label: Text(
+                    _selectedIds.isEmpty
+                        ? 'Copy'
+                        : 'Copy (${_selectedIds.length})',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Delete selected
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _selectedIds.isEmpty ? null : _deleteSelected,
+                  style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                  icon: const Icon(Icons.delete_rounded),
+                  label: Text(
+                    _selectedIds.isEmpty
+                        ? 'Delete'
+                        : 'Delete (${_selectedIds.length})',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 }
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared dialog helpers
@@ -1080,7 +1538,6 @@ Future<bool> _confirmClear(BuildContext context, String message) async {
   );
   return result ?? false;
 }
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Home sub-widgets
 // ─────────────────────────────────────────────────────────────────────────────

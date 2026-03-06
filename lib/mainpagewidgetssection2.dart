@@ -224,7 +224,7 @@ class TextEntryCard extends StatelessWidget {
     required this.entry,
     required this.accentColor,
     required this.onTap,
-    required this.onDelete,
+    required this.onDelete, // nullable — pass null to disable swipe-to-delete
     this.onStar,
     this.onEditLabel,
     required this.showStarAction,
@@ -233,7 +233,7 @@ class TextEntryCard extends StatelessWidget {
   final TextEntry entry;
   final Color accentColor;
   final VoidCallback onTap;
-  final VoidCallback onDelete;
+  final VoidCallback? onDelete; // ← changed to nullable
   final VoidCallback? onStar;      // only in history
   final VoidCallback? onEditLabel; // only in saved
   final bool showStarAction;
@@ -248,134 +248,143 @@ class TextEntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
-    return Dismissible(
-      key: Key(entry.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: Colors.red.withOpacity(0.8),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
-      ),
-      onDismissed: (_) => onDelete(),
-      child: Material(
-        color: cs.surfaceContainerHighest,
+    final card = Material(
+      color: cs.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Label row (if any)
-                if (entry.label.isNotEmpty) ...[
-                  Row(
-                    children: [
-                      Icon(Icons.label_outline_rounded,
-                          size: 13, color: accentColor),
-                      const SizedBox(width: 4),
-                      Text(
-                        entry.label,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: accentColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                // Preview text
-                Text(
-                  _preview,
-                  style: TextStyle(
-                    color: cs.onSurface,
-                    fontSize: 14,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Footer row
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Label row (if any)
+              if (entry.label.isNotEmpty) ...[
                 Row(
                   children: [
-                    Icon(Icons.access_time_rounded,
-                        size: 12, color: cs.onSurfaceVariant),
+                    Icon(Icons.label_outline_rounded,
+                        size: 13, color: accentColor),
                     const SizedBox(width: 4),
                     Text(
-                      _formatDate(entry.createdAt),
+                      entry.label,
                       style: TextStyle(
                         fontSize: 11,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${entry.text.split(' ').length} words',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    const Spacer(),
-                    // Copy button
-                    _IconAction(
-                      icon: Icons.copy_rounded,
-                      tooltip: 'Copy text',
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: entry.text));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Copied to clipboard'),
-                            duration: Duration(seconds: 1),
-                          ),
-                        );
-                      },
-                    ),
-                    // Star action (history only)
-                    if (showStarAction && onStar != null) ...[
-                      const SizedBox(width: 6),
-                      _IconAction(
-                        icon: Icons.star_outline_rounded,
-                        tooltip: 'Save as important',
-                        color: Colors.amber.shade600,
-                        onTap: onStar!,
-                      ),
-                    ],
-                    // Edit label action (saved only)
-                    if (!showStarAction && onEditLabel != null) ...[
-                      const SizedBox(width: 6),
-                      _IconAction(
-                        icon: Icons.label_rounded,
-                        tooltip: 'Edit label',
+                        fontWeight: FontWeight.w600,
                         color: accentColor,
-                        onTap: onEditLabel!,
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+              ],
+              // Preview text
+              Text(
+                _preview,
+                style: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 14,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 8),
+              // Footer row
+              Row(
+                children: [
+                  Icon(Icons.access_time_rounded,
+                      size: 12, color: cs.onSurfaceVariant),
+                  const SizedBox(width: 4),
+                  Text(
+                    _formatDate(entry.createdAt),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${entry.text.split(' ').length} words',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  // Copy button
+                  _IconAction(
+                    icon: Icons.copy_rounded,
+                    tooltip: 'Copy text',
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: entry.text));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Copied to clipboard'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                  ),
+                  // Star action (history only)
+                  if (showStarAction && onStar != null) ...[
                     const SizedBox(width: 6),
-                    // Delete button
+                    _IconAction(
+                      icon: Icons.star_outline_rounded,
+                      tooltip: 'Save as important',
+                      color: Colors.amber.shade600,
+                      onTap: onStar!,
+                    ),
+                  ],
+                  // Edit label action (saved only)
+                  if (!showStarAction && onEditLabel != null) ...[
+                    const SizedBox(width: 6),
+                    _IconAction(
+                      icon: Icons.label_rounded,
+                      tooltip: 'Edit label',
+                      color: accentColor,
+                      onTap: onEditLabel!,
+                    ),
+                  ],
+                  // Delete button — only shown when onDelete is provided
+                  if (onDelete != null) ...[
+                    const SizedBox(width: 6),
                     _IconAction(
                       icon: Icons.delete_outline_rounded,
                       tooltip: 'Delete',
                       color: Colors.red[300]!,
-                      onTap: onDelete,
+                      onTap: onDelete!,
                     ),
                   ],
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
+
+    // Wrap with Dismissible only when onDelete is provided
+    if (onDelete != null) {
+      return Dismissible(
+        key: Key(entry.id),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 20),
+          decoration: BoxDecoration(
+            color: Colors.red.withOpacity(0.8),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Icon(Icons.delete_outline_rounded,
+              color: Colors.white, size: 24),
+        ),
+        onDismissed: (_) => onDelete!(),
+        child: card,
+      );
+    }
+
+    return card;
   }
 }
-
 class _IconAction extends StatelessWidget {
   const _IconAction({
     required this.icon,
