@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'conversation_screen.dart';
 import 'dictionary_service.dart';
+import 'phrase_explain_screen.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Entry point
@@ -24,6 +25,21 @@ class AppConfig {
   AppConfig._();
   static String baseUrl = 'http://192.168.1.10:8080';
   static const String modelName = 'gemini-pro';
+  static const _kUrlKey = 'server_base_url';
+
+  /// Load persisted URL from SharedPreferences (call once at startup).
+  static Future<void> loadSavedUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_kUrlKey);
+    if (saved != null && saved.isNotEmpty) baseUrl = saved;
+  }
+
+  /// Persist the current [baseUrl] to SharedPreferences.
+  static Future<void> saveUrl(String url) async {
+    baseUrl = url;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kUrlKey, url);
+  }
 }
 
 
@@ -42,7 +58,7 @@ class TextEntry {
   final String id;
   final String text;
   final DateTime createdAt;
-  final String label; // optional user-defined label for saved texts
+  final String label;
 
   TextEntry copyWith({String? text, String? label}) => TextEntry(
         id: id,
@@ -74,12 +90,9 @@ class TextEntry {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Service — Text History  (auto-saved every time user trains)
+// Service — Text History
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Automatically records every phrase the user trains with.
-/// Keeps the 50 most recent entries; duplicates (same text) are deduplicated
-/// and moved to the top instead of being added again.
 class TextHistoryService {
   TextHistoryService._();
 
@@ -96,15 +109,11 @@ class TextHistoryService {
         .toList();
   }
 
-  /// Records [text]. If the same text already exists it is moved to the top.
   static Future<void> record(String text) async {
     if (text.trim().isEmpty) return;
     final entries = await load();
-    // Remove duplicate
     entries.removeWhere((e) => e.text.trim() == text.trim());
-    // Prepend
     entries.insert(0, TextEntry.create(text));
-    // Trim to limit
     final trimmed = entries.take(_kMaxEntries).toList();
     await _persist(trimmed);
   }
@@ -127,11 +136,9 @@ class TextHistoryService {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Service — Saved Texts  (user-curated important texts)
+// Service — Saved Texts
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Stores texts the user explicitly saves as important.
-/// Each entry can have an optional label.
 class SavedTextsService {
   SavedTextsService._();
 
@@ -147,7 +154,6 @@ class SavedTextsService {
         .toList();
   }
 
-  /// Returns true if [text] is already saved.
   static Future<bool> isSaved(String text) async {
     final entries = await load();
     return entries.any((e) => e.text.trim() == text.trim());
@@ -257,8 +263,6 @@ class AiService {
     final text = await _generate(prompt);
     return text.isEmpty ? 'لم يتمكن الذكاء الاصطناعي من توليد شرح.' : text;
   }
-
-  // ── Private helpers ─────────────────────────────────────────────────────
 
   static String _normalize(String s) =>
       s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
@@ -439,8 +443,44 @@ class PhraseTrainerApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const HomeScreen(),
+      home: const _AppLoader(),
     );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// App Loader — loads persisted URL before showing HomeScreen
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _AppLoader extends StatefulWidget {
+  const _AppLoader();
+
+  @override
+  State<_AppLoader> createState() => _AppLoaderState();
+}
+
+class _AppLoaderState extends State<_AppLoader> {
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    await AppConfig.loadSavedUrl();
+    if (mounted) setState(() => _ready = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return const HomeScreen();
   }
 }
 
@@ -461,9 +501,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _phraseController = TextEditingController();
   bool _editing = false;
   bool? _serverOnline;
-  bool _isSaved = false; // whether current phrase is in saved texts
-
-  // ── Lifecycle ────────────────────────────────────────────────────────────
+  bool _isSaved = false;
 
   @override
   void initState() {
@@ -477,8 +515,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _phraseController.dispose();
     super.dispose();
   }
-
-  // ── Data ─────────────────────────────────────────────────────────────────
 
   Future<void> _loadPhrase() async {
     final prefs = await SharedPreferences.getInstance();
@@ -509,14 +545,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() => _serverOnline = ok);
   }
 
-  // ── Save / unsave current phrase ─────────────────────────────────────────
-
   Future<void> _toggleSaved() async {
     final text = _phraseController.text.trim();
     if (text.isEmpty) return;
 
     if (_isSaved) {
-      // Unsave: find and delete by text match
       final entries = await SavedTextsService.load();
       for (final e in entries) {
         if (e.text.trim() == text) {
@@ -534,7 +567,6 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
     } else {
-      // Show label dialog then save
       final label = await _askLabel();
       await SavedTextsService.save(text, label: label ?? '');
       if (mounted) {
@@ -583,15 +615,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ── Navigation ───────────────────────────────────────────────────────────
-
   void _push(Widget screen) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
   void _startTraining() {
     final phrase = _phraseController.text.trim();
     if (phrase.isEmpty) return;
-    // Record in history whenever training starts
     TextHistoryService.record(phrase);
     _push(TrainingScreen(phrase: phrase));
   }
@@ -612,9 +641,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => TextHistoryScreen(
-          onSelect: _loadFromEntry,
-        ),
+        builder: (_) => TextHistoryScreen(onSelect: _loadFromEntry),
       ),
     );
   }
@@ -623,14 +650,17 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SavedTextsScreen(
-          onSelect: _loadFromEntry,
-        ),
+        builder: (_) => SavedTextsScreen(onSelect: _loadFromEntry),
       ),
     );
   }
 
-  /// Called when a user picks a text from history or saved list.
+  void _openExplain() {
+    final phrase = _phraseController.text.trim();
+    if (phrase.isEmpty) return;
+    _push(PhraseExplainScreen(phrase: phrase, url: AppConfig.baseUrl));
+  }
+
   void _loadFromEntry(String text) {
     setState(() {
       _phraseController.text = text;
@@ -639,8 +669,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _savePhrase(text);
   }
 
-  // ── Dialogs ──────────────────────────────────────────────────────────────
-
+  // ── URL dialog — now saves to SharedPreferences ───────────────────────────
   void _showEditUrlDialog() {
     final ctrl = TextEditingController(text: AppConfig.baseUrl);
     showDialog(
@@ -684,11 +713,12 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               final url = ctrl.text.trim();
               if (url.isNotEmpty) {
-                AppConfig.baseUrl = url;
-                Navigator.pop(ctx);
+                // ← persists to SharedPreferences
+                await AppConfig.saveUrl(url);
+                if (ctx.mounted) Navigator.pop(ctx);
                 _checkServer();
               }
             },
@@ -698,8 +728,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -734,6 +762,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   setState(() {});
                   _savePhrase(v);
                 },
+                onExplain: _openExplain,
               ),
               const SizedBox(height: 16),
               if (hasPhrase) ...[
@@ -766,7 +795,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 foregroundColor: cs.tertiary,
               ),
               const SizedBox(height: 20),
-              // ── Storage section ──────────────────────────────────────────
               SectionDivider(label: 'My Texts'),
               const SizedBox(height: 12),
               Row(
@@ -805,8 +833,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Text History Screen  (with multi-select + copy)
+// Text History Screen
 // ─────────────────────────────────────────────────────────────────────────────
 
 class TextHistoryScreen extends StatefulWidget {
@@ -821,11 +850,9 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   List<TextEntry> _entries = [];
   bool _loading = true;
 
-  // ── multi-select state ──────────────────────────────────────────────────────
   bool _selecting = false;
   final Set<String> _selectedIds = {};
 
-  // ── helpers ─────────────────────────────────────────────────────────────────
   bool get _allSelected =>
       _entries.isNotEmpty && _selectedIds.length == _entries.length;
 
@@ -855,7 +882,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
         }
       });
 
-  // Copy selected entries (joined by newlines) to clipboard
   Future<void> _copySelected() async {
     final texts = _entries
         .where((e) => _selectedIds.contains(e.id))
@@ -873,7 +899,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     );
   }
 
-  // Copy every entry to clipboard
   Future<void> _copyAll() async {
     final texts = _entries.map((e) => e.text).join('\n');
     await Clipboard.setData(ClipboardData(text: texts));
@@ -886,7 +911,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     );
   }
 
-  // ── data ops ────────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
@@ -945,7 +969,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     }
   }
 
-  // Save all selected entries to important texts
   Future<void> _saveSelectedToImportant() async {
     final selected = _entries.where((e) => _selectedIds.contains(e.id)).toList();
     int savedCount = 0;
@@ -968,7 +991,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     );
   }
 
-  // ── build ───────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -994,13 +1016,11 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
                     final isSelected = _selectedIds.contains(entry.id);
 
                     return _selecting
-                        // ── selectable card ──
                         ? _SelectableEntryCard(
                             entry: entry,
                             isSelected: isSelected,
                             onTap: () => _toggleSelect(entry.id),
                           )
-                        // ── normal card ──
                         : GestureDetector(
                             onLongPress: () {
                               _enterSelectMode();
@@ -1013,7 +1033,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
                                 widget.onSelect(entry.text);
                                 Navigator.pop(context);
                               },
-                              onDelete: null, // deletion only via buttons
+                              onDelete: null,
                               onStar: () => _saveToImportant(entry),
                               showStarAction: true,
                             ),
@@ -1023,7 +1043,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     );
   }
 
-  // ── normal app bar ──────────────────────────────────────────────────────────
   PreferredSizeWidget _normalAppBar(ColorScheme cs) => AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -1036,19 +1055,16 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
         ),
         actions: [
           if (_entries.isNotEmpty) ...[
-            // Copy All
             IconButton(
               icon: const Icon(Icons.copy_all_rounded),
               tooltip: 'Copy all',
               onPressed: _copyAll,
             ),
-            // Select mode
             IconButton(
               icon: const Icon(Icons.checklist_rounded),
               tooltip: 'Select',
               onPressed: _enterSelectMode,
             ),
-            // Delete all
             IconButton(
               icon: const Icon(Icons.delete_sweep_rounded),
               tooltip: 'Clear all',
@@ -1058,7 +1074,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
         ],
       );
 
-  // ── selecting app bar ───────────────────────────────────────────────────────
   PreferredSizeWidget _selectingAppBar(ColorScheme cs) => AppBar(
         backgroundColor: cs.primaryContainer,
         elevation: 0,
@@ -1081,13 +1096,11 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
         ],
       );
 
-  // ── bottom action bar (select mode) ─────────────────────────────────────────
   Widget _selectBottomBar(ColorScheme cs) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(
             children: [
-              // Copy selected
               Expanded(
                 child: FilledButton.icon(
                   onPressed: _selectedIds.isEmpty ? null : _copySelected,
@@ -1098,7 +1111,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Save selected to important
               Expanded(
                 child: FilledButton.icon(
                   onPressed: _selectedIds.isEmpty ? null : _saveSelectedToImportant,
@@ -1112,7 +1124,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Delete selected
               Expanded(
                 child: FilledButton.icon(
                   onPressed: _selectedIds.isEmpty ? null : _deleteSelected,
@@ -1130,7 +1141,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Selectable entry card  (used only in select mode)
+// Selectable entry card
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _SelectableEntryCard extends StatelessWidget {
@@ -1193,8 +1204,9 @@ class _SelectableEntryCard extends StatelessWidget {
     );
   }
 }
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Saved Texts Screen  (with multi-select + copy)
+// Saved Texts Screen
 // ─────────────────────────────────────────────────────────────────────────────
 
 class SavedTextsScreen extends StatefulWidget {
@@ -1209,11 +1221,9 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   List<TextEntry> _entries = [];
   bool _loading = true;
 
-  // ── multi-select state ──────────────────────────────────────────────────────
   bool _selecting = false;
   final Set<String> _selectedIds = {};
 
-  // ── helpers ─────────────────────────────────────────────────────────────────
   bool get _allSelected =>
       _entries.isNotEmpty && _selectedIds.length == _entries.length;
 
@@ -1243,7 +1253,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
         }
       });
 
-  // Copy selected entries (joined by newlines) to clipboard
   Future<void> _copySelected() async {
     final texts = _entries
         .where((e) => _selectedIds.contains(e.id))
@@ -1261,7 +1270,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     );
   }
 
-  // Copy every entry to clipboard
   Future<void> _copyAll() async {
     final texts = _entries.map((e) => e.text).join('\n');
     await Clipboard.setData(ClipboardData(text: texts));
@@ -1274,7 +1282,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     );
   }
 
-  // ── data ops ────────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
@@ -1356,7 +1363,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     }
   }
 
-  // ── build ───────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -1364,7 +1370,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     return Scaffold(
       backgroundColor: cs.surface,
       appBar: _selecting ? _selectingAppBar(cs) : _normalAppBar(cs),
-      // ── bottom bar shown only in select mode ──
       bottomNavigationBar: _selecting ? _selectBottomBar(cs) : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -1384,13 +1389,11 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
                     final isSelected = _selectedIds.contains(entry.id);
 
                     return _selecting
-                        // ── selectable card ──
                         ? _SelectableEntryCard(
                             entry: entry,
                             isSelected: isSelected,
                             onTap: () => _toggleSelect(entry.id),
                           )
-                        // ── normal card ──
                         : GestureDetector(
                             onLongPress: () {
                               _enterSelectMode();
@@ -1413,7 +1416,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     );
   }
 
-  // ── normal app bar ──────────────────────────────────────────────────────────
   PreferredSizeWidget _normalAppBar(ColorScheme cs) => AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -1426,19 +1428,16 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
         ),
         actions: [
           if (_entries.isNotEmpty) ...[
-            // Copy All
             IconButton(
               icon: const Icon(Icons.copy_all_rounded),
               tooltip: 'Copy all',
               onPressed: _copyAll,
             ),
-            // Select mode
             IconButton(
               icon: const Icon(Icons.checklist_rounded),
               tooltip: 'Select',
               onPressed: _enterSelectMode,
             ),
-            // Delete all
             IconButton(
               icon: const Icon(Icons.delete_sweep_rounded),
               tooltip: 'Clear all',
@@ -1448,7 +1447,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
         ],
       );
 
-  // ── selecting app bar ───────────────────────────────────────────────────────
   PreferredSizeWidget _selectingAppBar(ColorScheme cs) => AppBar(
         backgroundColor: cs.primaryContainer,
         elevation: 0,
@@ -1463,7 +1461,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
-          // Toggle select-all
           TextButton.icon(
             onPressed: _toggleSelectAll,
             icon: Icon(_allSelected
@@ -1474,13 +1471,11 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
         ],
       );
 
-  // ── bottom action bar (select mode) ─────────────────────────────────────────
   Widget _selectBottomBar(ColorScheme cs) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(
             children: [
-              // Copy selected
               Expanded(
                 child: FilledButton.icon(
                   onPressed: _selectedIds.isEmpty ? null : _copySelected,
@@ -1493,7 +1488,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              // Delete selected
               Expanded(
                 child: FilledButton.icon(
                   onPressed: _selectedIds.isEmpty ? null : _deleteSelected,
@@ -1511,7 +1505,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
         ),
       );
 }
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared dialog helpers
@@ -1538,6 +1531,7 @@ Future<bool> _confirmClear(BuildContext context, String message) async {
   );
   return result ?? false;
 }
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Home sub-widgets
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1589,7 +1583,6 @@ class _HomeHeader extends StatelessWidget {
   }
 }
 
-/// Phrase editor with an integrated star (save) button.
 class _PhraseEditor extends StatelessWidget {
   const _PhraseEditor({
     required this.controller,
@@ -1598,6 +1591,7 @@ class _PhraseEditor extends StatelessWidget {
     required this.onToggleEdit,
     required this.onToggleSaved,
     required this.onChanged,
+    required this.onExplain,
   });
 
   final TextEditingController controller;
@@ -1606,6 +1600,7 @@ class _PhraseEditor extends StatelessWidget {
   final VoidCallback onToggleEdit;
   final VoidCallback onToggleSaved;
   final ValueChanged<String> onChanged;
+  final VoidCallback onExplain;
 
   @override
   Widget build(BuildContext context) {
@@ -1623,7 +1618,11 @@ class _PhraseEditor extends StatelessWidget {
               ),
             ),
             const Spacer(),
-            // Star button — save / unsave current phrase
+            IconButton(
+              icon: Icon(Icons.translate_rounded, color: cs.tertiary),
+              tooltip: 'Explain in Arabic',
+              onPressed: onExplain,
+            ),
             IconButton(
               icon: Icon(
                 isSaved ? Icons.star_rounded : Icons.star_outline_rounded,
@@ -1668,7 +1667,6 @@ class _PhraseEditor extends StatelessWidget {
     );
   }
 }
-
 
 class _ServerStatusBanner extends StatelessWidget {
   const _ServerStatusBanner({
@@ -1764,4 +1762,3 @@ class _ServerStatusBanner extends StatelessWidget {
           ? Colors.green[300]!
           : Colors.red[300]!;
 }
-

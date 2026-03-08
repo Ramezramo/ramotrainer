@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
@@ -63,29 +64,28 @@ class TranslationResult {
 class DictionaryService {
   static const _storageKey = 'phrase_trainer_dictionary';
 
-// ── Quick Arabic translation via Google Translate (for hints only) ────────
-static Future<String> quickTranslateToArabic(String text) async {
-  try {
-    final url = Uri.parse(
-      'https://translate.googleapis.com/translate_a/single'
-      '?client=gtx&sl=auto&tl=ar&dt=t&q=${Uri.encodeComponent(text)}',
-    );
-    final response = await http
-        .get(url, headers: {'User-Agent': 'Mozilla/5.0'})
-        .timeout(const Duration(seconds: 10));
-    if (response.statusCode != 200) return '';
-    final data = jsonDecode(response.body) as List;
-    // Response structure: [ [ ["translated", "original", ...], ... ], ... ]
-    final parts = data[0] as List;
-    final arabic = parts
-        .whereType<List>()
-        .map((chunk) => chunk[0]?.toString() ?? '')
-        .join();
-    return arabic.trim();
-  } catch (_) {
-    return '';
+  // ── Quick Arabic translation via Google Translate (for hints only) ────────
+  static Future<String> quickTranslateToArabic(String text) async {
+    try {
+      final url = Uri.parse(
+        'https://translate.googleapis.com/translate_a/single'
+        '?client=gtx&sl=auto&tl=ar&dt=t&q=${Uri.encodeComponent(text)}',
+      );
+      final response = await http
+          .get(url, headers: {'User-Agent': 'Mozilla/5.0'})
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return '';
+      final data = jsonDecode(response.body) as List;
+      final parts = data[0] as List;
+      final arabic = parts
+          .whereType<List>()
+          .map((chunk) => chunk[0]?.toString() ?? '')
+          .join();
+      return arabic.trim();
+    } catch (_) {
+      return '';
+    }
   }
-}
 
   // ── Full word translation with article + example ─────────────────────────
   static Future<TranslationResult> translate(String word) async {
@@ -231,14 +231,36 @@ static Future<String> quickTranslateToArabic(String text) async {
         _storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
   }
 
+  static Future<void> deleteEntries(List<String> words) async {
+    final existing = await loadDictionary();
+    final lowerWords = words.map((w) => w.toLowerCase()).toSet();
+    existing.removeWhere((e) => lowerWords.contains(e.word.toLowerCase()));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
+  }
+
   static Future<bool> isInDictionary(String word) async {
     final existing = await loadDictionary();
     return existing.any((e) => e.word.toLowerCase() == word.toLowerCase());
   }
+
+  // ── Format entries for clipboard ──────────────────────────────────────────
+  static String formatEntriesForClipboard(List<DictionaryEntry> entries) {
+    final buffer = StringBuffer();
+    for (int i = 0; i < entries.length; i++) {
+      final e = entries[i];
+      final articlePrefix = e.article != null ? '${e.article} ' : '';
+      buffer.writeln('${i + 1}. $articlePrefix${e.word} — ${e.arabicTranslation}');
+      buffer.writeln('   📝 ${e.exampleSentence}');
+      buffer.writeln('   ${e.exampleSentenceArabic}');
+      if (i < entries.length - 1) buffer.writeln();
+    }
+    return buffer.toString().trimRight();
+  }
 }
 
 // ── Tappable Word Text Widget ─────────────────────────────────────────────
-/// Wraps a sentence so each word is individually long-pressable to translate & save.
 class TappableWordText extends StatelessWidget {
   final String text;
   final TextStyle? style;
@@ -257,20 +279,18 @@ class TappableWordText extends StatelessWidget {
   Widget build(BuildContext context) {
     final words = text.split(' ');
     return Wrap(
-      spacing: 4,
-      runSpacing: 2,
+      spacing: 2,
+      runSpacing: 6,
       alignment: alignment,
       textDirection: textDirection,
       children: words.map((word) {
-        final clean =
-            word.replaceAll(RegExp(r'[.,!?;:"()]'), '').trim();
+        final clean = word.replaceAll(RegExp(r'[.,!?;:"()]'), '').trim();
         if (clean.isEmpty) return Text(word, style: style);
-        return GestureDetector(
+        return _TappableWord(
+          word: word,
+          clean: clean,
+          style: style,
           onLongPress: () => _showTranslationDialog(context, clean),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
-            child: Text(word, style: style),
-          ),
         );
       }).toList(),
     );
@@ -280,6 +300,58 @@ class TappableWordText extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => WordTranslationDialog(word: word),
+    );
+  }
+}
+
+// ── Single tappable word with highlight feedback ──────────────────────────
+class _TappableWord extends StatefulWidget {
+  final String word;
+  final String clean;
+  final TextStyle? style;
+  final VoidCallback onLongPress;
+
+  const _TappableWord({
+    required this.word,
+    required this.clean,
+    required this.style,
+    required this.onLongPress,
+  });
+
+  @override
+  State<_TappableWord> createState() => _TappableWordState();
+}
+
+class _TappableWordState extends State<_TappableWord> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPressStart: (_) => setState(() => _pressed = true),
+      onLongPressEnd: (_) {
+        setState(() => _pressed = false);
+        widget.onLongPress();
+      },
+      onLongPressCancel: () => setState(() => _pressed = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 100),
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+        decoration: BoxDecoration(
+          color: _pressed
+              ? cs.primary.withOpacity(0.2)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          widget.word,
+          style: widget.style?.copyWith(
+            color: _pressed ? cs.primary : widget.style?.color,
+          ) ?? TextStyle(color: _pressed ? cs.primary : null),
+        ),
+      ),
     );
   }
 }
@@ -350,7 +422,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Row(
               children: [
                 Expanded(
@@ -403,7 +474,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
               Text('Error: $_error',
                   style: const TextStyle(color: Colors.red))
             else if (_result != null) ...[
-              // Arabic translation
               Container(
                 width: double.infinity,
                 padding:
@@ -427,7 +497,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
               ),
               const SizedBox(height: 14),
 
-              // Example sentence
               Text(
                 'Example:',
                 style: TextStyle(
@@ -476,7 +545,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
               ),
               const SizedBox(height: 16),
 
-              // Save / unsave button
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -529,6 +597,10 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   bool _loading = true;
   String _search = '';
 
+  // ── Multi-select state ────────────────────────────────────────────────────
+  bool _selectionMode = false;
+  final Set<String> _selectedWords = {};
+
   @override
   void initState() {
     super.initState();
@@ -537,15 +609,81 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
 
   Future<void> _load() async {
     final entries = await DictionaryService.loadDictionary();
-    if (mounted) setState(() {
-      _entries = entries;
-      _loading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _entries = entries;
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _delete(String word) async {
     await DictionaryService.deleteEntry(word);
     await _load();
+  }
+
+  Future<void> _deleteSelected() async {
+    await DictionaryService.deleteEntries(_selectedWords.toList());
+    setState(() {
+      _selectionMode = false;
+      _selectedWords.clear();
+    });
+    await _load();
+  }
+
+  void _enterSelectionMode(String word) {
+    setState(() {
+      _selectionMode = true;
+      _selectedWords.add(word);
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _selectionMode = false;
+      _selectedWords.clear();
+    });
+  }
+
+  void _toggleSelection(String word) {
+    setState(() {
+      if (_selectedWords.contains(word)) {
+        _selectedWords.remove(word);
+        if (_selectedWords.isEmpty) _selectionMode = false;
+      } else {
+        _selectedWords.add(word);
+      }
+    });
+  }
+
+  void _selectAll() {
+    setState(() {
+      _selectedWords.addAll(_filtered.map((e) => e.word));
+    });
+  }
+
+  void _copySelected() {
+    final selected = _filtered
+        .where((e) => _selectedWords.contains(e.word))
+        .toList();
+    final text = DictionaryService.formatEntriesForClipboard(selected);
+    Clipboard.setData(ClipboardData(text: text));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Text('${selected.length} word${selected.length == 1 ? '' : 's'} copied!'),
+          ],
+        ),
+        backgroundColor: Colors.green.shade700,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+    _exitSelectionMode();
   }
 
   List<DictionaryEntry> get _filtered {
@@ -574,29 +712,68 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final allSelected = _filtered.isNotEmpty &&
+        _filtered.every((e) => _selectedWords.contains(e.word));
 
     return Scaffold(
       backgroundColor: cs.surface,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Row(children: [
-          Icon(Icons.menu_book_rounded, color: cs.primary, size: 22),
-          const SizedBox(width: 8),
-          const Text('My Dictionary',
-              style: TextStyle(fontWeight: FontWeight.bold)),
-        ]),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: Text(
-                '${_entries.length} words',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-            ),
-          ),
-        ],
+        leading: _selectionMode
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: _exitSelectionMode,
+              )
+            : null,
+        title: _selectionMode
+            ? Text(
+                '${_selectedWords.length} selected',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              )
+            : Row(children: [
+                Icon(Icons.menu_book_rounded, color: cs.primary, size: 22),
+                const SizedBox(width: 8),
+                const Text('My Dictionary',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ]),
+        actions: _selectionMode
+            ? [
+                // Select all / deselect all
+                TextButton(
+                  onPressed: allSelected
+                      ? () => setState(() => _selectedWords.clear())
+                      : _selectAll,
+                  child: Text(
+                    allSelected ? 'Deselect All' : 'Select All',
+                    style: TextStyle(color: cs.primary, fontSize: 13),
+                  ),
+                ),
+                // Delete selected
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  tooltip: 'Delete selected',
+                  onPressed: _selectedWords.isEmpty ? null : _deleteSelected,
+                ),
+                // Copy selected
+                IconButton(
+                  icon: Icon(Icons.copy_rounded, color: cs.primary),
+                  tooltip: 'Copy selected',
+                  onPressed: _selectedWords.isEmpty ? null : _copySelected,
+                ),
+                const SizedBox(width: 4),
+              ]
+            : [
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Center(
+                    child: Text(
+                      '${_entries.length} words',
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              ],
       ),
       body: Column(
         children: [
@@ -637,6 +814,29 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
           ),
           const SizedBox(height: 8),
 
+          // Selection hint banner
+          if (_selectionMode)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: cs.primaryContainer.withOpacity(0.5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, size: 15, color: cs.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Tap cards to select · Copy or delete from toolbar',
+                    style:
+                        TextStyle(fontSize: 12, color: cs.onPrimaryContainer),
+                  ),
+                ],
+              ),
+            ),
+
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -669,102 +869,131 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (context, i) {
                           final entry = _filtered[i];
-                          return Dismissible(
-                            key: Key(entry.word),
-                            direction: DismissDirection.endToStart,
-                            background: Container(
-                              alignment: Alignment.centerRight,
-                              padding: const EdgeInsets.only(right: 20),
+                          final isSelected =
+                              _selectedWords.contains(entry.word);
+
+                          return GestureDetector(
+                            onLongPress: () {
+                              if (!_selectionMode) {
+                                _enterSelectionMode(entry.word);
+                              }
+                            },
+                            onTap: () {
+                              if (_selectionMode) {
+                                _toggleSelection(entry.word);
+                              } else {
+                                showDialog(
+                                  context: context,
+                                  builder: (_) =>
+                                      _DictionaryEntryDialog(entry: entry),
+                                );
+                              }
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: Colors.red.withOpacity(0.8),
+                                color: isSelected
+                                    ? cs.primaryContainer.withOpacity(0.6)
+                                    : cs.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(14),
+                                border: isSelected
+                                    ? Border.all(
+                                        color: cs.primary.withOpacity(0.7),
+                                        width: 1.5)
+                                    : null,
                               ),
-                              child: const Icon(Icons.delete_outline,
-                                  color: Colors.white),
-                            ),
-                            onDismissed: (_) => _delete(entry.word),
-                            child: GestureDetector(
-                              onTap: () => showDialog(
-                                context: context,
-                                builder: (_) =>
-                                    _DictionaryEntryDialog(entry: entry),
-                              ),
-                              child: Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: cs.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  children: [
-                                    if (entry.article != null)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          color: _articleColor(entry.article)
-                                              .withOpacity(0.15),
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                          border: Border.all(
-                                            color:
-                                                _articleColor(entry.article)
-                                                    .withOpacity(0.5),
+                              child: Row(
+                                children: [
+                                  // Checkbox in selection mode
+                                  if (_selectionMode)
+                                    Padding(
+                                      padding:
+                                          const EdgeInsets.only(right: 10),
+                                      child: AnimatedSwitcher(
+                                        duration:
+                                            const Duration(milliseconds: 150),
+                                        child: Icon(
+                                          isSelected
+                                              ? Icons.check_circle
+                                              : Icons.radio_button_unchecked,
+                                          key: ValueKey(isSelected),
+                                          color: isSelected
+                                              ? cs.primary
+                                              : cs.onSurfaceVariant
+                                                  .withOpacity(0.5),
+                                          size: 22,
+                                        ),
+                                      ),
+                                    ),
+
+                                  if (entry.article != null)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: _articleColor(entry.article)
+                                            .withOpacity(0.15),
+                                        borderRadius:
+                                            BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color:
+                                              _articleColor(entry.article)
+                                                  .withOpacity(0.5),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        entry.article!,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color:
+                                              _articleColor(entry.article),
+                                        ),
+                                      ),
+                                    ),
+                                  if (entry.article != null)
+                                    const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          entry.word,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                            color: cs.onSurface,
                                           ),
                                         ),
-                                        child: Text(
-                                          entry.article!,
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          entry.exampleSentence,
                                           style: TextStyle(
                                             fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color:
-                                                _articleColor(entry.article),
+                                            color: cs.onSurfaceVariant,
+                                            fontStyle: FontStyle.italic,
                                           ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
-                                      ),
-                                    if (entry.article != null)
-                                      const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            entry.word,
-                                            style: TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold,
-                                              color: cs.onSurface,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            entry.exampleSentence,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: cs.onSurfaceVariant,
-                                              fontStyle: FontStyle.italic,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Directionality(
+                                    textDirection: TextDirection.rtl,
+                                    child: Text(
+                                      entry.arabicTranslation,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: cs.primary,
                                       ),
                                     ),
-                                    const SizedBox(width: 10),
-                                    Directionality(
-                                      textDirection: TextDirection.rtl,
-                                      child: Text(
-                                        entry.arabicTranslation,
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          color: cs.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
                           );
