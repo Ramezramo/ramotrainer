@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:ramotrainer/consts.dart';
 import 'main.dart';
 import 'dictionary_service.dart';
 

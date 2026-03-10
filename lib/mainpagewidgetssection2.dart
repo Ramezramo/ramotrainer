@@ -2,9 +2,11 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/conversation_screen.dart';
 import 'package:ramotrainer/dictionary_service.dart';
 import 'package:ramotrainer/main.dart';
+import 'package:ramotrainer/main_file_api_service.dart';
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -94,15 +96,6 @@ class SentenceChips extends StatelessWidget {
   }
 }
 
-class ExerciseTypesRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: ExerciseType.values.map((t) => ExerciseTypeChip(type: t)).toList(),
-    );
-  }
-}
 
 class SectionDivider extends StatelessWidget {
   const SectionDivider({required this.label});
