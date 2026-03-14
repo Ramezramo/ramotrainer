@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:ramotrainer/consts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
+import 'word_coach_screen.dart';
+import 'translator_screen.dart';
 
 // ── Dictionary Entry Model ────────────────────────────────────────────────
 class DictionaryEntry {
@@ -65,7 +67,6 @@ class TranslationResult {
 class DictionaryService {
   static const _storageKey = 'phrase_trainer_dictionary';
 
-  // ── Quick Arabic translation via Google Translate (for hints only) ────────
   static Future<String> quickTranslateToArabic(String text) async {
     try {
       final url = Uri.parse(
@@ -88,7 +89,6 @@ class DictionaryService {
     }
   }
 
-  // ── Full word translation with article + example ─────────────────────────
   static Future<TranslationResult> translate(String word) async {
     final prompt =
         'You are a German-Arabic dictionary assistant.\n\n'
@@ -191,7 +191,6 @@ class DictionaryService {
     }
   }
 
-  // ── Local Storage ─────────────────────────────────────────────────────────
   static Future<List<DictionaryEntry>> loadDictionary() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -246,7 +245,6 @@ class DictionaryService {
     return existing.any((e) => e.word.toLowerCase() == word.toLowerCase());
   }
 
-  // ── Format entries for clipboard ──────────────────────────────────────────
   static String formatEntriesForClipboard(List<DictionaryEntry> entries) {
     final buffer = StringBuffer();
     for (int i = 0; i < entries.length; i++) {
@@ -305,7 +303,6 @@ class TappableWordText extends StatelessWidget {
   }
 }
 
-// ── Single tappable word with highlight feedback ──────────────────────────
 class _TappableWord extends StatefulWidget {
   final String word;
   final String clean;
@@ -341,16 +338,15 @@ class _TappableWordState extends State<_TappableWord> {
         duration: const Duration(milliseconds: 100),
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
         decoration: BoxDecoration(
-          color: _pressed
-              ? cs.primary.withOpacity(0.2)
-              : Colors.transparent,
+          color: _pressed ? cs.primary.withOpacity(0.2) : Colors.transparent,
           borderRadius: BorderRadius.circular(4),
         ),
         child: Text(
           widget.word,
           style: widget.style?.copyWith(
-            color: _pressed ? cs.primary : widget.style?.color,
-          ) ?? TextStyle(color: _pressed ? cs.primary : null),
+                color: _pressed ? cs.primary : widget.style?.color,
+              ) ??
+              TextStyle(color: _pressed ? cs.primary : null),
         ),
       ),
     );
@@ -456,7 +452,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
               ],
             ),
             const SizedBox(height: 12),
-
             if (_loading)
               Center(
                 child: Padding(
@@ -472,8 +467,7 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                 ),
               )
             else if (_error != null)
-              Text('Error: $_error',
-                  style: const TextStyle(color: Colors.red))
+              Text('Error: $_error', style: const TextStyle(color: Colors.red))
             else if (_result != null) ...[
               Container(
                 width: double.infinity,
@@ -497,7 +491,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                 ),
               ),
               const SizedBox(height: 14),
-
               Text(
                 'Example:',
                 style: TextStyle(
@@ -545,7 +538,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                 ),
               ),
               const SizedBox(height: 16),
-
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -573,14 +565,10 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
 
   Color _articleColor(String article, ColorScheme cs) {
     switch (article.toLowerCase()) {
-      case 'der':
-        return Colors.blue;
-      case 'die':
-        return Colors.pink;
-      case 'das':
-        return Colors.green;
-      default:
-        return cs.primary;
+      case 'der': return Colors.blue;
+      case 'die': return Colors.pink;
+      case 'das': return Colors.green;
+      default: return cs.primary;
     }
   }
 }
@@ -598,9 +586,11 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   bool _loading = true;
   String _search = '';
 
-  // ── Multi-select state ────────────────────────────────────────────────────
   bool _selectionMode = false;
   final Set<String> _selectedWords = {};
+
+  // FAB expand state
+  bool _fabExpanded = false;
 
   @override
   void initState() {
@@ -664,9 +654,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   }
 
   void _copySelected() {
-    final selected = _filtered
-        .where((e) => _selectedWords.contains(e.word))
-        .toList();
+    final selected =
+        _filtered.where((e) => _selectedWords.contains(e.word)).toList();
     final text = DictionaryService.formatEntriesForClipboard(selected);
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -675,12 +664,14 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
           children: [
             const Icon(Icons.check_circle, color: Colors.white, size: 18),
             const SizedBox(width: 8),
-            Text('${selected.length} word${selected.length == 1 ? '' : 's'} copied!'),
+            Text(
+                '${selected.length} word${selected.length == 1 ? '' : 's'} copied!'),
           ],
         ),
         backgroundColor: Colors.green.shade700,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -699,15 +690,27 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
 
   Color _articleColor(String? article) {
     switch (article?.toLowerCase()) {
-      case 'der':
-        return Colors.blue;
-      case 'die':
-        return Colors.pink;
-      case 'das':
-        return Colors.green;
-      default:
-        return Colors.grey;
+      case 'der': return Colors.blue;
+      case 'die': return Colors.pink;
+      case 'das': return Colors.green;
+      default: return Colors.grey;
     }
+  }
+
+  void _openCoach() {
+    setState(() => _fabExpanded = false);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const WordCoachScreen()),
+    ).then((_) => _load()); // reload in case coach triggered dictionary changes
+  }
+
+  void _openTranslator() {
+    setState(() => _fabExpanded = false);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const TranslatorScreen()),
+    ).then((_) => _load());
   }
 
   @override
@@ -718,6 +721,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
 
     return Scaffold(
       backgroundColor: cs.surface,
+
+      // ── AppBar ────────────────────────────────────────────────────────────
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -728,10 +733,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
               )
             : null,
         title: _selectionMode
-            ? Text(
-                '${_selectedWords.length} selected',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              )
+            ? Text('${_selectedWords.length} selected',
+                style: const TextStyle(fontWeight: FontWeight.bold))
             : Row(children: [
                 Icon(Icons.menu_book_rounded, color: cs.primary, size: 22),
                 const SizedBox(width: 8),
@@ -740,7 +743,6 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
               ]),
         actions: _selectionMode
             ? [
-                // Select all / deselect all
                 TextButton(
                   onPressed: allSelected
                       ? () => setState(() => _selectedWords.clear())
@@ -750,13 +752,11 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                     style: TextStyle(color: cs.primary, fontSize: 13),
                   ),
                 ),
-                // Delete selected
                 IconButton(
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                   tooltip: 'Delete selected',
                   onPressed: _selectedWords.isEmpty ? null : _deleteSelected,
                 ),
-                // Copy selected
                 IconButton(
                   icon: Icon(Icons.copy_rounded, color: cs.primary),
                   tooltip: 'Copy selected',
@@ -765,17 +765,32 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                 const SizedBox(width: 4),
               ]
             : [
+                // ── Translator shortcut ───────────────────────────────────
+                IconButton(
+                  icon: Icon(Icons.translate_rounded, color: cs.primary),
+                  tooltip: 'Translator',
+                  onPressed: _openTranslator,
+                ),
+                // ── Coach shortcut ────────────────────────────────────────
+                IconButton(
+                  icon: Icon(Icons.school_rounded, color: cs.primary),
+                  tooltip: 'Word Coach',
+                  onPressed: _openCoach,
+                ),
                 Padding(
                   padding: const EdgeInsets.only(right: 12),
                   child: Center(
                     child: Text(
                       '${_entries.length} words',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      style:
+                          TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                     ),
                   ),
                 ),
               ],
       ),
+
+      // ── Body ──────────────────────────────────────────────────────────────
       body: Column(
         children: [
           // Search bar
@@ -838,6 +853,33 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
               ),
             ),
 
+          // ── Quick-launch banner (shown when no words saved yet) ───────────
+          if (!_loading && _entries.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _QuickLaunchCard(
+                      icon: Icons.translate_rounded,
+                      label: 'Translator',
+                      color: Colors.teal,
+                      onTap: _openTranslator,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _QuickLaunchCard(
+                      icon: Icons.school_rounded,
+                      label: 'Word Coach',
+                      color: Colors.deepPurple,
+                      onTap: _openCoach,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -848,7 +890,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                           children: [
                             Icon(Icons.menu_book_outlined,
                                 size: 64,
-                                color: cs.onSurfaceVariant.withOpacity(0.4)),
+                                color:
+                                    cs.onSurfaceVariant.withOpacity(0.4)),
                             const SizedBox(height: 16),
                             Text(
                               _search.isNotEmpty
@@ -906,18 +949,18 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                               ),
                               child: Row(
                                 children: [
-                                  // Checkbox in selection mode
                                   if (_selectionMode)
                                     Padding(
                                       padding:
                                           const EdgeInsets.only(right: 10),
                                       child: AnimatedSwitcher(
-                                        duration:
-                                            const Duration(milliseconds: 150),
+                                        duration: const Duration(
+                                            milliseconds: 150),
                                         child: Icon(
                                           isSelected
                                               ? Icons.check_circle
-                                              : Icons.radio_button_unchecked,
+                                              : Icons
+                                                  .radio_button_unchecked,
                                           key: ValueKey(isSelected),
                                           color: isSelected
                                               ? cs.primary
@@ -927,7 +970,6 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                         ),
                                       ),
                                     ),
-
                                   if (entry.article != null)
                                     Container(
                                       padding: const EdgeInsets.symmetric(
@@ -1003,10 +1045,151 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
           ),
         ],
       ),
+
+      // ── Floating Action Button (expandable) ───────────────────────────────
+      floatingActionButton: _selectionMode
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                // Mini FABs — visible when expanded
+                AnimatedOpacity(
+                  opacity: _fabExpanded ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 200),
+                  child: IgnorePointer(
+                    ignoring: !_fabExpanded,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        _MiniFab(
+                          icon: Icons.translate_rounded,
+                          label: 'Translator',
+                          color: Colors.teal,
+                          onTap: _openTranslator,
+                        ),
+                        const SizedBox(height: 10),
+                        _MiniFab(
+                          icon: Icons.school_rounded,
+                          label: 'Word Coach',
+                          color: Colors.deepPurple,
+                          onTap: _openCoach,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Main FAB
+                FloatingActionButton(
+                  onPressed: () =>
+                      setState(() => _fabExpanded = !_fabExpanded),
+                  backgroundColor: cs.primary,
+                  foregroundColor: cs.onPrimary,
+                  child: AnimatedRotation(
+                    turns: _fabExpanded ? 0.125 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: const Icon(Icons.add),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
 
+// ── Mini FAB row ──────────────────────────────────────────────────────────
+class _MiniFab extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _MiniFab({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: color.withOpacity(0.3)),
+            ),
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: color)),
+          ),
+          const SizedBox(width: 8),
+          FloatingActionButton.small(
+            heroTag: label,
+            onPressed: onTap,
+            backgroundColor: color,
+            foregroundColor: Colors.white,
+            child: Icon(icon, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Quick launch card (empty state) ──────────────────────────────────────
+class _QuickLaunchCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _QuickLaunchCard({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withOpacity(0.3)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: color, size: 28),
+            const SizedBox(height: 6),
+            Text(label,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: color)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Article Pill ──────────────────────────────────────────────────────────
 class _ArticlePill extends StatelessWidget {
   final String article;
   final Color color;
@@ -1035,14 +1218,10 @@ class _DictionaryEntryDialog extends StatelessWidget {
 
   Color _articleColor(String? article) {
     switch (article?.toLowerCase()) {
-      case 'der':
-        return Colors.blue;
-      case 'die':
-        return Colors.pink;
-      case 'das':
-        return Colors.green;
-      default:
-        return Colors.grey;
+      case 'der': return Colors.blue;
+      case 'die': return Colors.pink;
+      case 'das': return Colors.green;
+      default: return Colors.grey;
     }
   }
 

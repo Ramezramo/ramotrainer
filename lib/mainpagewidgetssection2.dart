@@ -97,6 +97,1908 @@ class SentenceChips extends StatelessWidget {
 }
 
 
+// ══════════════════════════════════════════════════════════════════════════════
+//  _MultiPhraseSheet
+// ══════════════════════════════════════════════════════════════════════════════
+class MultiPhraseSheet extends StatefulWidget {
+  const MultiPhraseSheet({required this.onSave});
+  final Future<void> Function(List<String> phrases) onSave;
+
+  @override
+  State<MultiPhraseSheet> createState() => _MultiPhraseSheetState();
+}
+
+class _MultiPhraseSheetState extends State<MultiPhraseSheet> {
+  static const _sep = '>>>';
+  bool _saving = false;
+
+  Future<void> _pasteAndSave() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final raw = data?.text ?? '';
+    if (raw.trim().isEmpty) {
+      _snack('Clipboard is empty');
+      return;
+    }
+
+    final phrases = raw
+        .split(_sep)
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
+    if (phrases.isEmpty) {
+      _snack('Nothing to save');
+      return;
+    }
+
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => PreviewDialog(phrases: phrases),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _saving = true);
+    await widget.onSave(phrases);
+    if (mounted) Navigator.pop(context, phrases.length);
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottom),
+      decoration: BoxDecoration(
+        color: AppTokens.bgCard,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppTokens.border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Header ──────────────────────────────────────────────────────────
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppTokens.gold.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.playlist_add_rounded,
+                  color: AppTokens.gold,
+                  size: 16,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'Add Multiple Phrases',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppTokens.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.close_rounded, size: 18),
+                color: AppTokens.textSecondary,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // ── Instruction card ─────────────────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppTokens.bgDeep,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTokens.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      size: 14,
+                      color: AppTokens.textSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    const Text(
+                      'How it works',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '1. Copy your text to the clipboard\n'
+                  '2. Separate each phrase with  >>>\n'
+                  '3. Tap "Paste & Save" — done!',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTokens.textPrimary,
+                    height: 1.6,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTokens.gold.withOpacity(0.07),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppTokens.gold.withOpacity(0.25),
+                    ),
+                  ),
+                  child: const Text(
+                    'Phrase one  >>>  Phrase two  >>>  Phrase three',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppTokens.gold,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // ── Action button ────────────────────────────────────────────────────
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _saving ? null : _pasteAndSave,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTokens.gold,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: _saving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.black54,
+                      ),
+                    )
+                  : const Icon(Icons.content_paste_go_rounded, size: 18),
+              label: Text(
+                _saving ? 'Saving…' : 'Paste & Save',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DialogButton extends StatelessWidget {
+  const DialogButton({
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    if (filled) {
+      return FilledButton(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: AppTokens.accent,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        ),
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+      );
+    }
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: AppTokens.textSecondary,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      ),
+      child: Text(label),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// App Dialog & TextField
+// ─────────────────────────────────────────────────────────────────────────────
+
+class AppDialog extends StatelessWidget {
+  const AppDialog({
+    required this.title,
+    required this.child,
+    required this.actions,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AppTokens.bgCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        side: const BorderSide(color: AppTokens.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppTokens.textPrimary,
+              ),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                subtitle!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTokens.textSecondary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            child,
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children:
+                  actions.expand((w) => [w, const SizedBox(width: 8)]).toList()
+                    ..removeLast(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AppTextField extends StatelessWidget {
+  const AppTextField({
+    required this.controller,
+    this.hintText = '',
+    this.autofocus = false,
+    this.keyboardType,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final bool autofocus;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      autofocus: autofocus,
+      keyboardType: keyboardType,
+      onSubmitted: onSubmitted,
+      style: const TextStyle(color: AppTokens.textPrimary, fontSize: 14),
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: const TextStyle(color: AppTokens.textMuted),
+        filled: true,
+        fillColor: AppTokens.bgInput,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          borderSide: const BorderSide(color: AppTokens.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          borderSide: const BorderSide(color: AppTokens.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          borderSide: const BorderSide(
+            color: AppTokens.borderFocus,
+            width: 1.5,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Empty state
+// ─────────────────────────────────────────────────────────────────────────────
+
+class EmptyStatecolor extends StatelessWidget {
+  const EmptyStatecolor({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(40),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: color, size: 32),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppTokens.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppTokens.textSecondary,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Text History Screen
+// ─────────────────────────────────────────────────────────────────────────────
+class TextHistoryScreen extends StatefulWidget {
+  const TextHistoryScreen({super.key, required this.onSelect});
+  final void Function(String text) onSelect;
+  @override
+  State<TextHistoryScreen> createState() => _TextHistoryScreenState();
+}
+
+class _TextHistoryScreenState extends State<TextHistoryScreen> {
+  List<TextEntry> _entries = [];
+  bool _loading = true;
+  bool _selecting = false;
+  final Set<String> _selectedIds = {};
+
+  // ── Search ──────────────────────────────────────────────────────────────────
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+
+  List<TextEntry> get _filteredEntries {
+    if (_searchQuery.isEmpty) return _entries;
+    final q = _searchQuery.toLowerCase();
+    return _entries.where((e) => e.text.toLowerCase().contains(q)).toList();
+  }
+  // ────────────────────────────────────────────────────────────────────────────
+
+  bool get _allSelected =>
+      _entries.isNotEmpty && _selectedIds.length == _entries.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _searchCtrl.addListener(() {
+      setState(() => _searchQuery = _searchCtrl.text.trim());
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final entries = await TextHistoryService.load();
+    if (mounted)
+      setState(() {
+        _entries = entries;
+        _loading = false;
+      });
+  }
+
+  void _enterSelectMode() => setState(() {
+    _selecting = true;
+    _selectedIds.clear();
+  });
+  void _exitSelectMode() => setState(() {
+    _selecting = false;
+    _selectedIds.clear();
+  });
+
+  void _toggleSelect(String id) => setState(() {
+    if (_selectedIds.contains(id))
+      _selectedIds.remove(id);
+    else
+      _selectedIds.add(id);
+  });
+
+  void _toggleSelectAll() => setState(() {
+    if (_allSelected)
+      _selectedIds.clear();
+    else
+      _selectedIds.addAll(_entries.map((e) => e.id));
+  });
+
+  Future<void> _copySelected() async {
+    final texts = _entries
+        .where((e) => _selectedIds.contains(e.id))
+        .map((e) => e.text)
+        .join('\n');
+    await Clipboard.setData(ClipboardData(text: texts));
+    if (!mounted) return;
+    _snack(
+      '${_selectedIds.length} text${_selectedIds.length == 1 ? '' : 's'} copied',
+    );
+  }
+
+  Future<void> _copyAll() async {
+    await Clipboard.setData(
+      ClipboardData(text: _entries.map((e) => e.text).join('\n')),
+    );
+    if (!mounted) return;
+    _snack('All ${_entries.length} texts copied');
+  }
+
+  Future<void> _delete(String id) async {
+    await TextHistoryService.delete(id);
+    setState(() {
+      _entries.removeWhere((e) => e.id == id);
+      _selectedIds.remove(id);
+    });
+  }
+
+  Future<void> _deleteSelected() async {
+    final confirmed = await confirmDelete(
+      context,
+      'Delete ${_selectedIds.length} entries?',
+    );
+    if (!confirmed) return;
+    for (final id in List<String>.from(_selectedIds))
+      await TextHistoryService.delete(id);
+    setState(() {
+      _entries.removeWhere((e) => _selectedIds.contains(e.id));
+      _selectedIds.clear();
+      _selecting = false;
+    });
+  }
+
+  Future<void> _clearAll() async {
+    final confirmed = await confirmDelete(context, 'Clear all history?');
+    if (!confirmed) return;
+    await TextHistoryService.clear();
+    if (mounted)
+      setState(() {
+        _entries = [];
+        _selectedIds.clear();
+        _selecting = false;
+      });
+  }
+
+  Future<void> _saveToImportant(TextEntry entry) async {
+    final already = await SavedTextsService.isSaved(entry.text);
+    if (already) {
+      _snack('Already in saved texts');
+      return;
+    }
+    await SavedTextsService.save(entry.text);
+    _snack('Saved ⭐');
+  }
+
+  Future<void> _saveSelectedToImportant() async {
+    final selected = _entries
+        .where((e) => _selectedIds.contains(e.id))
+        .toList();
+    int count = 0;
+    for (final e in selected) {
+      if (!await SavedTextsService.isSaved(e.text)) {
+        await SavedTextsService.save(e.text);
+        count++;
+      }
+    }
+    if (!mounted) return;
+    final skipped = selected.length - count;
+    _snack(
+      count == 0
+          ? 'All already saved'
+          : skipped > 0
+          ? '$count saved, $skipped already existed'
+          : '$count saved ⭐',
+    );
+  }
+
+  void _loadAndGoBack(TextEntry entry) {
+    widget.onSelect(entry.text);
+    Navigator.pop(context);
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  // ── Search bar widget ───────────────────────────────────────────────────────
+  Widget _searchBar() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: TextField(
+      controller: _searchCtrl,
+      style: const TextStyle(fontSize: 14, color: AppTokens.textPrimary),
+      decoration: InputDecoration(
+        hintText: 'Search history…',
+        hintStyle: const TextStyle(
+          color: AppTokens.textSecondary,
+          fontSize: 14,
+        ),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          size: 18,
+          color: AppTokens.textSecondary,
+        ),
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: AppTokens.textSecondary,
+                ),
+                onPressed: () => _searchCtrl.clear(),
+              )
+            : null,
+        filled: true,
+        fillColor: AppTokens.bgCard,
+        contentPadding: const EdgeInsets.symmetric(
+          vertical: 10,
+          horizontal: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTokens.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTokens.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTokens.blue, width: 1.5),
+        ),
+      ),
+    ),
+  );
+  // ────────────────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final displayed = _filteredEntries;
+
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      appBar: _selecting ? _selectAppBar() : _normalAppBar(),
+      bottomNavigationBar: _selecting ? _bottomBar() : null,
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: AppTokens.blue,
+                strokeWidth: 2,
+              ),
+            )
+          : Column(
+              children: [
+                if (!_selecting) _searchBar(),
+                Expanded(
+                  child: _entries.isEmpty
+                      ? EmptyStatecolor(
+                          icon: Icons.history_rounded,
+                          color: AppTokens.blue,
+                          title: 'No history yet',
+                          subtitle: 'Phrases you train with will appear here.',
+                        )
+                      : displayed.isEmpty
+                      ? EmptyStatecolor(
+                          icon: Icons.search_off_rounded,
+                          color: AppTokens.textSecondary,
+                          title: 'No results',
+                          subtitle: 'Try a different search term.',
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                          itemCount: displayed.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (ctx, i) {
+                            final entry = displayed[i];
+                            final isSelected = _selectedIds.contains(entry.id);
+                            if (_selecting) {
+                              return SelectableCard(
+                                entry: entry,
+                                isSelected: isSelected,
+                                onTap: () => _toggleSelect(entry.id),
+                              );
+                            }
+                            return GestureDetector(
+                              onLongPress: () {
+                                _enterSelectMode();
+                                _toggleSelect(entry.id);
+                              },
+                              child: EntryCard(
+                                entry: entry,
+                                accentColor: AppTokens.blue,
+                                onTap: () => _loadAndGoBack(entry),
+                                onStar: () => _saveToImportant(entry),
+                                showStar: true,
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  PreferredSizeWidget _normalAppBar() => AppBar(
+    backgroundColor: AppTokens.bgCard,
+    elevation: 0,
+    surfaceTintColor: Colors.transparent,
+    titleSpacing: 0,
+    leading: IconButton(
+      icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+      color: AppTokens.textPrimary,
+      onPressed: () => Navigator.pop(context),
+    ),
+    title: Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppTokens.blue.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(
+            Icons.history_rounded,
+            color: AppTokens.blue,
+            size: 16,
+          ),
+        ),
+        const SizedBox(width: 10),
+        const Text(
+          'History',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: AppTokens.textPrimary,
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      if (_entries.isNotEmpty) ...[
+        AppBarBtn(
+          icon: Icons.copy_all_rounded,
+          tooltip: 'Copy all',
+          onTap: _copyAll,
+        ),
+        AppBarBtn(
+          icon: Icons.checklist_rounded,
+          tooltip: 'Select',
+          onTap: _enterSelectMode,
+        ),
+        AppBarBtn(
+          icon: Icons.delete_sweep_rounded,
+          tooltip: 'Clear all',
+          onTap: _clearAll,
+        ),
+      ],
+    ],
+    bottom: const PreferredSize(
+      preferredSize: Size.fromHeight(1),
+      child: Divider(height: 1, color: AppTokens.border),
+    ),
+  );
+
+  PreferredSizeWidget _selectAppBar() => AppBar(
+    backgroundColor: AppTokens.bgCard,
+    elevation: 0,
+    surfaceTintColor: Colors.transparent,
+    leading: IconButton(
+      icon: const Icon(Icons.close_rounded),
+      color: AppTokens.textPrimary,
+      onPressed: _exitSelectMode,
+    ),
+    title: Text(
+      _selectedIds.isEmpty
+          ? 'Select entries'
+          : '${_selectedIds.length} selected',
+      style: const TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        color: AppTokens.textPrimary,
+      ),
+    ),
+    actions: [
+      TextButton.icon(
+        onPressed: _toggleSelectAll,
+        icon: Icon(
+          _allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+          size: 16,
+          color: AppTokens.accent,
+        ),
+        label: Text(
+          _allSelected ? 'Deselect all' : 'Select all',
+          style: const TextStyle(color: AppTokens.accent, fontSize: 13),
+        ),
+      ),
+    ],
+    bottom: const PreferredSize(
+      preferredSize: Size.fromHeight(1),
+      child: Divider(height: 1, color: AppTokens.border),
+    ),
+  );
+
+  Widget _bottomBar() => SafeArea(
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: const BoxDecoration(
+        color: AppTokens.bgCard,
+        border: Border(top: BorderSide(color: AppTokens.border)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: BottomBarBtn(
+              label: _selectedIds.isEmpty
+                  ? 'Copy'
+                  : 'Copy (${_selectedIds.length})',
+              icon: Icons.copy_rounded,
+              color: AppTokens.accent,
+              onTap: _selectedIds.isEmpty ? null : _copySelected,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: BottomBarBtn(
+              label: _selectedIds.isEmpty
+                  ? 'Save'
+                  : 'Save (${_selectedIds.length})',
+              icon: Icons.star_rounded,
+              color: AppTokens.gold,
+              onTap: _selectedIds.isEmpty ? null : _saveSelectedToImportant,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: BottomBarBtn(
+              label: _selectedIds.isEmpty
+                  ? 'Delete'
+                  : 'Delete (${_selectedIds.length})',
+              icon: Icons.delete_rounded,
+              color: AppTokens.danger,
+              onTap: _selectedIds.isEmpty ? null : _deleteSelected,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class SelectableCard extends StatelessWidget {
+  const SelectableCard({
+    required this.entry,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final TextEntry entry;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? AppTokens.accent.withOpacity(0.08)
+            : AppTokens.bgCard,
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        border: Border.all(
+          color: isSelected ? AppTokens.accent : AppTokens.border,
+          width: isSelected ? 1.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 150),
+                child: Icon(
+                  isSelected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  key: ValueKey(isSelected),
+                  color: isSelected ? AppTokens.accent : AppTokens.textMuted,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  entry.text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isSelected
+                        ? AppTokens.textPrimary
+                        : AppTokens.textSecondary,
+                    fontSize: 14,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AppBar action button
+// ─────────────────────────────────────────────────────────────────────────────
+
+class AppBarBtn extends StatelessWidget {
+  const AppBarBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: Icon(icon, size: 20),
+      color: AppTokens.textSecondary,
+      tooltip: tooltip,
+      onPressed: onTap,
+    );
+  }
+}
+// ─────────────────────────────────────────────────────────────────────────────
+// Primary action button
+// ─────────────────────────────────────────────────────────────────────────────
+
+class PrimaryActionButton extends StatelessWidget {
+  const PrimaryActionButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+    this.outlined = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onPressed;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onPressed == null;
+
+    if (!outlined) {
+      return SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: ElevatedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 20),
+          label: Text(
+            label,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          style:
+              ElevatedButton.styleFrom(
+                backgroundColor: disabled ? AppTokens.bgElevated : color,
+                foregroundColor: disabled ? AppTokens.textMuted : Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                ),
+                shadowColor: color.withOpacity(0.4),
+              ).copyWith(
+                elevation: disabled
+                    ? const WidgetStatePropertyAll(0)
+                    : const WidgetStatePropertyAll(0),
+              ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+        label: Text(
+          label,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: disabled ? AppTokens.textMuted : color,
+          side: BorderSide(
+            color: disabled ? AppTokens.border : color.withOpacity(0.5),
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Storage tile (History / Saved Texts)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class StorageTile extends StatelessWidget {
+  const StorageTile({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onPressed,
+      child: Container(
+        height: 72,
+        decoration: BoxDecoration(
+          color: AppTokens.bgCard,
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          border: Border.all(color: AppTokens.border),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppTokens.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reusable small widgets
+// ─────────────────────────────────────────────────────────────────────────────
+
+class maunIconBtn extends StatelessWidget {
+  const maunIconBtn({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.tooltip = '',
+    this.size = 20,
+  });
+
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  final String tooltip;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(icon, color: color, size: size),
+        ),
+      ),
+    );
+  }
+}
+
+class PlayerNavBtn extends StatelessWidget {
+  const PlayerNavBtn({
+    required this.icon,
+    required this.enabled,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final bool enabled;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Icon(
+          icon,
+          size: 22,
+          color: enabled ? color : AppTokens.textMuted,
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Toolbar button
+// ─────────────────────────────────────────────────────────────────────────────
+
+class ToolbarBtn extends StatelessWidget {
+  const ToolbarBtn({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+    this.active = false,
+  });
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final bool active;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = active
+        ? AppTokens.accent
+        : enabled
+        ? AppTokens.textSecondary
+        : AppTokens.textMuted;
+    return Tooltip(
+      message: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: active
+                ? AppTokens.accent.withOpacity(0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: Icon(icon, size: 18, color: color),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Compact inline text field
+// ─────────────────────────────────────────────────────────────────────────────
+
+class CompactTextField extends StatelessWidget {
+  const CompactTextField({
+    required this.controller,
+    required this.hint,
+    this.onChanged,
+    this.keyboardType,
+    this.inputFormatters,
+  });
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String>? onChanged;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
+      style: const TextStyle(color: AppTokens.textPrimary, fontSize: 13),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(color: AppTokens.textMuted, fontSize: 13),
+        filled: true,
+        fillColor: AppTokens.bgInput,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          borderSide: const BorderSide(color: AppTokens.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          borderSide: const BorderSide(color: AppTokens.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          borderSide: const BorderSide(
+            color: AppTokens.borderFocus,
+            width: 1.5,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Small action button (Replace Next / All)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class SmallActionBtn extends StatelessWidget {
+  const SmallActionBtn({
+    required this.label,
+    required this.color,
+    required this.enabled,
+    required this.onTap,
+  });
+  final String label;
+  final Color color;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 34,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: enabled
+              ? color.withOpacity(0.14)
+              : AppTokens.bgElevated,
+          foregroundColor: enabled ? color : AppTokens.textMuted,
+          elevation: 0,
+          side: BorderSide(
+            color: enabled ? color.withOpacity(0.35) : AppTokens.border,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Section label
+// ─────────────────────────────────────────────────────────────────────────────
+
+class SectionLabel extends StatelessWidget {
+  const SectionLabel({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Expanded(child: Divider(color: AppTokens.border, height: 1)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            label.toUpperCase(),
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: AppTokens.textMuted,
+              letterSpacing: 1.5,
+            ),
+          ),
+        ),
+        const Expanded(child: Divider(color: AppTokens.border, height: 1)),
+      ],
+    );
+  }
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Saved Texts Screen
+// ─────────────────────────────────────────────────────────────────────────────
+class SavedTextsScreen extends StatefulWidget {
+  const SavedTextsScreen({super.key, required this.onSelect});
+  final void Function(String text) onSelect;
+  @override
+  State<SavedTextsScreen> createState() => _SavedTextsScreenState();
+}
+
+class _SavedTextsScreenState extends State<SavedTextsScreen> {
+  List<TextEntry> _entries = [];
+  bool _loading = true;
+  bool _selecting = false;
+  final Set<String> _selectedIds = {};
+
+  // ── Search ──────────────────────────────────────────────────────────────────
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+
+  List<TextEntry> get _filteredEntries {
+    if (_searchQuery.isEmpty) return _entries;
+    final q = _searchQuery.toLowerCase();
+    return _entries
+        .where(
+          (e) =>
+              e.text.toLowerCase().contains(q) ||
+              (e.label?.toLowerCase().contains(q) ?? false),
+        )
+        .toList();
+  }
+  // ────────────────────────────────────────────────────────────────────────────
+
+  bool get _allSelected =>
+      _entries.isNotEmpty && _selectedIds.length == _entries.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _searchCtrl.addListener(() {
+      setState(() => _searchQuery = _searchCtrl.text.trim());
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final entries = await SavedTextsService.load();
+    if (mounted)
+      setState(() {
+        _entries = entries;
+        _loading = false;
+      });
+  }
+
+  void _enterSelectMode() => setState(() {
+    _selecting = true;
+    _selectedIds.clear();
+  });
+  void _exitSelectMode() => setState(() {
+    _selecting = false;
+    _selectedIds.clear();
+  });
+
+  void _toggleSelect(String id) => setState(() {
+    if (_selectedIds.contains(id))
+      _selectedIds.remove(id);
+    else
+      _selectedIds.add(id);
+  });
+
+  void _toggleSelectAll() => setState(() {
+    if (_allSelected)
+      _selectedIds.clear();
+    else
+      _selectedIds.addAll(_entries.map((e) => e.id));
+  });
+
+  Future<void> _copySelected() async {
+    final texts = _entries
+        .where((e) => _selectedIds.contains(e.id))
+        .map((e) => e.text)
+        .join('\n');
+    await Clipboard.setData(ClipboardData(text: texts));
+    if (!mounted) return;
+    _snack(
+      '${_selectedIds.length} text${_selectedIds.length == 1 ? '' : 's'} copied',
+    );
+  }
+
+  Future<void> _copyAll() async {
+    await Clipboard.setData(
+      ClipboardData(text: _entries.map((e) => e.text).join('\n')),
+    );
+    if (!mounted) return;
+    _snack('All ${_entries.length} texts copied');
+  }
+
+  Future<void> _delete(String id) async {
+    await SavedTextsService.delete(id);
+    setState(() {
+      _entries.removeWhere((e) => e.id == id);
+      _selectedIds.remove(id);
+    });
+  }
+
+  Future<void> _deleteSelected() async {
+    final confirmed = await confirmDelete(
+      context,
+      'Delete ${_selectedIds.length} saved texts?',
+    );
+    if (!confirmed) return;
+    for (final id in List<String>.from(_selectedIds))
+      await SavedTextsService.delete(id);
+    setState(() {
+      _entries.removeWhere((e) => _selectedIds.contains(e.id));
+      _selectedIds.clear();
+      _selecting = false;
+    });
+  }
+
+  Future<void> _clearAll() async {
+    final confirmed = await confirmDelete(context, 'Remove all saved texts?');
+    if (!confirmed) return;
+    await SavedTextsService.clear();
+    if (mounted)
+      setState(() {
+        _entries = [];
+        _selectedIds.clear();
+        _selecting = false;
+      });
+  }
+
+  Future<void> _editLabel(TextEntry entry) async {
+    final ctrl = TextEditingController(text: entry.label);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: 'Edit label',
+        child: AppTextField(
+          controller: ctrl,
+          hintText: 'Label for this text',
+          autofocus: true,
+          onSubmitted: (_) => Navigator.pop(ctx, ctrl.text.trim()),
+        ),
+        actions: [
+          DialogButton(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+          DialogButton(
+            label: 'Save',
+            filled: true,
+            onTap: () => Navigator.pop(ctx, ctrl.text.trim()),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return;
+    await SavedTextsService.updateLabel(entry.id, result);
+    final idx = _entries.indexWhere((e) => e.id == entry.id);
+    if (idx != -1 && mounted)
+      setState(() => _entries[idx] = _entries[idx].copyWith(label: result));
+  }
+
+  void _loadAndGoBack(TextEntry entry) {
+    widget.onSelect(entry.text);
+    Navigator.pop(context);
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  // ── Multi-phrase adder ───────────────────────────────────────────────────────
+  static const _sep = '>>>';
+
+  Future<void> _openMultiAdder() async {
+    final result = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => MultiPhraseSheet(
+        onSave: (phrases) async {
+          for (final p in phrases) {
+            await SavedTextsService.save(p);
+          }
+        },
+      ),
+    );
+    if (result != null && result > 0) {
+      await _load();
+      _snack('$result phrase${result == 1 ? '' : 's'} saved');
+    }
+  }
+  // ────────────────────────────────────────────────────────────────────────────
+
+  // ── Search bar widget ───────────────────────────────────────────────────────
+  Widget _searchBar() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: TextField(
+      controller: _searchCtrl,
+      style: const TextStyle(fontSize: 14, color: AppTokens.textPrimary),
+      decoration: InputDecoration(
+        hintText: 'Search saved texts…',
+        hintStyle: const TextStyle(
+          color: AppTokens.textSecondary,
+          fontSize: 14,
+        ),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          size: 18,
+          color: AppTokens.textSecondary,
+        ),
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: AppTokens.textSecondary,
+                ),
+                onPressed: () => _searchCtrl.clear(),
+              )
+            : null,
+        filled: true,
+        fillColor: AppTokens.bgCard,
+        contentPadding: const EdgeInsets.symmetric(
+          vertical: 10,
+          horizontal: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTokens.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTokens.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTokens.gold, width: 1.5),
+        ),
+      ),
+    ),
+  );
+  // ────────────────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final displayed = _filteredEntries;
+
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      appBar: _selecting ? _selectAppBar() : _normalAppBar(),
+      bottomNavigationBar: _selecting ? _bottomBar() : null,
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: AppTokens.gold,
+                strokeWidth: 2,
+              ),
+            )
+          : Column(
+              children: [
+                if (!_selecting) _searchBar(),
+                Expanded(
+                  child: _entries.isEmpty
+                      ? EmptyStatecolor(
+                          icon: Icons.star_outline_rounded,
+                          color: AppTokens.gold,
+                          title: 'No saved texts yet',
+                          subtitle:
+                              'Tap ⭐ on the home screen or in history to save phrases here.',
+                        )
+                      : displayed.isEmpty
+                      ? EmptyStatecolor(
+                          icon: Icons.search_off_rounded,
+                          color: AppTokens.textSecondary,
+                          title: 'No results',
+                          subtitle: 'Try a different search term.',
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                          itemCount: displayed.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (ctx, i) {
+                            final entry = displayed[i];
+                            final isSelected = _selectedIds.contains(entry.id);
+                            if (_selecting) {
+                              return SelectableCard(
+                                entry: entry,
+                                isSelected: isSelected,
+                                onTap: () => _toggleSelect(entry.id),
+                              );
+                            }
+                            return GestureDetector(
+                              onLongPress: () {
+                                _enterSelectMode();
+                                _toggleSelect(entry.id);
+                              },
+                              child: EntryCard(
+                                entry: entry,
+                                accentColor: AppTokens.gold,
+                                onTap: () => _loadAndGoBack(entry),
+                                onEditLabel: () => _editLabel(entry),
+                                showStar: false,
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  PreferredSizeWidget _normalAppBar() => AppBar(
+    backgroundColor: AppTokens.bgCard,
+    elevation: 0,
+    surfaceTintColor: Colors.transparent,
+    titleSpacing: 0,
+    leading: IconButton(
+      icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+      color: AppTokens.textPrimary,
+      onPressed: () => Navigator.pop(context),
+    ),
+    title: Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppTokens.gold.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(
+            Icons.star_rounded,
+            color: AppTokens.gold,
+            size: 16,
+          ),
+        ),
+        const SizedBox(width: 10),
+        const Text(
+          'Saved Texts',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: AppTokens.textPrimary,
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      if (_entries.isNotEmpty) ...[
+        AppBarBtn(
+          icon: Icons.copy_all_rounded,
+          tooltip: 'Copy all',
+          onTap: _copyAll,
+        ),
+        AppBarBtn(
+          icon: Icons.checklist_rounded,
+          tooltip: 'Select',
+          onTap: _enterSelectMode,
+        ),
+        AppBarBtn(
+          icon: Icons.delete_sweep_rounded,
+          tooltip: 'Clear all',
+          onTap: _clearAll,
+        ),
+      ],
+      // ← always visible, even when list is empty
+      AppBarBtn(
+        icon: Icons.playlist_add_rounded,
+        tooltip: 'Add multiple phrases',
+        onTap: _openMultiAdder,
+      ),
+    ],
+    bottom: const PreferredSize(
+      preferredSize: Size.fromHeight(1),
+      child: Divider(height: 1, color: AppTokens.border),
+    ),
+  );
+
+  PreferredSizeWidget _selectAppBar() => AppBar(
+    backgroundColor: AppTokens.bgCard,
+    elevation: 0,
+    surfaceTintColor: Colors.transparent,
+    leading: IconButton(
+      icon: const Icon(Icons.close_rounded),
+      color: AppTokens.textPrimary,
+      onPressed: _exitSelectMode,
+    ),
+    title: Text(
+      _selectedIds.isEmpty ? 'Select texts' : '${_selectedIds.length} selected',
+      style: const TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        color: AppTokens.textPrimary,
+      ),
+    ),
+    actions: [
+      TextButton.icon(
+        onPressed: _toggleSelectAll,
+        icon: Icon(
+          _allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+          size: 16,
+          color: AppTokens.gold,
+        ),
+        label: Text(
+          _allSelected ? 'Deselect all' : 'Select all',
+          style: const TextStyle(color: AppTokens.gold, fontSize: 13),
+        ),
+      ),
+    ],
+    bottom: const PreferredSize(
+      preferredSize: Size.fromHeight(1),
+      child: Divider(height: 1, color: AppTokens.border),
+    ),
+  );
+
+  Widget _bottomBar() => SafeArea(
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: const BoxDecoration(
+        color: AppTokens.bgCard,
+        border: Border(top: BorderSide(color: AppTokens.border)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: BottomBarBtn(
+              label: _selectedIds.isEmpty
+                  ? 'Copy'
+                  : 'Copy (${_selectedIds.length})',
+              icon: Icons.copy_rounded,
+              color: AppTokens.accent,
+              onTap: _selectedIds.isEmpty ? null : _copySelected,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: BottomBarBtn(
+              label: _selectedIds.isEmpty
+                  ? 'Delete'
+                  : 'Delete (${_selectedIds.length})',
+              icon: Icons.delete_rounded,
+              color: AppTokens.danger,
+              onTap: _selectedIds.isEmpty ? null : _deleteSelected,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Bottom bar button
+// ─────────────────────────────────────────────────────────────────────────────
+
+class BottomBarBtn extends StatelessWidget {
+  const BottomBarBtn({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onTap == null;
+    return SizedBox(
+      height: 44,
+      child: ElevatedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 16),
+        label: Text(
+          label,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: disabled
+              ? AppTokens.bgElevated
+              : color.withOpacity(0.15),
+          foregroundColor: disabled ? AppTokens.textMuted : color,
+          elevation: 0,
+          side: BorderSide(
+            color: disabled ? AppTokens.border : color.withOpacity(0.3),
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+      ),
+    );
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  _PreviewDialog  –  shows parsed phrases before committing
+// ══════════════════════════════════════════════════════════════════════════════
+class PreviewDialog extends StatelessWidget {
+  const PreviewDialog({required this.phrases});
+  final List<String> phrases;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppDialog(
+      title: 'Save ${phrases.length} phrase${phrases.length == 1 ? '' : 's'}?',
+      actions: [
+        DialogButton(
+          label: 'Cancel',
+          onTap: () => Navigator.pop(context, false),
+        ),
+        DialogButton(
+          label: 'Save all',
+          filled: true,
+          onTap: () => Navigator.pop(context, true),
+        ),
+      ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 320),
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: phrases.length,
+          separatorBuilder: (_, __) => const Divider(
+            height: 1,
+            color: AppTokens.border,
+          ),
+          itemBuilder: (_, i) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  margin: const EdgeInsets.only(top: 1, right: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTokens.gold.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${i + 1}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.gold,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    phrases[i],
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppTokens.textPrimary,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 class SectionDivider extends StatelessWidget {
   const SectionDivider({required this.label});
   final String label;

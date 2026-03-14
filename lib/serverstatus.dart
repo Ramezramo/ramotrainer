@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/main.dart';
+import 'package:ramotrainer/mainpagewidgetssection2.dart';
 
 class ServerStatusBanner extends StatelessWidget {
   const ServerStatusBanner({

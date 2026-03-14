@@ -1,0 +1,12 @@
+{
+  "total_request_count": 1,
+  "current_fingerprint": {
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:124.0) Gecko/20100101 Firefox/124.0",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "locale": "de-DE",
+    "timezone": "Europe/Berlin"
+  }
+}
