@@ -1194,4 +1194,4 @@ class _RoleBadge extends StatelessWidget {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 String _fmt(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}'; 
