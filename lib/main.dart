@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ramotrainer/consts.dart';
+import 'package:ramotrainer/daily_lesson_screen.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:ramotrainer/mainpagewidgetssection2.dart';
 import 'package:ramotrainer/serverstatus.dart';
@@ -143,26 +144,31 @@ class _AppLoaderState extends State<_AppLoader> {
     return const HomeScreen();
   }
 }
+
 class SavedTextsService {
   SavedTextsService._();
   static const _kKey = 'saved_texts';
-// In SavedTextsService
-static Future<void> updateText(String id, String newText) async {
-  final prefs = await SharedPreferences.getInstance();
-  final raw = prefs.getStringList(_kKey) ?? [];
-  final updated = raw.map((s) {
-    final entry = TextEntry.fromJson(jsonDecode(s));
-    if (entry.id == id) return jsonEncode(entry.copyWith(text: newText).toJson());
-    return s;
-  }).toList();
-  await prefs.setStringList(_kKey, updated);
-}
+  // In SavedTextsService
+  static Future<void> updateText(String id, String newText) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList(_kKey) ?? [];
+    final updated = raw.map((s) {
+      final entry = TextEntry.fromJson(jsonDecode(s));
+      if (entry.id == id)
+        return jsonEncode(entry.copyWith(text: newText).toJson());
+      return s;
+    }).toList();
+    await prefs.setStringList(_kKey, updated);
+  }
+
   static Future<List<TextEntry>> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kKey);
     if (raw == null || raw.isEmpty) return [];
     final list = jsonDecode(raw) as List;
-    return list.map((e) => TextEntry.fromJson(e as Map<String, dynamic>)).toList();
+    return list
+        .map((e) => TextEntry.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   static Future<bool> isSaved(String text) async {
@@ -199,7 +205,10 @@ static Future<void> updateText(String id, String newText) async {
 
   static Future<void> _persist(List<TextEntry> entries) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kKey, jsonEncode(entries.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+      _kKey,
+      jsonEncode(entries.map((e) => e.toJson()).toList()),
+    );
   }
 }
 // ─────────────────────────────────────────────────────────────────────────────
@@ -240,6 +249,15 @@ class _HomeScreenState extends State<HomeScreen> {
     final prefs = await SharedPreferences.getInstance();
     final val = prefs.getInt(_kSentenceCountKey);
     if (mounted) setState(() => _sentenceCountOverride = val);
+  }
+
+  void _openDailyLesson() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DailyLessonScreen(onLoadPhrase: _loadFromEntry),
+      ),
+    );
   }
 
   Future<void> _saveSentenceCount(int? val) async {
@@ -584,6 +602,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 onPressed: hasPhrase ? _startTraining : null,
               ),
               const SizedBox(height: 10),
+              PrimaryActionButton(
+                label: 'Daily Lesson',
+                icon: Icons.wb_sunny_rounded,
+                color: AppTokens.teal,
+                onPressed: _openDailyLesson,
+                outlined: true,
+              ),
+              const SizedBox(height: 10),
+
               PrimaryActionButton(
                 label: 'Final Exam',
                 icon: Icons.emoji_events_rounded,

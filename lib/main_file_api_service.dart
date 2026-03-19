@@ -146,7 +146,7 @@ class AiService {
     final isCorrect = norm(userAnswer) == norm(correct);
     return (isCorrect, isCorrect ? 'Correct! (checked locally)' : 'Not quite — server offline, checked locally.');
   }
-
+static Future<String> ask(String prompt) => _generate(prompt);
   static (bool, String) _parseMarkResult(String response) {
     final isCorrect = response.toUpperCase().contains('RESULT: CORRECT');
     final feedback = _parseLabelledField(response, 'feedback');

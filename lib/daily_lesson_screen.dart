@@ -1,0 +1,1359 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'consts.dart';
+import 'dictionary_service.dart';
+import 'main_file_api_service.dart';
+import 'mainpagewidgetssection2.dart';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// User level
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum GermanLevel { a1, a2, b1, b2 }
+
+extension GermanLevelX on GermanLevel {
+  String get label {
+    switch (this) {
+      case GermanLevel.a1: return 'A1';
+      case GermanLevel.a2: return 'A2';
+      case GermanLevel.b1: return 'B1';
+      case GermanLevel.b2: return 'B2';
+    }
+  }
+
+  String get description {
+    switch (this) {
+      case GermanLevel.a1: return 'Complete beginner';
+      case GermanLevel.a2: return 'Basic knowledge';
+      case GermanLevel.b1: return 'Intermediate';
+      case GermanLevel.b2: return 'Upper intermediate';
+    }
+  }
+
+  Color get color {
+    switch (this) {
+      case GermanLevel.a1: return const Color(0xFF4CAF50);
+      case GermanLevel.a2: return const Color(0xFF2196F3);
+      case GermanLevel.b1: return AppTokens.gold;
+      case GermanLevel.b2: return AppTokens.accent;
+    }
+  }
+
+  String get promptHint {
+    switch (this) {
+      case GermanLevel.a1: return 'A1 (complete beginner — very simple vocabulary, present tense only, short sentences)';
+      case GermanLevel.a2: return 'A2 (basic — simple past, common everyday vocabulary, short sentences)';
+      case GermanLevel.b1: return 'B1 (intermediate — varied tenses, richer vocabulary, natural sentence length)';
+      case GermanLevel.b2: return 'B2 (upper intermediate — complex grammar, nuanced vocabulary, longer sentences)';
+    }
+  }
+
+  String get exampleTopics {
+    switch (this) {
+      case GermanLevel.a1: return 'e.g. Artikel, sein/haben, basic sentences';
+      case GermanLevel.a2: return 'e.g. Perfekt, Possessivpronomen, simple past';
+      case GermanLevel.b1: return 'e.g. Konjunktiv II, Relativsätze, Passiv';
+      case GermanLevel.b2: return 'e.g. Konjunktiv I, advanced Passiv, Partizipialkonstruktionen';
+    }
+  }
+}
+
+class UserLevelService {
+  UserLevelService._();
+  static const _kKey = 'user_german_level';
+  static const _kSetKey = 'user_level_set';
+
+  static Future<bool> isLevelSet() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kSetKey) ?? false;
+  }
+
+  static Future<GermanLevel> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kKey);
+    switch (raw) {
+      case 'a2': return GermanLevel.a2;
+      case 'b1': return GermanLevel.b1;
+      case 'b2': return GermanLevel.b2;
+      default:   return GermanLevel.a1;
+    }
+  }
+
+  static Future<void> save(GermanLevel level) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kKey, level.name);
+    await prefs.setBool(_kSetKey, true);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Data models
+// ─────────────────────────────────────────────────────────────────────────────
+
+class DailyWord {
+  final String german;
+  final String arabic;
+  final String example;
+
+  const DailyWord({
+    required this.german,
+    required this.arabic,
+    required this.example,
+  });
+
+  factory DailyWord.fromJson(Map<String, dynamic> j) => DailyWord(
+        german: j['german'] as String? ?? '',
+        arabic: j['arabic'] as String? ?? '',
+        example: j['example'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'german': german,
+        'arabic': arabic,
+        'example': example,
+      };
+}
+
+class DailyLesson {
+  final String grammarTopic;
+  final String grammarExplanation;
+  final String phrase;
+  final String phraseTranslation;
+  final List<DailyWord> words;
+  final String date;
+  final String level;
+
+  const DailyLesson({
+    required this.grammarTopic,
+    required this.grammarExplanation,
+    required this.phrase,
+    required this.phraseTranslation,
+    required this.words,
+    required this.date,
+    required this.level,
+  });
+
+  factory DailyLesson.fromJson(Map<String, dynamic> j) => DailyLesson(
+        grammarTopic: j['grammarTopic'] as String? ?? '',
+        grammarExplanation: j['grammarExplanation'] as String? ?? '',
+        phrase: j['phrase'] as String? ?? '',
+        phraseTranslation: j['phraseTranslation'] as String? ?? '',
+        words: (j['words'] as List<dynamic>? ?? [])
+            .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        date: j['date'] as String? ?? '',
+        level: j['level'] as String? ?? 'a1',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'grammarTopic': grammarTopic,
+        'grammarExplanation': grammarExplanation,
+        'phrase': phrase,
+        'phraseTranslation': phraseTranslation,
+        'words': words.map((w) => w.toJson()).toList(),
+        'date': date,
+        'level': level,
+      };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Grammar history
+// ─────────────────────────────────────────────────────────────────────────────
+
+class GrammarHistoryEntry {
+  final String topic;
+  final String explanation;
+  final List<DailyWord> words;
+  final String date;
+  final String level;
+
+  const GrammarHistoryEntry({
+    required this.topic,
+    required this.explanation,
+    required this.words,
+    required this.date,
+    required this.level,
+  });
+
+  factory GrammarHistoryEntry.fromJson(Map<String, dynamic> j) =>
+      GrammarHistoryEntry(
+        topic: j['topic'] as String? ?? '',
+        explanation: j['explanation'] as String? ?? '',
+        words: (j['words'] as List<dynamic>? ?? [])
+            .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        date: j['date'] as String? ?? '',
+        level: j['level'] as String? ?? 'a1',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'topic': topic,
+        'explanation': explanation,
+        'words': words.map((w) => w.toJson()).toList(),
+        'date': date,
+        'level': level,
+      };
+}
+
+class GrammarHistoryService {
+  GrammarHistoryService._();
+  static const _kKey = 'grammar_history_v2';
+
+  static Future<List<GrammarHistoryEntry>> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kKey);
+    if (raw == null) return [];
+    try {
+      final list = jsonDecode(raw) as List;
+      return list
+          .map((e) => GrammarHistoryEntry.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> add(DailyLesson lesson) async {
+    if (lesson.grammarTopic.trim().isEmpty) return;
+    final history = await load();
+    if (history.any(
+      (e) => e.topic.toLowerCase() == lesson.grammarTopic.toLowerCase(),
+    )) return;
+    history.add(GrammarHistoryEntry(
+      topic: lesson.grammarTopic,
+      explanation: lesson.grammarExplanation,
+      words: lesson.words,
+      date: lesson.date,
+      level: lesson.level,
+    ));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _kKey, jsonEncode(history.map((e) => e.toJson()).toList()));
+  }
+
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kKey);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Cache
+// ─────────────────────────────────────────────────────────────────────────────
+
+class DailyLessonCache {
+  DailyLessonCache._();
+  static const _kKey = 'daily_lesson_cache';
+
+  static String _todayStr() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  static Future<DailyLesson?> load(GermanLevel level) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kKey);
+    if (raw == null) return null;
+    try {
+      final lesson = DailyLesson.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      if (lesson.date == _todayStr() && lesson.level == level.name) return lesson;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> save(DailyLesson lesson) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kKey, jsonEncode(lesson.toJson()));
+  }
+
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kKey);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI fetch helper
+// ─────────────────────────────────────────────────────────────────────────────
+
+Map<String, dynamic> _parseJson(String raw) {
+  final cleaned = raw
+      .replaceAll(RegExp(r'```json\s*'), '')
+      .replaceAll(RegExp(r'```\s*'), '')
+      .trim();
+  return jsonDecode(cleaned) as Map<String, dynamic>;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Screen
+// ─────────────────────────────────────────────────────────────────────────────
+
+class DailyLessonScreen extends StatefulWidget {
+  final ValueChanged<String>? onLoadPhrase;
+  const DailyLessonScreen({super.key, this.onLoadPhrase});
+
+  @override
+  State<DailyLessonScreen> createState() => _DailyLessonScreenState();
+}
+
+class _DailyLessonScreenState extends State<DailyLessonScreen> {
+  DailyLesson? _lesson;
+  bool _loading = true;
+  String? _error;
+  GermanLevel? _level;
+  bool _showOnboarding = false;
+  int _loadStep = 0; // 1=grammar, 2=story+words, 3=done
+
+  final Set<int> _addedIndexes = {};
+  bool _allAdded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    final isSet = await UserLevelService.isLevelSet();
+    if (!isSet) {
+      if (mounted) setState(() { _showOnboarding = true; _loading = false; });
+    } else {
+      final level = await UserLevelService.load();
+      if (mounted) setState(() => _level = level);
+      await _load();
+    }
+  }
+
+  Future<void> _load({bool forceRefresh = false}) async {
+    final level = _level;
+    if (level == null) return;
+    setState(() { _loading = true; _error = null; _loadStep = 0; });
+    if (forceRefresh) await DailyLessonCache.clear();
+
+    try {
+      final lesson = await _fetchWithSteps(level);
+      if (mounted) setState(() {
+        _lesson = lesson; _loading = false; _loadStep = 0;
+        _addedIndexes.clear(); _allAdded = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() { _error = e.toString(); _loading = false; _loadStep = 0; });
+    }
+  }
+
+  Future<DailyLesson> _fetchWithSteps(GermanLevel level) async {
+    // Cache hit — no steps needed
+    final cached = await DailyLessonCache.load(level);
+    if (cached != null) return cached;
+
+    final history = await GrammarHistoryService.load();
+    final excludeBlock = history.isEmpty
+        ? ''
+        : 'Do NOT use any of these already-covered grammar topics:\n'
+            '${history.map((e) => '- ${e.topic}').join('\n')}\n';
+    final levelHint = level.promptHint;
+
+    // ── Step 1: grammar topic + explanation ────────────────────────────────
+    if (mounted) setState(() => _loadStep = 1);
+    final raw1 = await AiService.ask('''
+You are a German language teacher. Your student is at level $levelHint.
+$excludeBlock
+Choose ONE grammar topic appropriate for this level and explain it.
+Return JSON only, no markdown, no extra text:
+{
+  "grammarTopic": "Topic name in German (e.g. Perfekt, Akkusativ, Modalverben)",
+  "grammarExplanation": "2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language"
+}
+''');
+    final json1 = _parseJson(raw1);
+    final grammarTopic = json1['grammarTopic'] as String? ?? '';
+    final grammarExplanation = json1['grammarExplanation'] as String? ?? '';
+
+    // ── Steps 2 & 3: story + vocabulary (parallel) ─────────────────────────
+    if (mounted) setState(() => _loadStep = 2);
+    final results = await Future.wait([
+      AiService.ask('''
+You are a German language teacher. Your student is at level $levelHint.
+Write a short 4-sentence story in German that clearly demonstrates the grammar topic: "$grammarTopic".
+The story must be natural, engaging, and easy to follow for this level.
+Also provide an Arabic translation of the full story.
+Return JSON only, no markdown, no extra text:
+{
+  "phrase": "Sentence 1.\\nSentence 2.\\nSentence 3.\\nSentence 4.",
+  "phraseTranslation": "Full Arabic translation of the story"
+}
+'''),
+      AiService.ask('''
+You are a German language teacher. Your student is at level $levelHint.
+Generate exactly 10 German vocabulary words relevant to the grammar topic "$grammarTopic".
+Each word must be useful and appropriate for this level.
+Return JSON only, no markdown, no extra text:
+{
+  "words": [
+    {
+      "german": "German word (include article der/die/das if it is a noun)",
+      "arabic": "Arabic meaning",
+      "example": "One short natural German sentence using this word"
+    }
+  ]
+}
+'''),
+    ]);
+
+    if (mounted) setState(() => _loadStep = 3);
+
+    final json2 = _parseJson(results[0]);
+    final json3 = _parseJson(results[1]);
+
+    final now = DateTime.now();
+    final today =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    final lesson = DailyLesson(
+      grammarTopic: grammarTopic,
+      grammarExplanation: grammarExplanation,
+      phrase: json2['phrase'] as String? ?? '',
+      phraseTranslation: json2['phraseTranslation'] as String? ?? '',
+      words: (json3['words'] as List<dynamic>? ?? [])
+          .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      date: today,
+      level: level.name,
+    );
+
+    await GrammarHistoryService.add(lesson);
+    await DailyLessonCache.save(lesson);
+    return lesson;
+  }
+
+  Future<void> _onLevelSelected(GermanLevel level) async {
+    await UserLevelService.save(level);
+    setState(() { _level = level; _showOnboarding = false; _loading = true; });
+    await _load();
+  }
+
+  Future<void> _changeLevel() async {
+    final level = await showModalBottomSheet<GermanLevel>(
+      context: context,
+      backgroundColor: AppTokens.bgCard,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => _LevelPickerSheet(current: _level),
+    );
+    if (level != null && level != _level) {
+      await UserLevelService.save(level);
+      setState(() => _level = level);
+      await _load(forceRefresh: true);
+    }
+  }
+
+  Future<void> _addWordToDictionary(int index) async {
+    final word = _lesson!.words[index];
+    await DictionaryService.saveEntry(TranslationResult(
+      word: word.german,
+      arabicTranslation: word.arabic,
+      article: null,
+      exampleSentence: word.example,
+      exampleSentenceArabic: '',
+    ));
+    setState(() => _addedIndexes.add(index));
+    _showSnack('Added "${word.german}" to Dictionary ✓');
+  }
+
+  Future<void> _addAllToDictionary() async {
+    if (_lesson == null) return;
+    for (int i = 0; i < _lesson!.words.length; i++) {
+      if (!_addedIndexes.contains(i)) {
+        final word = _lesson!.words[i];
+        await DictionaryService.saveEntry(TranslationResult(
+          word: word.german,
+          arabicTranslation: word.arabic,
+          article: null,
+          exampleSentence: word.example,
+          exampleSentenceArabic: '',
+        ));
+        _addedIndexes.add(i);
+      }
+    }
+    setState(() => _allAdded = true);
+    _showSnack('All ${_lesson!.words.length} words added to Dictionary ✓');
+  }
+
+  void _loadPhraseIntoEditor() {
+    if (_lesson == null) return;
+    widget.onLoadPhrase?.call(_lesson!.phrase);
+    Navigator.pop(context);
+  }
+
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  Future<void> _showGrammarHistory() async {
+    final history = await GrammarHistoryService.load();
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTokens.bgCard,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => _GrammarHistorySheet(
+        history: history,
+        onClear: () async {
+          await GrammarHistoryService.clear();
+          if (mounted) Navigator.pop(ctx);
+          _showSnack('Grammar history cleared');
+        },
+      ),
+    );
+  }
+
+  // ── Build ──────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    if (_showOnboarding) {
+      return _LevelOnboardingScreen(onSelect: _onLevelSelected);
+    }
+
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      appBar: AppBar(
+        backgroundColor: AppTokens.bgDeep,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_rounded, color: AppTokens.textPrimary, size: 18),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Row(
+          children: [
+            const Text('Daily Lesson',
+                style: TextStyle(color: AppTokens.textPrimary, fontWeight: FontWeight.w700, fontSize: 17)),
+            if (_level != null) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _level!.color.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: _level!.color.withOpacity(0.4)),
+                ),
+                child: Text(_level!.label,
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _level!.color)),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (!_loading) ...[
+            IconButton(
+              icon: const Icon(Icons.tune_rounded, color: AppTokens.textSecondary, size: 20),
+              tooltip: 'Change level',
+              onPressed: _changeLevel,
+            ),
+            IconButton(
+              icon: const Icon(Icons.history_edu_rounded, color: AppTokens.textSecondary, size: 20),
+              tooltip: 'Grammar history',
+              onPressed: _showGrammarHistory,
+            ),
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded, color: AppTokens.textSecondary, size: 20),
+              tooltip: 'Generate new lesson',
+              onPressed: () => _load(forceRefresh: true),
+            ),
+          ],
+        ],
+      ),
+      body: _loading ? _buildLoading() : _error != null ? _buildError() : _buildContent(),
+    );
+  }
+
+  Widget _buildLoading() {
+    final steps = [
+      (1, 'Choosing grammar topic…'),
+      (2, 'Writing story & vocabulary…'),
+      (3, 'Finishing up…'),
+    ];
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: AppTokens.accent, strokeWidth: 2),
+            const SizedBox(height: 28),
+            ...steps.map((s) {
+              final done = _loadStep > s.$1;
+              final active = _loadStep == s.$1;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 300),
+                      width: 22, height: 22,
+                      decoration: BoxDecoration(
+                        color: done
+                            ? AppTokens.teal.withOpacity(0.2)
+                            : active
+                                ? AppTokens.accent.withOpacity(0.15)
+                                : AppTokens.bgElevated,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: done
+                              ? AppTokens.teal.withOpacity(0.5)
+                              : active
+                                  ? AppTokens.accent.withOpacity(0.4)
+                                  : AppTokens.border,
+                        ),
+                      ),
+                      child: Icon(
+                        done ? Icons.check_rounded : Icons.circle_outlined,
+                        size: 13,
+                        color: done ? AppTokens.teal : active ? AppTokens.accent : AppTokens.textMuted,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(s.$2,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: done ? AppTokens.textMuted : active ? AppTokens.textPrimary : AppTokens.textMuted,
+                          fontWeight: active ? FontWeight.w600 : FontWeight.normal,
+                        )),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.wifi_off_rounded, color: AppTokens.danger, size: 48),
+            const SizedBox(height: 16),
+            const Text('Could not load lesson',
+                style: TextStyle(color: AppTokens.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(_error ?? '',
+                style: const TextStyle(color: AppTokens.textMuted, fontSize: 12),
+                textAlign: TextAlign.center),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try Again'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTokens.accent,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent() {
+    final lesson = _lesson!;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _DateBadge(level: _level),
+          const SizedBox(height: 20),
+          _SectionHeader(icon: Icons.school_rounded, iconColor: AppTokens.teal, label: "Today's Grammar"),
+          const SizedBox(height: 10),
+          _GrammarCard(lesson: lesson),
+          const SizedBox(height: 24),
+          _SectionHeader(icon: Icons.auto_stories_rounded, iconColor: AppTokens.accent, label: 'Story Phrase'),
+          const SizedBox(height: 10),
+          _PhraseCard(lesson: lesson, onLoad: _loadPhraseIntoEditor),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              const _SectionHeader(icon: Icons.menu_book_rounded, iconColor: AppTokens.gold, label: '10 New Words'),
+              const Spacer(),
+              if (!_allAdded)
+                GestureDetector(
+                  onTap: _addAllToDictionary,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppTokens.gold.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppTokens.gold.withOpacity(0.3)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_rounded, size: 13, color: AppTokens.gold),
+                        SizedBox(width: 4),
+                        Text('Add all', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.gold)),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: AppTokens.teal.withOpacity(0.12), borderRadius: BorderRadius.circular(20)),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_rounded, size: 13, color: AppTokens.teal),
+                      SizedBox(width: 4),
+                      Text('All added', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.teal)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...List.generate(lesson.words.length, (i) {
+            final word = lesson.words[i];
+            final added = _addedIndexes.contains(i);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _WordCard(index: i, word: word, added: added, onAdd: added ? null : () => _addWordToDictionary(i)),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Onboarding
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _LevelOnboardingScreen extends StatelessWidget {
+  const _LevelOnboardingScreen({required this.onSelect});
+  final ValueChanged<GermanLevel> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(28, 48, 28, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppTokens.accent, AppTokens.teal],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [BoxShadow(color: AppTokens.accent.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 6))],
+                ),
+                child: const Icon(Icons.school_rounded, color: Colors.white, size: 32),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                "What's your German level?",
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppTokens.textPrimary, letterSpacing: -0.5),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                "We'll tailor each daily lesson — grammar, story, and vocabulary — to match your level.",
+                style: TextStyle(fontSize: 14, color: AppTokens.textSecondary, height: 1.6),
+              ),
+              const SizedBox(height: 36),
+              ...GermanLevel.values.map((level) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _LevelCard(level: level, onTap: () => onSelect(level), selected: false),
+                  )),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LevelCard extends StatelessWidget {
+  const _LevelCard({required this.level, required this.onTap, required this.selected});
+  final GermanLevel level;
+  final VoidCallback onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: selected ? level.color.withOpacity(0.08) : AppTokens.bgCard,
+          borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+          border: Border.all(color: level.color.withOpacity(selected ? 0.6 : 0.35), width: selected ? 1.5 : 1),
+          boxShadow: [BoxShadow(color: level.color.withOpacity(0.07), blurRadius: 12)],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48, height: 48,
+              decoration: BoxDecoration(color: level.color.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
+              alignment: Alignment.center,
+              child: Text(level.label,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: level.color)),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(level.description,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                  const SizedBox(height: 2),
+                  Text(level.exampleTopics,
+                      style: const TextStyle(fontSize: 12, color: AppTokens.textSecondary)),
+                ],
+              ),
+            ),
+            if (selected)
+              Icon(Icons.check_circle_rounded, size: 20, color: level.color)
+            else
+              Icon(Icons.arrow_forward_ios_rounded, size: 14, color: level.color.withOpacity(0.6)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Level picker bottom sheet
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _LevelPickerSheet extends StatelessWidget {
+  const _LevelPickerSheet({this.current});
+  final GermanLevel? current;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 36, height: 4,
+              decoration: BoxDecoration(color: AppTokens.border, borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text('Change Level',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+          const SizedBox(height: 4),
+          const Text('A new lesson will be generated for the new level.',
+              style: TextStyle(fontSize: 12, color: AppTokens.textSecondary)),
+          const SizedBox(height: 16),
+          ...GermanLevel.values.map((level) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _LevelCard(
+                  level: level,
+                  selected: level == current,
+                  onTap: () => Navigator.pop(context, level),
+                ),
+              )),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sub-widgets
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _DateBadge extends StatelessWidget {
+  const _DateBadge({this.level});
+  final GermanLevel? level;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    const months = ['', 'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'];
+    final label = '${now.day} ${months[now.month]} ${now.year}';
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: AppTokens.accent.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppTokens.accent.withOpacity(0.25)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.calendar_today_rounded, size: 12, color: AppTokens.accent),
+              const SizedBox(width: 6),
+              Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTokens.accent)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.icon, required this.iconColor, required this.label});
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(color: iconColor.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+          child: Icon(icon, size: 16, color: iconColor),
+        ),
+        const SizedBox(width: 10),
+        Text(label,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary, letterSpacing: -0.2)),
+      ],
+    );
+  }
+}
+
+class _GrammarCard extends StatelessWidget {
+  const _GrammarCard({required this.lesson});
+  final DailyLesson lesson;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTokens.bgCard,
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppTokens.teal.withOpacity(0.3)),
+        boxShadow: [BoxShadow(color: AppTokens.teal.withOpacity(0.06), blurRadius: 16)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppTokens.teal.withOpacity(0.1),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(AppTokens.radiusLg)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.auto_stories_rounded, size: 16, color: AppTokens.teal),
+                const SizedBox(width: 8),
+                Expanded(child: Text(lesson.grammarTopic,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.teal))),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(lesson.grammarExplanation,
+                style: const TextStyle(fontSize: 14, color: AppTokens.textPrimary, height: 1.65),
+                textDirection: TextDirection.rtl),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PhraseCard extends StatelessWidget {
+  const _PhraseCard({required this.lesson, required this.onLoad});
+  final DailyLesson lesson;
+  final VoidCallback onLoad;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTokens.bgCard,
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppTokens.accent.withOpacity(0.3)),
+        boxShadow: [BoxShadow(color: AppTokens.accent.withOpacity(0.08), blurRadius: 16)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Text(lesson.phrase,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600,
+                    color: AppTokens.textPrimary, height: 1.75)),
+          ),
+          Container(height: 1, color: AppTokens.border),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: Text(lesson.phraseTranslation,
+                style: const TextStyle(fontSize: 14, color: AppTokens.textSecondary, height: 1.55),
+                textDirection: TextDirection.rtl),
+          ),
+          Container(height: 1, color: AppTokens.border),
+          InkWell(
+            onTap: onLoad,
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTokens.radiusLg)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.input_rounded, size: 15, color: AppTokens.accent),
+                  const SizedBox(width: 8),
+                  const Text('Load into Editor & Train',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTokens.accent)),
+                  const Spacer(),
+                  Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppTokens.accent.withOpacity(0.5)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WordCard extends StatelessWidget {
+  const _WordCard({required this.index, required this.word, required this.added, this.onAdd});
+  final int index;
+  final DailyWord word;
+  final bool added;
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTokens.bgCard,
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        border: Border.all(color: added ? AppTokens.teal.withOpacity(0.3) : AppTokens.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 26, height: 26,
+              margin: const EdgeInsets.only(right: 12, top: 1),
+              decoration: BoxDecoration(color: AppTokens.gold.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+              alignment: Alignment.center,
+              child: Text('${index + 1}',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTokens.gold)),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(word.german,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                  const SizedBox(height: 2),
+                  Text(word.arabic,
+                      style: const TextStyle(fontSize: 13, color: AppTokens.textSecondary),
+                      textDirection: TextDirection.rtl),
+                  if (word.example.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppTokens.bgElevated,
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: AppTokens.border),
+                      ),
+                      child: Text(word.example,
+                          style: const TextStyle(fontSize: 12, color: AppTokens.textSecondary,
+                              fontStyle: FontStyle.italic, height: 1.4)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: onAdd,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: added ? AppTokens.teal.withOpacity(0.12) : AppTokens.gold.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                      color: added ? AppTokens.teal.withOpacity(0.3) : AppTokens.gold.withOpacity(0.3)),
+                ),
+                child: Icon(added ? Icons.check_rounded : Icons.add_rounded,
+                    size: 16, color: added ? AppTokens.teal : AppTokens.gold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Grammar History Bottom Sheet
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _GrammarHistorySheet extends StatefulWidget {
+  const _GrammarHistorySheet({required this.history, required this.onClear});
+  final List<GrammarHistoryEntry> history;
+  final VoidCallback onClear;
+
+  @override
+  State<_GrammarHistorySheet> createState() => _GrammarHistorySheetState();
+}
+
+class _GrammarHistorySheetState extends State<_GrammarHistorySheet> {
+  int? _expandedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final history = widget.history.reversed.toList();
+    return DraggableScrollableSheet(
+      initialChildSize: 0.6,
+      minChildSize: 0.4,
+      maxChildSize: 0.93,
+      expand: false,
+      builder: (_, scrollCtrl) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(child: Container(width: 36, height: 4,
+                decoration: BoxDecoration(color: AppTokens.border, borderRadius: BorderRadius.circular(2)))),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(color: AppTokens.teal.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+                  child: const Icon(Icons.history_edu_rounded, size: 16, color: AppTokens.teal),
+                ),
+                const SizedBox(width: 10),
+                const Text('Covered Grammar Topics',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                const Spacer(),
+                Text('${history.length} topics', style: const TextStyle(fontSize: 12, color: AppTokens.textMuted)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text('Tap a topic to see its explanation and words.',
+                style: TextStyle(fontSize: 12, color: AppTokens.textSecondary)),
+            const SizedBox(height: 14),
+            Expanded(
+              child: history.isEmpty
+                  ? Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      decoration: BoxDecoration(
+                        color: AppTokens.bgElevated,
+                        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                        border: Border.all(color: AppTokens.border),
+                      ),
+                      child: const Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.school_outlined, color: AppTokens.textMuted, size: 32),
+                        SizedBox(height: 8),
+                        Text('No lessons generated yet.', style: TextStyle(color: AppTokens.textMuted, fontSize: 13)),
+                      ]),
+                    )
+                  : ListView.separated(
+                      controller: scrollCtrl,
+                      itemCount: history.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final entry = history[i];
+                        final isExpanded = _expandedIndex == i;
+                        return _HistoryEntryTile(
+                          entry: entry,
+                          index: history.length - i,
+                          isExpanded: isExpanded,
+                          onTap: () => setState(() => _expandedIndex = isExpanded ? null : i),
+                        );
+                      },
+                    ),
+            ),
+            if (history.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: widget.onClear,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                  label: const Text('Clear History'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTokens.danger,
+                    side: BorderSide(color: AppTokens.danger.withOpacity(0.4)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryEntryTile extends StatelessWidget {
+  const _HistoryEntryTile({
+    required this.entry, required this.index,
+    required this.isExpanded, required this.onTap,
+  });
+  final GrammarHistoryEntry entry;
+  final int index;
+  final bool isExpanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    GermanLevel? level;
+    try { level = GermanLevel.values.firstWhere((l) => l.name == entry.level); } catch (_) {}
+    final levelColor = level?.color ?? AppTokens.teal;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
+        color: isExpanded ? AppTokens.bgElevated : AppTokens.bgCard,
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        border: Border.all(
+          color: isExpanded ? AppTokens.teal.withOpacity(0.35) : AppTokens.border,
+          width: isExpanded ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              child: Row(
+                children: [
+                  Container(
+                    width: 24, height: 24,
+                    decoration: BoxDecoration(color: AppTokens.teal.withOpacity(0.12), borderRadius: BorderRadius.circular(6)),
+                    alignment: Alignment.center,
+                    child: Text('$index',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTokens.teal)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(entry.topic,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                        Row(children: [
+                          Text(entry.date, style: const TextStyle(fontSize: 10, color: AppTokens.textMuted)),
+                          if (level != null) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: levelColor.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(level.label,
+                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: levelColor)),
+                            ),
+                          ],
+                        ]),
+                      ],
+                    ),
+                  ),
+                  Icon(isExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                      size: 18, color: AppTokens.teal),
+                ],
+              ),
+            ),
+          ),
+          if (isExpanded) ...[
+            Container(height: 1, color: AppTokens.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Text(entry.explanation,
+                  style: const TextStyle(fontSize: 13, color: AppTokens.textPrimary, height: 1.6),
+                  textDirection: TextDirection.rtl),
+            ),
+            if (entry.words.isNotEmpty) ...[
+              Container(height: 1, color: AppTokens.border),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                child: Row(children: [
+                  const Icon(Icons.menu_book_rounded, size: 13, color: AppTokens.gold),
+                  const SizedBox(width: 6),
+                  Text('${entry.words.length} words',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+                          color: AppTokens.gold, letterSpacing: 0.4)),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Wrap(
+                  spacing: 6, runSpacing: 6,
+                  children: entry.words.map((w) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppTokens.bgDeep,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTokens.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(w.german,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                        Text(w.arabic,
+                            style: const TextStyle(fontSize: 11, color: AppTokens.textSecondary),
+                            textDirection: TextDirection.rtl),
+                      ],
+                    ),
+                  )).toList(),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
