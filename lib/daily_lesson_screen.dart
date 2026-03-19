@@ -346,21 +346,21 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
     }
   }
 
-  Future<DailyLesson> _fetchWithSteps(GermanLevel level) async {
-    // Cache hit — no steps needed
-    final cached = await DailyLessonCache.load(level);
-    if (cached != null) return cached;
+Future<DailyLesson> _fetchWithSteps(GermanLevel level) async {
+  // Cache hit — no steps needed
+  final cached = await DailyLessonCache.load(level);
+  if (cached != null) return cached;
 
-    final history = await GrammarHistoryService.load();
-    final excludeBlock = history.isEmpty
-        ? ''
-        : 'Do NOT use any of these already-covered grammar topics:\n'
-            '${history.map((e) => '- ${e.topic}').join('\n')}\n';
-    final levelHint = level.promptHint;
+  final history = await GrammarHistoryService.load();
+  final excludeBlock = history.isEmpty
+      ? ''
+      : 'Do NOT use any of these already-covered grammar topics:\n'
+          '${history.map((e) => '- ${e.topic}').join('\n')}\n';
+  final levelHint = level.promptHint;
 
-    // ── Step 1: grammar topic + explanation ────────────────────────────────
-    if (mounted) setState(() => _loadStep = 1);
-    final raw1 = await AiService.ask('''
+  // ── Step 1: grammar topic + explanation ────────────────────────────────
+  if (mounted) setState(() => _loadStep = 1);
+  final raw1 = await AiService.ask('''
 You are a German language teacher. Your student is at level $levelHint.
 $excludeBlock
 Choose ONE grammar topic appropriate for this level and explain it.
@@ -370,14 +370,13 @@ Return JSON only, no markdown, no extra text:
   "grammarExplanation": "2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language"
 }
 ''');
-    final json1 = _parseJson(raw1);
-    final grammarTopic = json1['grammarTopic'] as String? ?? '';
-    final grammarExplanation = json1['grammarExplanation'] as String? ?? '';
+  final json1 = _parseJson(raw1);
+  final grammarTopic = json1['grammarTopic'] as String? ?? '';
+  final grammarExplanation = json1['grammarExplanation'] as String? ?? '';
 
-    // ── Steps 2 & 3: story + vocabulary (parallel) ─────────────────────────
-    if (mounted) setState(() => _loadStep = 2);
-    final results = await Future.wait([
-      AiService.ask('''
+  // ── Step 2: story ──────────────────────────────────────────────────────
+  if (mounted) setState(() => _loadStep = 2);
+  final raw2 = await AiService.ask('''
 You are a German language teacher. Your student is at level $levelHint.
 Write a short 4-sentence story in German that clearly demonstrates the grammar topic: "$grammarTopic".
 The story must be natural, engaging, and easy to follow for this level.
@@ -387,49 +386,63 @@ Return JSON only, no markdown, no extra text:
   "phrase": "Sentence 1.\\nSentence 2.\\nSentence 3.\\nSentence 4.",
   "phraseTranslation": "Full Arabic translation of the story"
 }
-'''),
-      AiService.ask('''
+''');
+  final json2 = _parseJson(raw2);
+  final phrase = json2['phrase'] as String? ?? '';
+// ── Step 3: vocabulary from the story ─────────────────────────────────
+  if (mounted) setState(() => _loadStep = 3);
+  final raw3 = await AiService.ask('''
 You are a German language teacher. Your student is at level $levelHint.
-Generate exactly 10 German vocabulary words relevant to the grammar topic "$grammarTopic".
-Each word must be useful and appropriate for this level.
+Here is a short German story:
+"$phrase"
+
+Extract exactly 10 vocabulary words from this story, focusing on:
+- Hard or uncommon words the student is unlikely to know
+- Verbs with irregular conjugations or separable prefixes
+- Nouns with non-obvious gender (der/die/das)
+- Adjectives or adverbs that are level-specific or tricky
+- Avoid simple, basic words like "ich", "ist", "und", "haben"
+
+Each word must come directly from or be closely related to the story above.
+
+IMPORTANT rules for the "german" and "article" fields:
+- If the word is a noun, "german" must be the noun alone (e.g. "Hund"), and "article" must be its correct article: "der", "die", or "das"
+- If the word is a verb, adjective, or adverb, set "article" to null
+
 Return JSON only, no markdown, no extra text:
 {
   "words": [
     {
-      "german": "German word (include article der/die/das if it is a noun)",
+      "german": "German word only, no article",
+      "article": "der | die | das | null",
       "arabic": "Arabic meaning",
       "example": "One short natural German sentence using this word"
     }
   ]
 }
-'''),
-    ]);
+''');
+  final json3 = _parseJson(raw3);
 
-    if (mounted) setState(() => _loadStep = 3);
+  final now = DateTime.now();
+  final today =
+      '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
-    final json2 = _parseJson(results[0]);
-    final json3 = _parseJson(results[1]);
+  final lesson = DailyLesson(
+    grammarTopic: grammarTopic,
+    grammarExplanation: grammarExplanation,
+    phrase: phrase,
+    phraseTranslation: json2['phraseTranslation'] as String? ?? '',
+    words: (json3['words'] as List<dynamic>? ?? [])
+        .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    date: today,
+    level: level.name,
+  );
 
-    final now = DateTime.now();
-    final today =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-
-    final lesson = DailyLesson(
-      grammarTopic: grammarTopic,
-      grammarExplanation: grammarExplanation,
-      phrase: json2['phrase'] as String? ?? '',
-      phraseTranslation: json2['phraseTranslation'] as String? ?? '',
-      words: (json3['words'] as List<dynamic>? ?? [])
-          .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      date: today,
-      level: level.name,
-    );
-
-    await GrammarHistoryService.add(lesson);
-    await DailyLessonCache.save(lesson);
-    return lesson;
-  }
+  await GrammarHistoryService.add(lesson);
+  await DailyLessonCache.save(lesson);
+  return lesson;
+}
 
   Future<void> _onLevelSelected(GermanLevel level) async {
     await UserLevelService.save(level);
