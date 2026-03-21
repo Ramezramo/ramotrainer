@@ -14,8 +14,11 @@ class AppTokens {
   static const Color bgDeep    = Color(0xFF0A0A0F);
   static const Color bgCard    = Color(0xFF13131A);
   static const Color bgElevated= Color(0xFF1C1C26);
+  static const Color bgSurface= Color(0xFF1C1C26);
+
   static const Color bgInput   = Color(0xFF18181F);
   static const Color border    = Color(0xFF2A2A38);
+
   static const Color borderFocus = Color(0xFF5B5BFF);
 
   // Accent

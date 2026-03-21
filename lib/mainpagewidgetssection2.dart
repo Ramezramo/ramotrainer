@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ramotrainer/ai_discussion_panel.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/conversation_screen.dart';
 import 'package:ramotrainer/dictionary_service.dart';
@@ -1847,9 +1848,22 @@ class _ExerciseCardState extends State<ExerciseCard> {
               correctAnswer: _correctAnswer,
               markingMode: widget.markingMode,
             ),
+             
+     
             const SizedBox(height: 12),
             _buildRevealedActions(),
           ],
+          const SizedBox(height: 6),
+           // ── AI Discussion Panel ──────────────────────────────────────
+            AiDiscussionPanel(
+              sentenceContext: widget.type == ExerciseType.fillBlank
+                  ? 'Full sentence: "${widget.sentence}" | Blanked words: "$_correctAnswer"'
+                  : widget.sentence,
+              exerciseType: widget.type.name,
+              result: _result,                    // null until submitted
+              correctAnswer: _result != null ? _correctAnswer : null,
+              userAnswer: _result != null ? _submittedAnswer : null,
+            ),
           const SizedBox(height: 24),
         ],
       ),
