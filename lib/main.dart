@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/daily_lesson_screen.dart';
+import 'package:ramotrainer/gemini_settings_screen.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:ramotrainer/mainpagewidgetssection2.dart';
 import 'package:ramotrainer/serverstatus.dart';
@@ -250,7 +251,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final val = prefs.getInt(_kSentenceCountKey);
     if (mounted) setState(() => _sentenceCountOverride = val);
   }
-
+void _openAiSettings() {
+  Navigator.push(context, MaterialPageRoute(
+    builder: (_) => const GeminiSettingsScreen(),
+  ));
+}
   void _openDailyLesson() async {
     await Navigator.push(
       context,
@@ -564,6 +569,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ServerStatusBanner(
                 serverOnline: _serverOnline,
                 onTap: _checkServer,
+                onOpenAiSettings: _openAiSettings,
                 onEditUrl: _showEditUrlDialog,
               ),
               const SizedBox(height: 20),
@@ -609,6 +615,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 onPressed: _openDailyLesson,
                 outlined: true,
               ),
+              // const SizedBox(height: 10),
+              // PrimaryActionButton(
+              //   label: 'AI Settings',
+              //   icon: Icons.settings_rounded,
+              //   color: AppTokens.teal,
+              //   onPressed: _openAiSettings,
+              //   outlined: true,
+              // ),
               const SizedBox(height: 10),
 
               PrimaryActionButton(

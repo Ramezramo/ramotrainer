@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/main.dart';
+import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -72,27 +73,43 @@ class MarkingService {
     required String userAnswer,
     required String exerciseType, // ExerciseType.name
   }) {
-    final norm = _normalize;
-    final expectedWords = norm(correctAnswer).split(' ').where((w) => w.isNotEmpty).toList();
-    final userWords    = norm(userAnswer).split(' ').where((w) => w.isNotEmpty).toList();
+    final nExpected = _normalize(correctAnswer);
+    final nUser     = _normalize(userAnswer);
 
-    if (norm(userAnswer) == norm(correctAnswer)) {
+    if (nExpected == nUser) {
       return const MarkingResult(correct: true, scorePercent: 100, feedback: 'Perfect!');
     }
 
-    // Score = ratio of expected words found in user answer (order-insensitive for fill-blank)
-    final matched = expectedWords.where((w) => userWords.contains(w)).length;
-    final score   = expectedWords.isEmpty ? 0 : (matched / expectedWords.length * 100).round();
+    final eWords = nExpected.split(' ').where((w) => w.isNotEmpty).toList();
+    final uWords = nUser.split(' ').where((w) => w.isNotEmpty).toList();
+
+    final isFillBlank = exerciseType.toLowerCase().contains('fill');
+
+    int score;
+    List<DiffWord> diff;
+
+    if (isFillBlank) {
+      // Order-insensitive: check which expected words are present,
+      // and penalise extra words the user typed.
+      final matched = eWords.where((w) => uWords.contains(w)).length;
+      final total   = max(eWords.length, uWords.length);
+      score = total == 0 ? 0 : (matched / total * 100).round();
+      diff  = _buildDiffUnordered(correctAnswer, userAnswer);
+    } else {
+      // Order-sensitive: LCS-based (Scramble, Recall, Read, etc.)
+      final lcsLen = _lcs(eWords, uWords);
+      final total  = eWords.length + uWords.length;
+      score = total == 0 ? 0 : ((2 * lcsLen) / total * 100).round();
+      diff  = _buildDiff(correctAnswer, userAnswer);
+    }
+
     final correct = score >= 80;
 
-    // Build simple diff for word-type exercises
-    final diff = _buildDiff(correctAnswer, userAnswer);
-
     return MarkingResult(
-      correct: correct,
+      correct:      correct,
       scorePercent: score,
-      feedback: correct ? 'Good enough! ($score%)' : 'Not quite. ($score% match)',
-      diff: diff,
+      feedback:     correct ? 'Good enough! ($score%)' : 'Not quite. ($score% match)',
+      diff:         diff,
     );
   }
 
@@ -122,25 +139,14 @@ class MarkingService {
 ''';
 
     try {
-      final url  = Uri.parse('${AppConfig.baseUrl}/v1beta/models/$_kModel:generateContent');
-      final body = jsonEncode({
-        'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
-      });
-      final res = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: body,
-      ).timeout(const Duration(seconds: 25));
-
-      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-
-      final data = jsonDecode(res.body) as Map<String, dynamic>;
-      final raw  = _extractText(data);
+      final raw = await AiService.ask(prompt);
       if (raw.isEmpty) throw Exception('empty response');
 
       final json = jsonDecode(raw.trim()) as Map<String, dynamic>;
 
-      final wrongWords = (json['wrong_words'] as List? ?? []).map((e) => e.toString().toLowerCase()).toList();
+      final wrongWords = (json['wrong_words'] as List? ?? [])
+          .map((e) => e.toString().toLowerCase())
+          .toList();
       final diff = _buildDiffWithWrongWords(userAnswer, wrongWords);
 
       return MarkingResult(
@@ -151,7 +157,6 @@ class MarkingService {
         diff:              diff,
       );
     } catch (_) {
-      // Fall back to local
       return markLocal(
         correctAnswer: correctAnswer,
         userAnswer:    userAnswer,
@@ -163,42 +168,82 @@ class MarkingService {
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   static String _normalize(String s) =>
-      s.toLowerCase().trim().replaceAll(RegExp(r'[.,!?;:]'), '').replaceAll(RegExp(r' +'), ' ');
+      s.toLowerCase().trim()
+       .replaceAll(RegExp(r'[.,!?;:]'), '')
+       .replaceAll(RegExp(r' +'), ' ');
 
-  static String _extractText(Map<String, dynamic> data) {
-    try {
-      final c = data['candidates'] as List?;
-      if (c != null && c.isNotEmpty) {
-        final p = c[0]['content']['parts'] as List?;
-        if (p != null) {
-          return p.whereType<Map>().map((x) => x['text']?.toString() ?? '').join().trim();
-        }
+  /// LCS length (word-level), for ordered scoring.
+  static int _lcs(List<String> a, List<String> b) {
+    final m = a.length, n = b.length;
+    var prev = List<int>.filled(n + 1, 0);
+    var curr = List<int>.filled(n + 1, 0);
+    for (int i = 1; i <= m; i++) {
+      for (int j = 1; j <= n; j++) {
+        curr[j] = a[i - 1] == b[j - 1]
+            ? prev[j - 1] + 1
+            : (prev[j] > curr[j - 1] ? prev[j] : curr[j - 1]);
       }
-    } catch (_) {}
-    return '';
+      final tmp = prev; prev = curr; curr = tmp;
+    }
+    return prev[n];
   }
 
+  /// Ordered diff via LCS backtrack (Scramble, Recall, Read, etc.)
   static List<DiffWord> _buildDiff(String correct, String user) {
-    final cWords = correct.split(' ').where((w) => w.isNotEmpty).toList();
+    final eWords = correct.split(' ').where((w) => w.isNotEmpty).toList();
     final uWords = user.split(' ').where((w) => w.isNotEmpty).toList();
-    final norm   = _normalize;
+    final eNorm  = eWords.map(_normalize).toList();
+    final uNorm  = uWords.map(_normalize).toList();
+
+    final m = eNorm.length, n = uNorm.length;
+    final dp = List.generate(m + 1, (_) => List<int>.filled(n + 1, 0));
+    for (int i = 1; i <= m; i++) {
+      for (int j = 1; j <= n; j++) {
+        dp[i][j] = eNorm[i - 1] == uNorm[j - 1]
+            ? dp[i - 1][j - 1] + 1
+            : (dp[i - 1][j] > dp[i][j - 1] ? dp[i - 1][j] : dp[i][j - 1]);
+      }
+    }
 
     final result = <DiffWord>[];
-    for (int i = 0; i < uWords.length; i++) {
-      final uw = uWords[i];
-      final expected = i < cWords.length ? norm(cWords[i]) : '';
-      if (norm(uw) == expected) {
-        result.add(DiffWord(uw, DiffStatus.correct));
+    int i = m, j = n;
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && eNorm[i - 1] == uNorm[j - 1]) {
+        result.add(DiffWord(uWords[j - 1], DiffStatus.correct));
+        i--; j--;
+      } else if (j > 0 && (i == 0 || dp[i][j - 1] >= dp[i - 1][j])) {
+        result.add(DiffWord(uWords[j - 1], DiffStatus.wrong)); // extra word
+        j--;
       } else {
-        result.add(DiffWord(uw, DiffStatus.wrong));
+        result.add(DiffWord(eWords[i - 1], DiffStatus.missing)); // missing word
+        i--;
       }
     }
-    // Missing trailing words
-    if (uWords.length < cWords.length) {
-      for (int i = uWords.length; i < cWords.length; i++) {
-        result.add(DiffWord(cWords[i], DiffStatus.missing));
+    return result.reversed.toList();
+  }
+
+  /// Unordered diff (Fill-the-Blank): green if present in expected, red if extra, orange if missing.
+  static List<DiffWord> _buildDiffUnordered(String correct, String user) {
+    final eNorms = correct.split(' ')
+        .where((w) => w.isNotEmpty)
+        .map(_normalize)
+        .toSet();
+    final uWords = user.split(' ').where((w) => w.isNotEmpty).toList();
+
+    // User words: green if found in expected set, red if extra
+    final result = uWords.map((w) => DiffWord(
+      w,
+      eNorms.contains(_normalize(w)) ? DiffStatus.correct : DiffStatus.wrong,
+    )).toList();
+
+    // Append missing expected words in orange
+    final uNorms = uWords.map(_normalize).toSet();
+    for (final ew in correct.split(' ').where((w) => w.isNotEmpty)) {
+      if (!uNorms.contains(_normalize(ew))) {
+        result.add(DiffWord(ew, DiffStatus.missing));
       }
     }
+
     return result;
   }
 
@@ -484,10 +529,10 @@ class _DiffDisplay extends StatelessWidget {
           child: Text(
             dw.word,
             style: TextStyle(
-              color:     fg,
-              fontSize:  13,
-              fontWeight: FontWeight.w500,
-              decoration: strikethrough ? TextDecoration.lineThrough : null,
+              color:           fg,
+              fontSize:        13,
+              fontWeight:      FontWeight.w500,
+              decoration:      strikethrough ? TextDecoration.lineThrough : null,
               decorationColor: fg,
             ),
           ),
@@ -537,9 +582,9 @@ class _ArabicExplanationSection extends StatelessWidget {
               child: Text(
                 text,
                 style: const TextStyle(
-                  color:  AppTokens.textPrimary,
+                  color:    AppTokens.textPrimary,
                   fontSize: 14,
-                  height: 1.6,
+                  height:   1.6,
                 ),
                 textAlign: TextAlign.right,
               ),

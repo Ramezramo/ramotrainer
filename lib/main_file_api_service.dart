@@ -1,21 +1,148 @@
-
-
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ramotrainer/consts.dart';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Host mode
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum AiHostMode { customServer, gemini }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Gemini token manager — stores N keys, rotates on quota errors
+// ─────────────────────────────────────────────────────────────────────────────
+
+class GeminiTokenManager {
+  GeminiTokenManager._();
+
+  static const _kTokensKey   = 'gemini_api_tokens';
+  static const _kCurrentKey  = 'gemini_token_index';
+  static const _kHostModeKey = 'ai_host_mode';
+
+  // ── Persisted state ────────────────────────────────────────────────────────
+/// Publicly set the active index (for manual selection).
+  static Future<void> setIndex(int idx) => _saveIndex(idx);
+
+  /// Parse a bulk string separated by >>> into a clean token list.
+  static List<String> parseBulkTokens(String raw) {
+    return raw
+        .split('>>>')
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+  }
+  static Future<List<String>> loadTokens() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_kTokensKey) ?? [];
+  }
+
+  static Future<void> saveTokens(List<String> tokens) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kTokensKey, tokens);
+    // If the stored index is now out of range, reset it
+    final idx = await loadIndex();
+    if (tokens.isEmpty || idx >= tokens.length) {
+      await _saveIndex(0);
+    }
+  }
+
+  static Future<int> loadIndex() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_kCurrentKey) ?? 0;
+  }
+
+  static Future<void> _saveIndex(int idx) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kCurrentKey, idx);
+  }
+
+  // ── Active token ───────────────────────────────────────────────────────────
+
+  /// Returns the currently active token, or null if none are stored.
+  static Future<String?> currentToken() async {
+    final tokens = await loadTokens();
+    if (tokens.isEmpty) return null;
+    final idx = (await loadIndex()).clamp(0, tokens.length - 1);
+    return tokens[idx];
+  }
+
+  /// Rotate to the next token. Returns the new token, or null if no more left.
+  static Future<String?> rotateToNext() async {
+    final tokens = await loadTokens();
+    if (tokens.isEmpty) return null;
+    final idx = await loadIndex();
+    final next = idx + 1;
+    if (next >= tokens.length) return null; // all exhausted
+    await _saveIndex(next);
+    debugPrint('[GeminiTokenManager] Rotated to token index $next');
+    return tokens[next];
+  }
+
+  /// Reset to the first token (call at start of each session / day).
+  static Future<void> resetIndex() async => _saveIndex(0);
+
+  // ── Host mode ──────────────────────────────────────────────────────────────
+
+  static Future<AiHostMode> loadHostMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kHostModeKey);
+    return raw == 'gemini' ? AiHostMode.gemini : AiHostMode.customServer;
+  }
+
+  static Future<void> saveHostMode(AiHostMode mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kHostModeKey,
+      mode == AiHostMode.gemini ? 'gemini' : 'customServer',
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI Service
+// ─────────────────────────────────────────────────────────────────────────────
 
 class AiService {
   AiService._();
+
   static bool _serverAvailable = true;
 
-  static Uri get _generateUri => Uri.parse(
-    '${AppConfig.baseUrl}/v1beta/models/${AppConfig.modelName}:generateContent',
-  );
+  // Gemini REST endpoint (key appended at call time)
+  static const _kGeminiBase =
+      'https://generativelanguage.googleapis.com/v1beta/models';
+static const String _gimMdelName = 'gemini-2.5-flash';
+  // ── URL builders ───────────────────────────────────────────────────────────
+
+  static Uri get _customServerUri => Uri.parse(
+        '${AppConfig.baseUrl}/v1beta/models/${AppConfig.modelName}:generateContent',
+      );
+static Uri _geminiUri(String apiKey) => Uri.parse(
+      '$_kGeminiBase/$_gimMdelName:generateContent?key=$apiKey',
+    );
+
+  // ── Server check ───────────────────────────────────────────────────────────
 
   static Future<bool> checkServer() async {
+    final mode = await GeminiTokenManager.loadHostMode();
+    if (mode == AiHostMode.gemini) {
+      final token = await GeminiTokenManager.currentToken();
+      if (token == null || token.isEmpty) {
+        _serverAvailable = false;
+        return false;
+      }
+      // Light check: send a tiny prompt
+      try {
+        final result = await _generateGemini('ping', maxRetries: 1);
+        _serverAvailable = result.isNotEmpty;
+      } catch (_) {
+        _serverAvailable = false;
+      }
+      return _serverAvailable;
+    }
+    // Custom server
     try {
       final res = await http
           .get(Uri.parse('${AppConfig.baseUrl}/health'))
@@ -27,6 +154,8 @@ class AiService {
     return _serverAvailable;
   }
 
+  // ── Public API ─────────────────────────────────────────────────────────────
+
   static Future<(bool correct, String feedback)> markAnswer({
     required String exerciseType,
     required String correctAnswer,
@@ -35,7 +164,8 @@ class AiService {
   }) async {
     if (_serverAvailable) {
       try {
-        return await _markViaServer(exerciseType, correctAnswer, userAnswer, context);
+        return await _markViaServer(
+            exerciseType, correctAnswer, userAnswer, context);
       } catch (e) {
         debugPrint('AI mark failed: $e');
         _serverAvailable = false;
@@ -60,54 +190,148 @@ class AiService {
   }
 
   static Future<String> explainInArabic(String sentence) async {
-    final prompt =
+    const prompt =
         'You are a language teacher. Explain the following sentence clearly '
-        'to an Arabic-speaking student.\n\n'
-        'Sentence: "$sentence"\n\n'
+        'to an Arabic-speaking student.\n\n';
+    final full =
+        '${prompt}Sentence: "$sentence"\n\n'
         'Please explain:\n'
         '1. The overall meaning of the sentence in Arabic\n'
         '2. Any difficult or important vocabulary words with their meanings\n'
         '3. Any useful grammar notes if relevant\n\n'
         'Reply entirely in Arabic, using simple and clear language.';
-    final text = await _generate(prompt);
+    final text = await _generate(full);
     return text.isEmpty ? 'لم يتمكن الذكاء الاصطناعي من توليد شرح.' : text;
   }
 
-
-  /// Ask AI to rewrite / split text into exactly [count] sentences.
-  /// If [count] is null, merge into one single block.
   static Future<String> reshapeIntoSentences(String text, int? count) async {
     final instruction = count == null
         ? 'Rewrite the following text as a single continuous block with no sentence breaks. '
-          'Keep all the original words and meaning. Output ONLY the rewritten text, nothing else.'
+            'Keep all the original words and meaning. Output ONLY the rewritten text, nothing else.'
         : 'Rewrite the following text so it contains exactly $count sentences. '
-          'Adjust punctuation and flow naturally. Keep all the original meaning and words as closely as possible. '
-          'Output ONLY the rewritten text, nothing else. Do NOT number the sentences.';
+            'Adjust punctuation and flow naturally. Keep all the original meaning and words as closely as possible. '
+            'Output ONLY the rewritten text, nothing else. Do NOT number the sentences.';
     final prompt = '$instruction\n\nText:\n$text';
     final result = await _generate(prompt);
     return result.isEmpty ? text : result;
   }
 
-  static String _normalize(String s) =>
-      s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
+  static Future<String> ask(String prompt) => _generate(prompt);
+
+  // ── Core generate (router) ─────────────────────────────────────────────────
 
   static Future<String> _generate(String prompt) async {
+    final mode = await GeminiTokenManager.loadHostMode();
+    if (mode == AiHostMode.gemini) {
+      return _generateGemini(prompt);
+    }
+    return _generateCustomServer(prompt);
+  }
+
+  // ── Custom-server generate ─────────────────────────────────────────────────
+
+  static Future<String> _generateCustomServer(String prompt) async {
     final body = jsonEncode({
       'contents': [
-        {'parts': [{'text': prompt}]},
+        {
+          'parts': [
+            {'text': prompt}
+          ]
+        },
       ],
     });
-    final res = await http.post(
-      _generateUri,
-      headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: body,
-    ).timeout(const Duration(seconds: 90));
+    final res = await http
+        .post(
+          _customServerUri,
+          headers: const {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: body,
+        )
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-    final text = _extractText(jsonDecode(res.body) as Map<String, dynamic>);
+    final text =
+        _extractText(jsonDecode(res.body) as Map<String, dynamic>);
     if (text.isEmpty) throw Exception('Empty AI response');
     _serverAvailable = true;
     return text;
   }
+
+  // ── Gemini generate with auto-rotation ────────────────────────────────────
+
+  static Future<String> _generateGemini(
+    String prompt, {
+    int maxRetries = 10,
+  }) async {
+    final body = jsonEncode({
+      'contents': [
+        {
+          'parts': [
+            {'text': prompt}
+          ]
+        },
+      ],
+    });
+
+    for (var attempt = 0; attempt < maxRetries; attempt++) {
+      final token = await GeminiTokenManager.currentToken();
+      if (token == null || token.isEmpty) {
+        throw Exception('No Gemini API tokens configured');
+      }
+
+      http.Response res;
+      try {
+        res = await http
+            .post(
+              _geminiUri(token),
+              headers: const {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: body,
+            )
+            .timeout(const Duration(seconds: 90));
+      } catch (e) {
+        throw Exception('Network error: $e');
+      }
+
+      // Success
+      if (res.statusCode == 200) {
+        final text =
+            _extractText(jsonDecode(res.body) as Map<String, dynamic>);
+        if (text.isEmpty) throw Exception('Empty AI response');
+        _serverAvailable = true;
+        return text;
+      }
+
+      // Quota exceeded (429) or resource exhausted (403 with quota message)
+      final isQuota = res.statusCode == 429 ||
+          (res.statusCode == 403 &&
+              res.body.toLowerCase().contains('quota'));
+
+      if (isQuota) {
+        debugPrint(
+            '[AiService] Quota hit on current token (HTTP ${res.statusCode}), rotating…');
+        final next = await GeminiTokenManager.rotateToNext();
+        if (next == null) {
+          throw Exception(
+              'All Gemini API tokens exhausted. Add more keys in Settings.');
+        }
+        continue; // retry with new token
+      }
+
+      // Other error
+      throw Exception('Gemini HTTP ${res.statusCode}: ${res.body}');
+    }
+
+    throw Exception('Gemini: exceeded max rotation attempts');
+  }
+
+  // ── Shared helpers ─────────────────────────────────────────────────────────
+
+  static String _normalize(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
 
   static String _extractText(Map<String, dynamic> data) {
     try {
@@ -115,15 +339,25 @@ class AiService {
       if (candidates != null && candidates.isNotEmpty) {
         final parts = candidates[0]['content']['parts'] as List?;
         if (parts != null) {
-          return parts.whereType<Map>().map((p) => p['text']?.toString() ?? '').join().trim();
+          return parts
+              .whereType<Map>()
+              .map((p) => p['text']?.toString() ?? '')
+              .join()
+              .trim();
         }
       }
     } catch (_) {}
     return '';
   }
 
-  static Future<(bool, String)> _markViaServer(String exerciseType, String correct, String userAnswer, String context) async {
-    final contextLine = context.isNotEmpty ? '\nContext: $context\n' : '';
+  static Future<(bool, String)> _markViaServer(
+    String exerciseType,
+    String correct,
+    String userAnswer,
+    String context,
+  ) async {
+    final contextLine =
+        context.isNotEmpty ? '\nContext: $context\n' : '';
     final prompt =
         'You are a strict but fair language trainer marking an exercise.\n\n'
         'Exercise type: $exerciseType\n'
@@ -142,18 +376,33 @@ class AiService {
   }
 
   static (bool, String) _markLocally(String correct, String userAnswer) {
-    String norm(String s) => s.toLowerCase().trim().replaceAll(RegExp(r'[.,!?;:]'), '').replaceAll(RegExp(r' +'), ' ');
+    String norm(String s) => s
+        .toLowerCase()
+        .trim()
+        .replaceAll(RegExp(r'[.,!?;:]'), '')
+        .replaceAll(RegExp(r' +'), ' ');
     final isCorrect = norm(userAnswer) == norm(correct);
-    return (isCorrect, isCorrect ? 'Correct! (checked locally)' : 'Not quite — server offline, checked locally.');
+    return (
+      isCorrect,
+      isCorrect
+          ? 'Correct! (checked locally)'
+          : 'Not quite — server offline, checked locally.',
+    );
   }
-static Future<String> ask(String prompt) => _generate(prompt);
+
   static (bool, String) _parseMarkResult(String response) {
     final isCorrect = response.toUpperCase().contains('RESULT: CORRECT');
     final feedback = _parseLabelledField(response, 'feedback');
-    return (isCorrect, feedback.isEmpty ? (isCorrect ? 'Great job!' : 'Not quite right.') : feedback);
+    return (
+      isCorrect,
+      feedback.isEmpty
+          ? (isCorrect ? 'Great job!' : 'Not quite right.')
+          : feedback,
+    );
   }
 
-  static Future<(int, String)> _scorePhraseViaServer(String original, String attempt) async {
+  static Future<(int, String)> _scorePhraseViaServer(
+      String original, String attempt) async {
     final prompt =
         'You are a language trainer grading a student\'s recall of a full phrase.\n\n'
         'Original phrase (cleaned):\n${_normalize(original)}\n\n'
@@ -167,20 +416,32 @@ static Future<String> ask(String prompt) => _generate(prompt);
   }
 
   static (int, String) _scorePhraseLocally(String original, String attempt) {
-    String norm(String s) => s.toLowerCase().trim().replaceAll(RegExp(r'[.,!?;:]'), '').replaceAll(RegExp(r' +'), ' ');
+    String norm(String s) => s
+        .toLowerCase()
+        .trim()
+        .replaceAll(RegExp(r'[.,!?;:]'), '')
+        .replaceAll(RegExp(r' +'), ' ');
     final origWords = norm(original).split(' ');
     final userWords = norm(attempt).split(' ');
     final matches = userWords.where(origWords.contains).length;
-    final ratio = origWords.isEmpty ? 0.0 : matches / origWords.length;
+    final ratio =
+        origWords.isEmpty ? 0.0 : matches / origWords.length;
     final score = (ratio * 10).round().clamp(0, 10);
-    return (score, 'Score calculated locally (server offline). You matched approximately ${(ratio * 100).round()}% of the words.');
+    return (
+      score,
+      'Score calculated locally (server offline). You matched approximately ${(ratio * 100).round()}% of the words.',
+    );
   }
 
   static (int, String) _parseScoreResult(String response) {
     final scoreMatch = RegExp(r'SCORE:\s*(\d+)').firstMatch(response);
-    final score = int.tryParse(scoreMatch?.group(1) ?? '0') ?? 0;
+    final score =
+        int.tryParse(scoreMatch?.group(1) ?? '0') ?? 0;
     final feedback = _parseLabelledField(response, 'feedback');
-    return (score.clamp(0, 10), feedback.isEmpty ? 'No feedback available.' : feedback);
+    return (
+      score.clamp(0, 10),
+      feedback.isEmpty ? 'No feedback available.' : feedback,
+    );
   }
 
   static String _parseLabelledField(String response, String label) {

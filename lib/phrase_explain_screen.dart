@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:ramotrainer/main_file_api_service.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PhraseExplainScreen
@@ -366,7 +367,7 @@ class _ExplainService {
       '3. بتتقال امتى: امتى بنستخدم الجملة دي في الكلام\n\n'
       'اكتب بالعامية المصرية، وكأنك بتكلم صاحبك، من غير كلام رسمي أو معقد.';
 
-  return _generate(prompt, url);
+  return _generate(prompt);
 }
 
 static Future<String> explainGrammar(String phrase, String url) async {
@@ -379,42 +380,13 @@ static Future<String> explainGrammar(String phrase, String url) async {
       '4. نصيحة: قوله حاجة مهمة يفضل يعرفها عن الجملة دي\n\n'
       'اكتب بالعامية المصرية، وكأنك بتكلم صاحبك، من غير كلام رسمي أو معقد.';
 
-  return _generate(prompt, url);
+  return _generate(prompt);
 }
-  static Future<String> _generate(String prompt, String url) async {
-    final uri = Uri.parse('$url/v1beta/models/gemini-pro:generateContent');
-
-    final body = jsonEncode({
-      'contents': [
-        {
-          'parts': [
-            {'text': prompt},
-          ],
-        },
-      ],
-    });
-
-    final res = await http
-        .post(
-          uri,
-          headers: const {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: body,
-        )
-        .timeout(const Duration(seconds: 90));
-
-    if (res.statusCode != 200) {
-      throw Exception('Server error ${res.statusCode}');
-    }
-
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    final text = _extractText(data);
+static Future<String> _generate(String prompt) async {
+    final text = await AiService.ask(prompt);
     if (text.isEmpty) throw Exception('Empty AI response');
     return text;
   }
-
   static String _extractText(Map<String, dynamic> data) {
     try {
       final candidates = data['candidates'] as List?;

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ramotrainer/consts.dart';
 import 'dictionary_service.dart'; // your existing file
@@ -90,7 +91,7 @@ class BulkWordItem {
 class TranslatorService {
   static const _historyKey = 'translator_history_v1';
 
-  static Future<TranslationHistoryEntry> translate(String text) async {
+static Future<TranslationHistoryEntry> translate(String text) async {
     final isSingleWord = !text.contains(' ');
     final prompt = isSingleWord
         ? '''You are a German-Arabic dictionary assistant.
@@ -121,33 +122,8 @@ Respond ONLY in valid JSON (no markdown, no extra text):
   ]
 }''';
 
-    final url = Uri.parse(
-        '${AppConfig.baseUrl}/v1beta/models/gemini-pro:generateContent');
-    final body = jsonEncode({
-      'contents': [
-        {
-          'parts': [
-            {'text': prompt}
-          ]
-        }
-      ]
-    });
-
     try {
-      final response = await http
-          .post(url,
-              headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-              },
-              body: body)
-          .timeout(const Duration(seconds: 30));
-
-      if (response.statusCode != 200)
-        throw Exception('HTTP ${response.statusCode}');
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final raw = _extractText(data);
+      final raw = await AiService.ask(prompt);
       if (raw.isEmpty) throw Exception('Empty response');
       return _parse(text, raw);
     } catch (_) {
@@ -160,8 +136,7 @@ Respond ONLY in valid JSON (no markdown, no extra text):
       );
     }
   }
-
-  static Future<Map<String, String>> generatePhrase(String word) async {
+ static Future<Map<String, String>> generatePhrase(String word) async {
     final prompt =
         '''You are a German language teacher. Do the following for the word "$word":
 1. If it is a noun, detect its article (der / die / das). Otherwise leave article empty.
@@ -175,33 +150,8 @@ Respond ONLY in valid JSON (no markdown, no extra text):
   "ar": "الجملة بالعربية هنا"
 }''';
 
-    final url = Uri.parse(
-        '${AppConfig.baseUrl}/v1beta/models/gemini-pro:generateContent');
-    final body = jsonEncode({
-      'contents': [
-        {
-          'parts': [
-            {'text': prompt}
-          ]
-        }
-      ]
-    });
-
     try {
-      final response = await http
-          .post(url,
-              headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-              },
-              body: body)
-          .timeout(const Duration(seconds: 30));
-
-      if (response.statusCode != 200)
-        throw Exception('HTTP ${response.statusCode}');
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final raw = _extractText(data);
+      final raw = await AiService.ask(prompt);
       if (raw.isEmpty) throw Exception('Empty');
 
       var text = raw
@@ -222,11 +172,10 @@ Respond ONLY in valid JSON (no markdown, no extra text):
 
   /// Processes up to 4 words/phrases in a single AI call.
   /// Returns a list of maps: [{ "word", "article", "translation", "de", "ar" }, ...]
-  static Future<List<Map<String, String>>> generateBulkEntries(
+static Future<List<Map<String, String>>> generateBulkEntries(
       List<String> words) async {
     final wordList = words.map((w) => '"$w"').join(', ');
-    final prompt =
-        '''You are a German-Arabic dictionary assistant. Process each of these German entries: $wordList
+    final prompt = '''You are a German-Arabic dictionary assistant. Process each of these German entries: $wordList
 
 Rules for each entry:
 1. If it is a SINGLE NOUN → detect its article (der / die / das). Otherwise leave "article" as empty string.
@@ -247,32 +196,7 @@ Respond ONLY in valid JSON array (no markdown, no extra text):
   }
 ]''';
 
-    final url = Uri.parse(
-        '${AppConfig.baseUrl}/v1beta/models/gemini-pro:generateContent');
-    final body = jsonEncode({
-      'contents': [
-        {
-          'parts': [
-            {'text': prompt}
-          ]
-        }
-      ]
-    });
-
-    final response = await http
-        .post(url,
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: body)
-        .timeout(const Duration(seconds: 30));
-
-    if (response.statusCode != 200)
-      throw Exception('HTTP ${response.statusCode}');
-
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final raw = _extractText(data);
+    final raw = await AiService.ask(prompt);
     if (raw.isEmpty) throw Exception('Empty response');
 
     final cleaned = raw
@@ -291,23 +215,6 @@ Respond ONLY in valid JSON array (no markdown, no extra text):
               'ar': e['ar'] as String? ?? '',
             })
         .toList();
-  }
-
-  static String _extractText(Map<String, dynamic> data) {
-    try {
-      final c = data['candidates'] as List?;
-      if (c != null && c.isNotEmpty) {
-        final p = c[0]['content']['parts'] as List?;
-        if (p != null) {
-          return p
-              .whereType<Map>()
-              .map((x) => x['text']?.toString() ?? '')
-              .join()
-              .trim();
-        }
-      }
-    } catch (_) {}
-    return '';
   }
 
   static TranslationHistoryEntry _parse(String source, String raw) {

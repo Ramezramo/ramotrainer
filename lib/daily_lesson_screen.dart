@@ -104,11 +104,15 @@ class DailyWord {
     required this.example,
   });
 
-  factory DailyWord.fromJson(Map<String, dynamic> j) => DailyWord(
-        german: j['german'] as String? ?? '',
-        arabic: j['arabic'] as String? ?? '',
-        example: j['example'] as String? ?? '',
-      );
+  factory DailyWord.fromJson(Map<String, dynamic> j) {
+    final article = j['article'] as String?;
+    final german = j['german'] as String? ?? '';
+    return DailyWord(
+      german: (article != null && article != 'null') ? '$article $german' : german,
+      arabic: j['arabic'] as String? ?? '',
+      example: j['example'] as String? ?? '',
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'german': german,
@@ -290,6 +294,548 @@ Map<String, dynamic> _parseJson(String raw) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Grammar Deep Explain Model
+// ─────────────────────────────────────────────────────────────────────────────
+
+class GrammarExplainSection {
+  final String title;
+  final String content;
+
+  const GrammarExplainSection({required this.title, required this.content});
+
+  factory GrammarExplainSection.fromJson(Map<String, dynamic> j) =>
+      GrammarExplainSection(
+        title: j['title'] as String? ?? '',
+        content: j['content'] as String? ?? '',
+      );
+}
+
+class GrammarExplainData {
+  final String topic;
+  final String opening;
+  final List<GrammarExplainSection> sections;
+  final String quickRecap;
+
+  const GrammarExplainData({
+    required this.topic,
+    required this.opening,
+    required this.sections,
+    required this.quickRecap,
+  });
+
+  factory GrammarExplainData.fromJson(Map<String, dynamic> j) =>
+      GrammarExplainData(
+        topic: j['topic'] as String? ?? '',
+        opening: j['opening'] as String? ?? '',
+        sections: (j['sections'] as List<dynamic>? ?? [])
+            .map((e) => GrammarExplainSection.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        quickRecap: j['quickRecap'] as String? ?? '',
+      );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Grammar Explain Screen
+// ─────────────────────────────────────────────────────────────────────────────
+
+class GrammarExplainScreen extends StatefulWidget {
+  final String topic;
+  final String level;
+
+  const GrammarExplainScreen({
+    super.key,
+    required this.topic,
+    required this.level,
+  });
+
+  @override
+  State<GrammarExplainScreen> createState() => _GrammarExplainScreenState();
+}
+
+class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
+  GrammarExplainData? _data;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchExplanation();
+  }
+
+  GermanLevel get _level {
+    switch (widget.level) {
+      case 'a2': return GermanLevel.a2;
+      case 'b1': return GermanLevel.b1;
+      case 'b2': return GermanLevel.b2;
+      default:   return GermanLevel.a1;
+    }
+  }
+
+  Future<void> _fetchExplanation() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final levelHint = _level.promptHint;
+      final raw = await AiService.ask('''
+أنت مدرس ألماني بتشرح قواعد اللغة الألمانية لطالب مصري بيتعلم.
+
+أسلوبك في الشرح:
+- بتكلم بالعامية المصرية الكاملة، زي ما بتكلم صاحبك في الكافيه
+- استخدم تشبيهات من الحياة المصرية اليومية (فلوس، مواصلات، شغل، إلخ)
+- حط دايماً الجملة الألمانية جنب ترجمتها العامية المصرية
+- المستوى: $levelHint
+
+القاعدة اللي هتشرحها: "${widget.topic}"
+
+ارجع JSON فقط، من غير markdown أو نص زيادة:
+{
+  "topic": "اسم القاعدة",
+  "opening": "جملة افتتاحية عامية مصرية ممتعة تشرح فكرة القاعدة بتشبيه بسيط",
+  "sections": [
+    {
+      "title": "١. إيه ده؟",
+      "content": "شرح الفكرة الأساسية بالعامية المصرية مع تشبيه من الحياة اليومية"
+    },
+    {
+      "title": "٢. بنستخدمه إمتى؟",
+      "content": "اشرح المواقف اللي بنستخدم فيها القاعدة دي، مع أمثلة ألمانية وترجمتها العامية"
+    },
+    {
+      "title": "٣. إزاي بنكونه؟",
+      "content": "اشرح طريقة تكوين الجملة بالقاعدة دي، مع جدول تصريف لو لازم (استخدم | للفصل بين الخانات)، ومثال واضح"
+    },
+    {
+      "title": "٤. أمثلة جنب بعض",
+      "content": "اعمل مقارنة بين الجملة العادية والجملة بالقاعدة دي، صف زي جدول باستخدام | للفصل"
+    },
+    {
+      "title": "٥. أخطاء شائعة",
+      "content": "اذكر 2-3 أخطاء شائعة بيعملها المتعلمين مع الشرح العامي"
+    }
+  ],
+  "quickRecap": "ملخص سريع: 4-5 نقط قصيرة بالعامية المصرية تلخص كل حاجة، كل نقطة في سطر واحد مبدوءة بـ •"
+}
+''');
+
+      final json = _parseJson(raw);
+      if (mounted) {
+        setState(() {
+          _data = GrammarExplainData.fromJson(json);
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      appBar: AppBar(
+        backgroundColor: AppTokens.bgDeep,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_rounded, color: AppTokens.textPrimary, size: 18),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Grammar Explained',
+              style: TextStyle(color: AppTokens.textPrimary, fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            Text(
+              widget.topic,
+              style: const TextStyle(color: AppTokens.teal, fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+        actions: [
+          if (!_loading)
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded, color: AppTokens.textSecondary, size: 20),
+              tooltip: 'Regenerate explanation',
+              onPressed: _fetchExplanation,
+            ),
+        ],
+      ),
+      body: _loading
+          ? _buildLoading()
+          : _error != null
+              ? _buildError()
+              : _buildContent(),
+    );
+  }
+
+  Widget _buildLoading() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppTokens.teal.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const CircularProgressIndicator(
+                color: AppTokens.teal,
+                strokeWidth: 2.5,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'بيشرحلك ${widget.topic}…',
+              style: const TextStyle(
+                color: AppTokens.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Generating your Egyptian Arabic explanation',
+              style: TextStyle(color: AppTokens.textMuted, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.wifi_off_rounded, color: AppTokens.danger, size: 48),
+            const SizedBox(height: 16),
+            const Text(
+              'Could not load explanation',
+              style: TextStyle(color: AppTokens.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _error ?? '',
+              style: const TextStyle(color: AppTokens.textMuted, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: _fetchExplanation,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try Again'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTokens.teal,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent() {
+    final data = _data!;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Level badge ──────────────────────────────────────────────────
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _level.color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: _level.color.withOpacity(0.35)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.school_rounded, size: 12, color: _level.color),
+                    const SizedBox(width: 5),
+                    Text(
+                      _level.label,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _level.color),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppTokens.teal.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppTokens.teal.withOpacity(0.25)),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.translate_rounded, size: 12, color: AppTokens.teal),
+                    SizedBox(width: 5),
+                    Text(
+                      'Egyptian Arabic',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.teal),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+
+          // ── Opening / big-picture card ───────────────────────────────────
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  AppTokens.teal.withOpacity(0.15),
+                  AppTokens.accent.withOpacity(0.08),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+              border: Border.all(color: AppTokens.teal.withOpacity(0.3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: AppTokens.teal.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text('💡', style: TextStyle(fontSize: 16)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        data.topic,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppTokens.teal,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  data.opening,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: AppTokens.textPrimary,
+                    height: 1.7,
+                  ),
+                  textDirection: TextDirection.rtl,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // ── Sections ─────────────────────────────────────────────────────
+          ...data.sections.map((section) => _SectionCard(section: section)),
+          const SizedBox(height: 8),
+
+          // ── Quick recap ──────────────────────────────────────────────────
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppTokens.bgCard,
+              borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+              border: Border.all(color: AppTokens.gold.withOpacity(0.4)),
+              boxShadow: [
+                BoxShadow(color: AppTokens.gold.withOpacity(0.07), blurRadius: 16),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AppTokens.gold.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.flash_on_rounded, size: 16, color: AppTokens.gold),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'ملخص سريع',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppTokens.gold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  data.quickRecap,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppTokens.textPrimary,
+                    height: 1.9,
+                  ),
+                  textDirection: TextDirection.rtl,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Single section card ──────────────────────────────────────────────────────
+
+class _SectionCard extends StatefulWidget {
+  const _SectionCard({required this.section});
+  final GrammarExplainSection section;
+
+  @override
+  State<_SectionCard> createState() => _SectionCardState();
+}
+
+class _SectionCardState extends State<_SectionCard> {
+  bool _expanded = true;
+
+  // Pick an accent color per section based on its title number
+  Color get _color {
+    final t = widget.section.title;
+    if (t.startsWith('١')) return AppTokens.teal;
+    if (t.startsWith('٢')) return AppTokens.accent;
+    if (t.startsWith('٣')) return const Color(0xFF9C64A6);
+    if (t.startsWith('٤')) return const Color(0xFF2196F3);
+    if (t.startsWith('٥')) return AppTokens.gold;
+    return AppTokens.teal;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTokens.bgCard,
+          borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+          border: Border.all(
+            color: _expanded ? _color.withOpacity(0.35) : AppTokens.border,
+            width: _expanded ? 1.5 : 1,
+          ),
+          boxShadow: [
+            BoxShadow(color: _color.withOpacity(0.05), blurRadius: 12),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header tap to expand/collapse
+            InkWell(
+              onTap: () => setState(() => _expanded = !_expanded),
+              borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: _color.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        _sectionIcon(widget.section.title),
+                        size: 15,
+                        color: _color,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.section.title,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: _expanded ? _color : AppTokens.textPrimary,
+                        ),
+                        textDirection: TextDirection.rtl,
+                      ),
+                    ),
+                    Icon(
+                      _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                      size: 18,
+                      color: _color,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Content
+            if (_expanded) ...[
+              Container(height: 1, color: _color.withOpacity(0.15)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Text(
+                  widget.section.content,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppTokens.textPrimary,
+                    height: 1.75,
+                  ),
+                  textDirection: TextDirection.rtl,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _sectionIcon(String title) {
+    if (title.startsWith('١')) return Icons.lightbulb_outline_rounded;
+    if (title.startsWith('٢')) return Icons.access_time_rounded;
+    if (title.startsWith('٣')) return Icons.build_outlined;
+    if (title.startsWith('٤')) return Icons.compare_arrows_rounded;
+    if (title.startsWith('٥')) return Icons.warning_amber_rounded;
+    return Icons.info_outline_rounded;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Screen
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -307,7 +853,7 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
   String? _error;
   GermanLevel? _level;
   bool _showOnboarding = false;
-  int _loadStep = 0; // 1=grammar, 2=story+words, 3=done
+  int _loadStep = 0;
 
   final Set<int> _addedIndexes = {};
   bool _allAdded = false;
@@ -346,21 +892,20 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
     }
   }
 
-Future<DailyLesson> _fetchWithSteps(GermanLevel level) async {
-  // Cache hit — no steps needed
-  final cached = await DailyLessonCache.load(level);
-  if (cached != null) return cached;
+  Future<DailyLesson> _fetchWithSteps(GermanLevel level) async {
+    final cached = await DailyLessonCache.load(level);
+    if (cached != null) return cached;
 
-  final history = await GrammarHistoryService.load();
-  final excludeBlock = history.isEmpty
-      ? ''
-      : 'Do NOT use any of these already-covered grammar topics:\n'
-          '${history.map((e) => '- ${e.topic}').join('\n')}\n';
-  final levelHint = level.promptHint;
+    final history = await GrammarHistoryService.load();
+    final excludeBlock = history.isEmpty
+        ? ''
+        : 'Do NOT use any of these already-covered grammar topics:\n'
+            '${history.map((e) => '- ${e.topic}').join('\n')}\n';
+    final levelHint = level.promptHint;
 
-  // ── Step 1: grammar topic + explanation ────────────────────────────────
-  if (mounted) setState(() => _loadStep = 1);
-  final raw1 = await AiService.ask('''
+    // ── Step 1: grammar topic + explanation ──────────────────────────────
+    if (mounted) setState(() => _loadStep = 1);
+    final raw1 = await AiService.ask('''
 You are a German language teacher. Your student is at level $levelHint.
 $excludeBlock
 Choose ONE grammar topic appropriate for this level and explain it.
@@ -370,13 +915,13 @@ Return JSON only, no markdown, no extra text:
   "grammarExplanation": "2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language"
 }
 ''');
-  final json1 = _parseJson(raw1);
-  final grammarTopic = json1['grammarTopic'] as String? ?? '';
-  final grammarExplanation = json1['grammarExplanation'] as String? ?? '';
+    final json1 = _parseJson(raw1);
+    final grammarTopic = json1['grammarTopic'] as String? ?? '';
+    final grammarExplanation = json1['grammarExplanation'] as String? ?? '';
 
-  // ── Step 2: story ──────────────────────────────────────────────────────
-  if (mounted) setState(() => _loadStep = 2);
-  final raw2 = await AiService.ask('''
+    // ── Step 2: story ────────────────────────────────────────────────────
+    if (mounted) setState(() => _loadStep = 2);
+    final raw2 = await AiService.ask('''
 You are a German language teacher. Your student is at level $levelHint.
 Write a short 4-sentence story in German that clearly demonstrates the grammar topic: "$grammarTopic".
 The story must be natural, engaging, and easy to follow for this level.
@@ -387,11 +932,12 @@ Return JSON only, no markdown, no extra text:
   "phraseTranslation": "Full Arabic translation of the story"
 }
 ''');
-  final json2 = _parseJson(raw2);
-  final phrase = json2['phrase'] as String? ?? '';
-// ── Step 3: vocabulary from the story ─────────────────────────────────
-  if (mounted) setState(() => _loadStep = 3);
-  final raw3 = await AiService.ask('''
+    final json2 = _parseJson(raw2);
+    final phrase = json2['phrase'] as String? ?? '';
+
+    // ── Step 3: vocabulary from the story ────────────────────────────────
+    if (mounted) setState(() => _loadStep = 3);
+    final raw3 = await AiService.ask('''
 You are a German language teacher. Your student is at level $levelHint.
 Here is a short German story:
 "$phrase"
@@ -414,35 +960,35 @@ Return JSON only, no markdown, no extra text:
   "words": [
     {
       "german": "German word only, no article",
-      "article": "der | die | das | null",
+       "article": "der" | "die" | "das" | null,
       "arabic": "Arabic meaning",
       "example": "One short natural German sentence using this word"
     }
   ]
 }
 ''');
-  final json3 = _parseJson(raw3);
+    final json3 = _parseJson(raw3);
 
-  final now = DateTime.now();
-  final today =
-      '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final now = DateTime.now();
+    final today =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
-  final lesson = DailyLesson(
-    grammarTopic: grammarTopic,
-    grammarExplanation: grammarExplanation,
-    phrase: phrase,
-    phraseTranslation: json2['phraseTranslation'] as String? ?? '',
-    words: (json3['words'] as List<dynamic>? ?? [])
-        .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    date: today,
-    level: level.name,
-  );
+    final lesson = DailyLesson(
+      grammarTopic: grammarTopic,
+      grammarExplanation: grammarExplanation,
+      phrase: phrase,
+      phraseTranslation: json2['phraseTranslation'] as String? ?? '',
+      words: (json3['words'] as List<dynamic>? ?? [])
+          .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      date: today,
+      level: level.name,
+    );
 
-  await GrammarHistoryService.add(lesson);
-  await DailyLessonCache.save(lesson);
-  return lesson;
-}
+    await GrammarHistoryService.add(lesson);
+    await DailyLessonCache.save(lesson);
+    return lesson;
+  }
 
   Future<void> _onLevelSelected(GermanLevel level) async {
     await UserLevelService.save(level);
@@ -503,6 +1049,19 @@ Return JSON only, no markdown, no extra text:
     Navigator.pop(context);
   }
 
+  void _openGrammarExplain() {
+    if (_lesson == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => GrammarExplainScreen(
+          topic: _lesson!.grammarTopic,
+          level: _lesson!.level,
+        ),
+      ),
+    );
+  }
+
   void _showSnack(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
@@ -529,7 +1088,7 @@ Return JSON only, no markdown, no extra text:
     );
   }
 
-  // ── Build ──────────────────────────────────────────────────────────────────
+  // ── Build ────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -592,8 +1151,8 @@ Return JSON only, no markdown, no extra text:
   Widget _buildLoading() {
     final steps = [
       (1, 'Choosing grammar topic…'),
-      (2, 'Writing story & vocabulary…'),
-      (3, 'Finishing up…'),
+      (2, 'Writing story…'),
+      (3, 'Extracting vocabulary…'),
     ];
     return Center(
       child: Padding(
@@ -694,7 +1253,8 @@ Return JSON only, no markdown, no extra text:
           const SizedBox(height: 20),
           _SectionHeader(icon: Icons.school_rounded, iconColor: AppTokens.teal, label: "Today's Grammar"),
           const SizedBox(height: 10),
-          _GrammarCard(lesson: lesson),
+          // ── Grammar card — now with "Explain" button ───────────────────
+          _GrammarCard(lesson: lesson, onExplain: _openGrammarExplain),
           const SizedBox(height: 24),
           _SectionHeader(icon: Icons.auto_stories_rounded, iconColor: AppTokens.accent, label: 'Story Phrase'),
           const SizedBox(height: 10),
@@ -962,9 +1522,12 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
+// ── Grammar card — updated with Explain button ───────────────────────────────
+
 class _GrammarCard extends StatelessWidget {
-  const _GrammarCard({required this.lesson});
+  const _GrammarCard({required this.lesson, required this.onExplain});
   final DailyLesson lesson;
+  final VoidCallback onExplain;
 
   @override
   Widget build(BuildContext context) {
@@ -978,6 +1541,7 @@ class _GrammarCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header row with topic name
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -989,16 +1553,63 @@ class _GrammarCard extends StatelessWidget {
               children: [
                 const Icon(Icons.auto_stories_rounded, size: 16, color: AppTokens.teal),
                 const SizedBox(width: 8),
-                Expanded(child: Text(lesson.grammarTopic,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.teal))),
+                Expanded(
+                  child: Text(
+                    lesson.grammarTopic,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.teal),
+                  ),
+                ),
               ],
             ),
           ),
+          // Short explanation
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(lesson.grammarExplanation,
-                style: const TextStyle(fontSize: 14, color: AppTokens.textPrimary, height: 1.65),
-                textDirection: TextDirection.rtl),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Text(
+              lesson.grammarExplanation,
+              style: const TextStyle(fontSize: 14, color: AppTokens.textPrimary, height: 1.65),
+              textDirection: TextDirection.rtl,
+            ),
+          ),
+          // Divider + Explain button
+          Container(height: 1, color: AppTokens.teal.withOpacity(0.12)),
+          InkWell(
+            onTap: onExplain,
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTokens.radiusLg)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: AppTokens.teal.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: const Icon(Icons.menu_book_rounded, size: 14, color: AppTokens.teal),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'Explain this grammar rule',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTokens.teal),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppTokens.teal.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'عامية مصرية',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTokens.teal),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppTokens.teal.withOpacity(0.5)),
+                ],
+              ),
+            ),
           ),
         ],
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:ramotrainer/consts.dart';
+import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 import 'word_coach_screen.dart';
@@ -108,35 +109,10 @@ class DictionaryService {
         '  "example_ar": "Arabic translation of the example"\n'
         '}';
 
-    final url = Uri.parse(
-        '${AppConfig.baseUrl}/v1beta/models/gemini-pro:generateContent');
-    final body = jsonEncode({
-      'contents': [
-        {
-          'parts': [
-            {'text': prompt}
-          ]
-        }
-      ]
-    });
-
-    try {
-      final response = await http
-          .post(url,
-              headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-              },
-              body: body)
-          .timeout(const Duration(seconds: 30));
-
-      if (response.statusCode != 200)
-        throw Exception('HTTP ${response.statusCode}');
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final text = _extractText(data);
-      if (text.isEmpty) throw Exception('Empty response');
-      return _parseTranslation(word, text);
+try {
+  final raw = await AiService.ask(prompt);
+  if (raw.isEmpty) throw Exception('Empty response');
+  return _parseTranslation(word, raw);
     } catch (_) {
       return TranslationResult(
         word: word,
