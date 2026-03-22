@@ -12,7 +12,9 @@ import 'package:ramotrainer/consts.dart';
 enum AiHostMode { customServer, gemini }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Gemini token manager — stores N keys, rotates on quota errors
+// Gemini token manager — stores N keys (+ optional section labels), rotates on
+// quota errors. Section labels are non-AIza entries and are skipped during
+// rotation / currentToken resolution.
 // ─────────────────────────────────────────────────────────────────────────────
 
 class GeminiTokenManager {
@@ -22,11 +24,19 @@ class GeminiTokenManager {
   static const _kCurrentKey  = 'gemini_token_index';
   static const _kHostModeKey = 'ai_host_mode';
 
-  // ── Persisted state ────────────────────────────────────────────────────────
-/// Publicly set the active index (for manual selection).
-  static Future<void> setIndex(int idx) => _saveIndex(idx);
+  // ── Key detection ──────────────────────────────────────────────────────────
 
-  /// Parse a bulk string separated by >>> into a clean token list.
+  static bool _isKey(String t) => t.trimLeft().startsWith('AIza');
+
+  /// Returns the raw indices (into the full stored list) that are real keys.
+  static List<int> _keyIndices(List<String> tokens) => [
+        for (int i = 0; i < tokens.length; i++)
+          if (_isKey(tokens[i])) i,
+      ];
+
+  // ── Persisted state ────────────────────────────────────────────────────────
+
+  /// Parse a bulk string separated by >>> into a clean list (keys + labels).
   static List<String> parseBulkTokens(String raw) {
     return raw
         .split('>>>')
@@ -34,6 +44,7 @@ class GeminiTokenManager {
         .where((t) => t.isNotEmpty)
         .toList();
   }
+
   static Future<List<String>> loadTokens() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getStringList(_kTokensKey) ?? [];
@@ -42,10 +53,14 @@ class GeminiTokenManager {
   static Future<void> saveTokens(List<String> tokens) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_kTokensKey, tokens);
-    // If the stored index is now out of range, reset it
+    // If the stored index now points to a label or is out of range, move it
+    // to the first real key.
     final idx = await loadIndex();
-    if (tokens.isEmpty || idx >= tokens.length) {
+    final keys = _keyIndices(tokens);
+    if (tokens.isEmpty || keys.isEmpty) {
       await _saveIndex(0);
+    } else if (idx >= tokens.length || !keys.contains(idx)) {
+      await _saveIndex(keys.first);
     }
   }
 
@@ -59,30 +74,57 @@ class GeminiTokenManager {
     await prefs.setInt(_kCurrentKey, idx);
   }
 
+  /// Publicly set the active index by **raw** list position.
+  /// Silently ignored if the entry at [idx] is a label.
+  static Future<void> setIndex(int idx) async {
+    final tokens = await loadTokens();
+    if (idx < 0 || idx >= tokens.length) return;
+    if (!_isKey(tokens[idx])) return; // refuse to point at a label
+    await _saveIndex(idx);
+  }
+
   // ── Active token ───────────────────────────────────────────────────────────
 
-  /// Returns the currently active token, or null if none are stored.
+  /// Returns the currently active token (skips labels), or null if none.
   static Future<String?> currentToken() async {
     final tokens = await loadTokens();
-    if (tokens.isEmpty) return null;
-    final idx = (await loadIndex()).clamp(0, tokens.length - 1);
-    return tokens[idx];
+    final keys = _keyIndices(tokens);
+    if (keys.isEmpty) return null;
+
+    final idx = await loadIndex();
+    // If stored index is a key, use it; otherwise fall back to first key.
+    if (keys.contains(idx)) return tokens[idx];
+    await _saveIndex(keys.first);
+    return tokens[keys.first];
   }
 
-  /// Rotate to the next token. Returns the new token, or null if no more left.
+  /// Rotate to the next real key after the current one.
+  /// Returns the new token, or null if all keys are exhausted.
   static Future<String?> rotateToNext() async {
     final tokens = await loadTokens();
-    if (tokens.isEmpty) return null;
-    final idx = await loadIndex();
-    final next = idx + 1;
-    if (next >= tokens.length) return null; // all exhausted
-    await _saveIndex(next);
-    debugPrint('[GeminiTokenManager] Rotated to token index $next');
-    return tokens[next];
+    final keys = _keyIndices(tokens);
+    if (keys.isEmpty) return null;
+
+    final currentIdx = await loadIndex();
+    final pos = keys.indexOf(currentIdx);
+
+    // Find the next key position
+    final nextPos = pos + 1;
+    if (nextPos >= keys.length) return null; // all exhausted
+
+    final nextRawIdx = keys[nextPos];
+    await _saveIndex(nextRawIdx);
+    debugPrint(
+        '[GeminiTokenManager] Rotated to key position $nextPos (raw index $nextRawIdx)');
+    return tokens[nextRawIdx];
   }
 
-  /// Reset to the first token (call at start of each session / day).
-  static Future<void> resetIndex() async => _saveIndex(0);
+  /// Reset to the first real key (call at start of each session / day).
+  static Future<void> resetIndex() async {
+    final tokens = await loadTokens();
+    final keys = _keyIndices(tokens);
+    await _saveIndex(keys.isEmpty ? 0 : keys.first);
+  }
 
   // ── Host mode ──────────────────────────────────────────────────────────────
 
@@ -110,18 +152,19 @@ class AiService {
 
   static bool _serverAvailable = true;
 
-  // Gemini REST endpoint (key appended at call time)
   static const _kGeminiBase =
       'https://generativelanguage.googleapis.com/v1beta/models';
-static const String _gimMdelName = 'gemini-2.5-flash';
+  static const String _gimMdelName = 'gemini-2.5-flash';
+
   // ── URL builders ───────────────────────────────────────────────────────────
 
   static Uri get _customServerUri => Uri.parse(
         '${AppConfig.baseUrl}/v1beta/models/${AppConfig.modelName}:generateContent',
       );
-static Uri _geminiUri(String apiKey) => Uri.parse(
-      '$_kGeminiBase/$_gimMdelName:generateContent?key=$apiKey',
-    );
+
+  static Uri _geminiUri(String apiKey) => Uri.parse(
+        '$_kGeminiBase/$_gimMdelName:generateContent?key=$apiKey',
+      );
 
   // ── Server check ───────────────────────────────────────────────────────────
 
@@ -133,7 +176,6 @@ static Uri _geminiUri(String apiKey) => Uri.parse(
         _serverAvailable = false;
         return false;
       }
-      // Light check: send a tiny prompt
       try {
         final result = await _generateGemini('ping', maxRetries: 1);
         _serverAvailable = result.isNotEmpty;
@@ -142,7 +184,6 @@ static Uri _geminiUri(String apiKey) => Uri.parse(
       }
       return _serverAvailable;
     }
-    // Custom server
     try {
       final res = await http
           .get(Uri.parse('${AppConfig.baseUrl}/health'))
@@ -193,8 +234,7 @@ static Uri _geminiUri(String apiKey) => Uri.parse(
     const prompt =
         'You are a language teacher. Explain the following sentence clearly '
         'to an Arabic-speaking student.\n\n';
-    final full =
-        '${prompt}Sentence: "$sentence"\n\n'
+    final full = '${prompt}Sentence: "$sentence"\n\n'
         'Please explain:\n'
         '1. The overall meaning of the sentence in Arabic\n'
         '2. Any difficult or important vocabulary words with their meanings\n'
@@ -296,7 +336,6 @@ static Uri _geminiUri(String apiKey) => Uri.parse(
         throw Exception('Network error: $e');
       }
 
-      // Success
       if (res.statusCode == 200) {
         final text =
             _extractText(jsonDecode(res.body) as Map<String, dynamic>);
@@ -305,7 +344,6 @@ static Uri _geminiUri(String apiKey) => Uri.parse(
         return text;
       }
 
-      // Quota exceeded (429) or resource exhausted (403 with quota message)
       final isQuota = res.statusCode == 429 ||
           (res.statusCode == 403 &&
               res.body.toLowerCase().contains('quota'));
@@ -318,10 +356,9 @@ static Uri _geminiUri(String apiKey) => Uri.parse(
           throw Exception(
               'All Gemini API tokens exhausted. Add more keys in Settings.');
         }
-        continue; // retry with new token
+        continue;
       }
 
-      // Other error
       throw Exception('Gemini HTTP ${res.statusCode}: ${res.body}');
     }
 
@@ -435,8 +472,7 @@ static Uri _geminiUri(String apiKey) => Uri.parse(
 
   static (int, String) _parseScoreResult(String response) {
     final scoreMatch = RegExp(r'SCORE:\s*(\d+)').firstMatch(response);
-    final score =
-        int.tryParse(scoreMatch?.group(1) ?? '0') ?? 0;
+    final score = int.tryParse(scoreMatch?.group(1) ?? '0') ?? 0;
     final feedback = _parseLabelledField(response, 'feedback');
     return (
       score.clamp(0, 10),

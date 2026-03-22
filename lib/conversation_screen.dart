@@ -44,10 +44,10 @@ class ChatMessage {
     this.expectedText,
   }) : time = DateTime.now();
 
-  bool get isUser            => type == MessageType.user;
-  bool get isCoaching        => type == MessageType.coaching;
+  bool get isUser => type == MessageType.user;
+  bool get isCoaching => type == MessageType.coaching;
   bool get isTranslationHint => type == MessageType.translationHint;
-  bool get isResult          => type == MessageType.result;
+  bool get isResult => type == MessageType.result;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -58,8 +58,10 @@ List<ScriptLine> parseScript(String script) {
   final lines = <ScriptLine>[];
   for (final raw in script.split('\n')) {
     final line = raw.trim();
-    if (line.startsWith('A:'))      lines.add(ScriptLine('A', line.substring(2).trim()));
-    else if (line.startsWith('B:')) lines.add(ScriptLine('B', line.substring(2).trim()));
+    if (line.startsWith('A:'))
+      lines.add(ScriptLine('A', line.substring(2).trim()));
+    else if (line.startsWith('B:'))
+      lines.add(ScriptLine('B', line.substring(2).trim()));
   }
   return lines;
 }
@@ -94,7 +96,8 @@ class ConversationSetupScreen extends StatefulWidget {
   final String? initialPhrase;
   const ConversationSetupScreen({super.key, this.initialPhrase});
   @override
-  State<ConversationSetupScreen> createState() => _ConversationSetupScreenState();
+  State<ConversationSetupScreen> createState() =>
+      _ConversationSetupScreenState();
 }
 
 class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
@@ -103,10 +106,14 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
   String? _error;
 
   Future<void> _loadExample() async {
-    setState(() { _loadingExample = true; _error = null; });
+    setState(() {
+      _loadingExample = true;
+      _error = null;
+    });
     try {
       final script = await ConversationAiService.generateScriptFromText(
-          widget.initialPhrase ?? kDefaultPhrase);
+        widget.initialPhrase ?? kDefaultPhrase,
+      );
       if (mounted) setState(() => _scriptController.text = script);
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not generate: $e');
@@ -117,15 +124,29 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
 
   void _start() {
     final script = _scriptController.text.trim();
-    if (script.isEmpty) { setState(() => _error = 'Paste a script first.'); return; }
+    if (script.isEmpty) {
+      setState(() => _error = 'Paste a script first.');
+      return;
+    }
     final lines = parseScript(script);
-    if (lines.isEmpty) { setState(() => _error = 'No valid A: / B: lines found.'); return; }
-    Navigator.push(context, MaterialPageRoute(
-        builder: (_) => ConversationChatScreen(script: script, scriptLines: lines)));
+    if (lines.isEmpty) {
+      setState(() => _error = 'No valid A: / B: lines found.');
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            ConversationChatScreen(script: script, scriptLines: lines),
+      ),
+    );
   }
 
   @override
-  void dispose() { _scriptController.dispose(); super.dispose(); }
+  void dispose() {
+    _scriptController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -141,31 +162,46 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
           color: AppTokens.textPrimary,
           onPressed: () => Navigator.pop(context),
         ),
-        title: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: AppTokens.teal.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(8),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppTokens.teal.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.forum_rounded,
+                color: AppTokens.teal,
+                size: 16,
+              ),
             ),
-            child: const Icon(Icons.forum_rounded, color: AppTokens.teal, size: 16),
-          ),
-          const SizedBox(width: 10),
-          const Text('Conversation Practice',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
-        ]),
+            const SizedBox(width: 10),
+            const Text(
+              'Conversation Practice',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppTokens.textPrimary,
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.menu_book_rounded, size: 20),
             color: AppTokens.gold,
             tooltip: 'My Dictionary',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const DictionaryScreen())),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DictionaryScreen()),
+            ),
           ),
         ],
         bottom: const PreferredSize(
-            preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1, color: AppTokens.border)),
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: AppTokens.border),
+        ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -184,19 +220,49 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      const Icon(Icons.info_outline_rounded, size: 14, color: AppTokens.textSecondary),
-                      const SizedBox(width: 6),
-                      const Text('How it works',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTokens.textSecondary)),
-                    ]),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.info_outline_rounded,
+                          size: 14,
+                          color: AppTokens.textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'How it works',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppTokens.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 10),
-                    _InfoRow(icon: Icons.edit_rounded,         text: 'Paste your A:/B: script, or tap Generate'),
-                    _InfoRow(icon: Icons.smart_toy_rounded,    text: 'B speaks first automatically'),
-                    _InfoRow(icon: Icons.translate_rounded,    text: 'Arabic hint appears before your turn'),
-                    _InfoRow(icon: Icons.rule_rounded,         text: 'AI or local marking — toggle in the chat'),
-                    _InfoRow(icon: Icons.chat_bubble_outline_rounded, text: 'ناقش مع AI — ask questions anytime'),
-                    _InfoRow(icon: Icons.touch_app_rounded,    text: 'Long-press any word to save to dictionary'),
+                    _InfoRow(
+                      icon: Icons.edit_rounded,
+                      text: 'Paste your A:/B: script, or tap Generate',
+                    ),
+                    _InfoRow(
+                      icon: Icons.smart_toy_rounded,
+                      text: 'B speaks first automatically',
+                    ),
+                    _InfoRow(
+                      icon: Icons.translate_rounded,
+                      text: 'Arabic hint appears before your turn',
+                    ),
+                    _InfoRow(
+                      icon: Icons.rule_rounded,
+                      text: 'AI or local marking — toggle in the chat',
+                    ),
+                    _InfoRow(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      text: 'ناقش مع AI — ask questions anytime',
+                    ),
+                    _InfoRow(
+                      icon: Icons.touch_app_rounded,
+                      text: 'Long-press any word to save to dictionary',
+                    ),
                   ],
                 ),
               ),
@@ -206,29 +272,61 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Conversation Script',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTokens.textPrimary)),
+                  const Text(
+                    'Conversation Script',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.textPrimary,
+                    ),
+                  ),
                   GestureDetector(
                     onTap: _loadingExample ? null : _loadExample,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
-                        color: _loadingExample ? AppTokens.bgElevated : AppTokens.teal.withOpacity(0.12),
+                        color: _loadingExample
+                            ? AppTokens.bgElevated
+                            : AppTokens.teal.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                            color: _loadingExample ? AppTokens.border : AppTokens.teal.withOpacity(0.4)),
+                          color: _loadingExample
+                              ? AppTokens.border
+                              : AppTokens.teal.withOpacity(0.4),
+                        ),
                       ),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        _loadingExample
-                            ? const SizedBox(
-                                width: 12, height: 12,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: AppTokens.teal))
-                            : const Icon(Icons.auto_awesome_rounded, size: 13, color: AppTokens.teal),
-                        const SizedBox(width: 5),
-                        Text(_loadingExample ? 'Generating…' : 'Generate',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTokens.teal)),
-                      ]),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _loadingExample
+                              ? const SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppTokens.teal,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 13,
+                                  color: AppTokens.teal,
+                                ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _loadingExample ? 'Generating…' : 'Generate',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTokens.teal,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -244,18 +342,27 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                         key: const ValueKey('editor'),
                         decoration: BoxDecoration(
                           color: AppTokens.bgCard,
-                          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.radiusMd,
+                          ),
                           border: Border.all(color: AppTokens.border),
                         ),
                         child: TextField(
                           controller: _scriptController,
                           maxLines: 14,
                           style: const TextStyle(
-                              color: AppTokens.textPrimary, fontSize: 14,
-                              fontFamily: 'monospace', height: 1.6),
+                            color: AppTokens.textPrimary,
+                            fontSize: 14,
+                            fontFamily: 'monospace',
+                            height: 1.6,
+                          ),
                           decoration: const InputDecoration(
-                            hintText: 'B: Guten Morgen! Wie heißen Sie?\nA: Ich heiße ...\nB: ...',
-                            hintStyle: TextStyle(color: AppTokens.textMuted, fontFamily: 'monospace'),
+                            hintText:
+                                'B: Guten Morgen! Wie heißen Sie?\nA: Ich heiße ...\nB: ...',
+                            hintStyle: TextStyle(
+                              color: AppTokens.textMuted,
+                              fontFamily: 'monospace',
+                            ),
                             contentPadding: EdgeInsets.all(16),
                             border: InputBorder.none,
                           ),
@@ -264,24 +371,44 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                       ),
               ),
               const SizedBox(height: 6),
-              const Text('A: = your lines   B: = AI lines',
-                  style: TextStyle(fontSize: 11, color: AppTokens.textMuted)),
+              const Text(
+                'A: = your lines   B: = AI lines',
+                style: TextStyle(fontSize: 11, color: AppTokens.textMuted),
+              ),
 
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTokens.danger.withOpacity(0.08),
                     borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-                    border: Border.all(color: AppTokens.danger.withOpacity(0.35)),
+                    border: Border.all(
+                      color: AppTokens.danger.withOpacity(0.35),
+                    ),
                   ),
-                  child: Row(children: [
-                    const Icon(Icons.error_outline, color: AppTokens.danger, size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(_error!,
-                        style: const TextStyle(color: AppTokens.danger, fontSize: 13))),
-                  ]),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline,
+                        color: AppTokens.danger,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: AppTokens.danger,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
               const SizedBox(height: 20),
@@ -293,14 +420,17 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
                 child: ElevatedButton.icon(
                   onPressed: _start,
                   icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                  label: const Text('Start Conversation',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  label: const Text(
+                    'Start Conversation',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTokens.teal,
                     foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    ),
                   ),
                 ),
               ),
@@ -328,21 +458,35 @@ class _ScriptShimmerState extends State<_ScriptShimmer>
   late Animation<double> _anim;
 
   static const _lines = [
-    (true, 0.72), (false, 0.55), (true, 0.65), (false, 0.48),
-    (true, 0.78), (false, 0.60), (true, 0.50), (false, 0.70),
+    (true, 0.72),
+    (false, 0.55),
+    (true, 0.65),
+    (false, 0.48),
+    (true, 0.78),
+    (false, 0.60),
+    (true, 0.50),
+    (false, 0.70),
   ];
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
-    _anim = Tween(begin: 0.3, end: 1.0)
-        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+    _anim = Tween(
+      begin: 0.3,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
     _ctrl.repeat(reverse: true);
   }
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -359,29 +503,35 @@ class _ScriptShimmerState extends State<_ScriptShimmer>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final (isB, w) in _lines) ...[
-              Row(children: [
-                Container(
-                  width: 22, height: 16,
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    color: (isB ? AppTokens.teal : AppTokens.accent).withOpacity(0.15 * _anim.value),
-                    borderRadius: BorderRadius.circular(4),
+              Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 16,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: (isB ? AppTokens.teal : AppTokens.accent)
+                          .withOpacity(0.15 * _anim.value),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: w,
-                    child: Container(
-                      height: 13,
-                      decoration: BoxDecoration(
-                        color: AppTokens.bgElevated.withOpacity(0.6 + 0.4 * _anim.value),
-                        borderRadius: BorderRadius.circular(6),
+                  Expanded(
+                    child: FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: w,
+                      child: Container(
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: AppTokens.bgElevated.withOpacity(
+                            0.6 + 0.4 * _anim.value,
+                          ),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ]),
+                ],
+              ),
               const SizedBox(height: 14),
             ],
           ],
@@ -404,12 +554,22 @@ class _InfoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: Row(children: [
-        Icon(icon, size: 13, color: AppTokens.teal),
-        const SizedBox(width: 8),
-        Expanded(child: Text(text,
-            style: const TextStyle(fontSize: 13, color: AppTokens.textSecondary, height: 1.4))),
-      ]),
+      child: Row(
+        children: [
+          Icon(icon, size: 13, color: AppTokens.teal),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppTokens.textSecondary,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -421,30 +581,34 @@ class _InfoRow extends StatelessWidget {
 class ConversationChatScreen extends StatefulWidget {
   final String script;
   final List<ScriptLine> scriptLines;
-  const ConversationChatScreen({super.key, required this.script, required this.scriptLines});
+  const ConversationChatScreen({
+    super.key,
+    required this.script,
+    required this.scriptLines,
+  });
 
   @override
   State<ConversationChatScreen> createState() => _ConversationChatScreenState();
 }
 
 class _ConversationChatScreenState extends State<ConversationChatScreen> {
-  final _controller       = TextEditingController();
+  final _controller = TextEditingController();
   final _scrollController = ScrollController();
-  final _inputFocusNode   = FocusNode();
+  final _inputFocusNode = FocusNode();
   final List<ChatMessage> _messages = [];
 
-  int  _lineIndex          = 0;
-  bool _waitingForUser     = false;
-  bool _evaluating         = false;
-  bool _finished           = false;
+  int _lineIndex = 0;
+  bool _waitingForUser = false;
+  bool _evaluating = false;
+  bool _finished = false;
   bool _loadingTranslation = false;
-  int  _attemptCount       = 0;
+  int _attemptCount = 0;
 
   MarkingMode _markingMode = MarkingMode.local;
   bool _loadedMode = false;
 
   int _totalAnswered = 0;
-  int _totalCorrect  = 0;
+  int _totalCorrect = 0;
 
   String? _currentHint;
   String? _lastHint;
@@ -468,7 +632,11 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
   Future<void> _loadMode() async {
     final mode = await MarkingPreference.load();
-    if (mounted) setState(() { _markingMode = mode; _loadedMode = true; });
+    if (mounted)
+      setState(() {
+        _markingMode = mode;
+        _loadedMode = true;
+      });
   }
 
   @override
@@ -484,12 +652,19 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
   Future<void> _advance() async {
     final lines = widget.scriptLines;
     while (_lineIndex < lines.length && lines[_lineIndex].role == 'B') {
-      _messages.add(ChatMessage(text: lines[_lineIndex].text, type: MessageType.ai));
+      _messages.add(
+        ChatMessage(text: lines[_lineIndex].text, type: MessageType.ai),
+      );
       _lineIndex++;
     }
     if (_lineIndex >= lines.length) {
       _finished = true;
-      _messages.add(ChatMessage(text: '🎉 Conversation complete! Excellent work!', type: MessageType.coaching));
+      _messages.add(
+        ChatMessage(
+          text: '🎉 Conversation complete! Excellent work!',
+          type: MessageType.coaching,
+        ),
+      );
       if (mounted) setState(() {});
       _scrollToBottom();
       return;
@@ -500,12 +675,14 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
     if (mounted) setState(() {});
     _scrollToBottom();
 
-    final arabic = await DictionaryService.quickTranslateToArabic(lines[_lineIndex].text);
+    final arabic = await DictionaryService.quickTranslateToArabic(
+      lines[_lineIndex].text,
+    );
     if (!mounted) return;
     setState(() {
       _loadingTranslation = false;
       _currentHint = arabic.isNotEmpty ? arabic : null;
-      _lastHint    = _currentHint;
+      _lastHint = _currentHint;
       _waitingForUser = true;
     });
     _scrollToBottom();
@@ -554,21 +731,25 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
     setState(() {
       _evaluating = false;
-      _messages.add(ChatMessage(
-        text: userText,
-        type: MessageType.result,
-        markingResult: result,
-        expectedText: expected,
-      ));
+      _messages.add(
+        ChatMessage(
+          text: userText,
+          type: MessageType.result,
+          markingResult: result,
+          expectedText: expected,
+        ),
+      );
       if (result.correct) {
         _lineIndex++;
         _advance();
       } else {
         if (_attemptCount >= 2) {
-          _messages.add(ChatMessage(
-            text: '📝 الجملة الكاملة: "$expected"',
-            type: MessageType.coaching,
-          ));
+          _messages.add(
+            ChatMessage(
+              text: '📝 الجملة الكاملة: "$expected"',
+              type: MessageType.coaching,
+            ),
+          );
         }
         _waitingForUser = true;
         _currentHint = _lastHint;
@@ -587,29 +768,55 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTokens.bgCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
-        title: const Text('Skip this line?',
-            style: TextStyle(color: AppTokens.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
-        content: Text('"$expected"',
-            style: const TextStyle(color: AppTokens.textSecondary, fontSize: 13, height: 1.5)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        ),
+        title: const Text(
+          'Skip this line?',
+          style: TextStyle(
+            color: AppTokens.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          '"$expected"',
+          style: const TextStyle(
+            color: AppTokens.textSecondary,
+            fontSize: 13,
+            height: 1.5,
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppTokens.textMuted)),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppTokens.textMuted),
+            ),
           ),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
               setState(() {
-                _messages.add(ChatMessage(
-                    text: '⏭ Skipped — the line was: "$expected"', type: MessageType.coaching));
+                _messages.add(
+                  ChatMessage(
+                    text: '⏭ Skipped — the line was: "$expected"',
+                    type: MessageType.coaching,
+                  ),
+                );
                 _lineIndex++;
                 _waitingForUser = false;
               });
               _advance();
             },
-            child: const Text('Skip',
-                style: TextStyle(color: AppTokens.danger, fontWeight: FontWeight.w700)),
+            child: const Text(
+              'Skip',
+              style: TextStyle(
+                color: AppTokens.danger,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -621,17 +828,17 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
   void _restart() {
     setState(() {
       _messages.clear();
-      _lineIndex       = 0;
-      _waitingForUser  = false;
-      _evaluating      = false;
-      _finished        = false;
+      _lineIndex = 0;
+      _waitingForUser = false;
+      _evaluating = false;
+      _finished = false;
       _loadingTranslation = false;
-      _attemptCount    = 0;
-      _totalAnswered   = 0;
-      _totalCorrect    = 0;
+      _attemptCount = 0;
+      _totalAnswered = 0;
+      _totalCorrect = 0;
       _controller.clear();
       _currentHint = null;
-      _lastHint    = null;
+      _lastHint = null;
     });
     _advance();
   }
@@ -658,19 +865,22 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
     final sentenceCtx = [
       'Script context around the current line:',
-      for (int i = (_lineIndex - 1).clamp(0, lines.length - 1);
-           i <= (_lineIndex + 1).clamp(0, lines.length - 1);
-           i++)
+      for (
+        int i = (_lineIndex - 1).clamp(0, lines.length - 1);
+        i <= (_lineIndex + 1).clamp(0, lines.length - 1);
+        i++
+      )
         '${lines[i].role}: ${lines[i].text}',
     ].join('\n');
 
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,          // lets sheet grow with keyboard
+      isScrollControlled: true, // lets sheet grow with keyboard
       useSafeArea: true,
       backgroundColor: AppTokens.bgCard,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => _DiscussionSheet(
         sentenceContext: sentenceCtx,
         exerciseType: 'conversation',
@@ -686,7 +896,8 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       context: context,
       backgroundColor: AppTokens.bgCard,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(24),
         child: SingleChildScrollView(
@@ -694,32 +905,52 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppTokens.teal.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(8),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppTokens.teal.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.article_rounded,
+                      color: AppTokens.teal,
+                      size: 14,
+                    ),
                   ),
-                  child: const Icon(Icons.article_rounded, color: AppTokens.teal, size: 14),
-                ),
-                const SizedBox(width: 10),
-                const Text('Full Script',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppTokens.textPrimary)),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  color: AppTokens.textSecondary,
-                  onPressed: () => Navigator.pop(ctx),
-                ),
-              ]),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'Full Script',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: AppTokens.textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    color: AppTokens.textSecondary,
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
               const SizedBox(height: 4),
-              Row(children: [
-                const Icon(Icons.touch_app, size: 11, color: AppTokens.textMuted),
-                const SizedBox(width: 4),
-                const Text('long-press any word to save to dictionary',
-                    style: TextStyle(fontSize: 10, color: AppTokens.textMuted)),
-              ]),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.touch_app,
+                    size: 11,
+                    color: AppTokens.textMuted,
+                  ),
+                  const SizedBox(width: 4),
+                  const Text(
+                    'long-press any word to save to dictionary',
+                    style: TextStyle(fontSize: 10, color: AppTokens.textMuted),
+                  ),
+                ],
+              ),
               const SizedBox(height: 14),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 340),
@@ -729,33 +960,51 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                     children: widget.script.split('\n').map((line) {
                       final t = line.trim();
                       if (t.isEmpty) return const SizedBox(height: 4);
-                      final isA     = t.startsWith('A:');
-                      final isB     = t.startsWith('B:');
-                      final prefix  = (isA || isB) ? t.substring(0, 2) : '';
+                      final isA = t.startsWith('A:');
+                      final isB = t.startsWith('B:');
+                      final prefix = (isA || isB) ? t.substring(0, 2) : '';
                       final content = (isA || isB) ? t.substring(2).trim() : t;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          if (prefix.isNotEmpty)
-                            Container(
-                              margin: const EdgeInsets.only(right: 8, top: 1),
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: isA
-                                    ? AppTokens.accent.withOpacity(0.15)
-                                    : AppTokens.teal.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(prefix,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (prefix.isNotEmpty)
+                              Container(
+                                margin: const EdgeInsets.only(right: 8, top: 1),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isA
+                                      ? AppTokens.accent.withOpacity(0.15)
+                                      : AppTokens.teal.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Text(
+                                  prefix,
                                   style: TextStyle(
-                                      fontSize: 11, fontWeight: FontWeight.w700,
-                                      color: isA ? AppTokens.accent : AppTokens.teal)),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: isA
+                                        ? AppTokens.accent
+                                        : AppTokens.teal,
+                                  ),
+                                ),
+                              ),
+                            Expanded(
+                              child: TappableWordText(
+                                text: content,
+                                style: const TextStyle(
+                                  color: AppTokens.textPrimary,
+                                  fontSize: 13,
+                                  height: 1.6,
+                                ),
+                              ),
                             ),
-                          Expanded(child: TappableWordText(
-                              text: content,
-                              style: const TextStyle(
-                                  color: AppTokens.textPrimary, fontSize: 13, height: 1.6))),
-                        ]),
+                          ],
+                        ),
                       );
                     }).toList(),
                   ),
@@ -771,7 +1020,8 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                     foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppTokens.radiusSm)),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                    ),
                   ),
                   child: const Text('Close'),
                 ),
@@ -785,12 +1035,11 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
   // ── Show hint ──────────────────────────────────────────────────────────────
 
-
   // ── Build ──────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final total    = widget.scriptLines.length;
+    final total = widget.scriptLines.length;
     final progress = total == 0 ? 0.0 : _lineIndex / total;
     final accuracy = _totalAnswered == 0
         ? null
@@ -808,19 +1057,31 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
           color: AppTokens.textPrimary,
           onPressed: () => Navigator.pop(context),
         ),
-        title: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: AppTokens.teal.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(8),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppTokens.teal.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.forum_rounded,
+                color: AppTokens.teal,
+                size: 14,
+              ),
             ),
-            child: const Icon(Icons.forum_rounded, color: AppTokens.teal, size: 14),
-          ),
-          const SizedBox(width: 10),
-          const Text('Conversation',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
-        ]),
+            const SizedBox(width: 10),
+            const Text(
+              'Conversation',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppTokens.textPrimary,
+              ),
+            ),
+          ],
+        ),
         actions: [
           if (_loadedMode)
             Padding(
@@ -849,13 +1110,16 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
             icon: const Icon(Icons.menu_book_rounded, size: 20),
             color: AppTokens.gold,
             tooltip: 'My Dictionary',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const DictionaryScreen())),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DictionaryScreen()),
+            ),
           ),
         ],
         bottom: const PreferredSize(
-            preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1, color: AppTokens.border)),
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: AppTokens.border),
+        ),
       ),
 
       body: Column(
@@ -864,34 +1128,53 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
           Container(
             padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
             color: AppTokens.bgCard,
-            child: Column(children: [
-              Row(children: [
-                _RoleBadge(label: 'You', role: 'A', color: AppTokens.accent),
-                const SizedBox(width: 5),
-                const Icon(Icons.swap_horiz, size: 12, color: AppTokens.textMuted),
-                const SizedBox(width: 5),
-                _RoleBadge(label: 'AI', role: 'B', color: AppTokens.teal),
-                const Spacer(),
-                if (accuracy != null) ...[
-                  _MiniPill(
-                    label: '$accuracy% acc',
-                    color: accuracy >= 70 ? AppTokens.teal : AppTokens.danger,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                _MiniPill(label: '$_lineIndex / $total', color: AppTokens.textSecondary),
-              ]),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 4,
-                  backgroundColor: AppTokens.bgElevated,
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppTokens.teal),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    _RoleBadge(
+                      label: 'You',
+                      role: 'A',
+                      color: AppTokens.accent,
+                    ),
+                    const SizedBox(width: 5),
+                    const Icon(
+                      Icons.swap_horiz,
+                      size: 12,
+                      color: AppTokens.textMuted,
+                    ),
+                    const SizedBox(width: 5),
+                    _RoleBadge(label: 'AI', role: 'B', color: AppTokens.teal),
+                    const Spacer(),
+                    if (accuracy != null) ...[
+                      _MiniPill(
+                        label: '$accuracy% acc',
+                        color: accuracy >= 70
+                            ? AppTokens.teal
+                            : AppTokens.danger,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    _MiniPill(
+                      label: '$_lineIndex / $total',
+                      color: AppTokens.textSecondary,
+                    ),
+                  ],
                 ),
-              ),
-            ]),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 4,
+                    backgroundColor: AppTokens.bgElevated,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppTokens.teal,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
 
           // ── Messages list ───────────────────────────────────────────────
@@ -899,10 +1182,14 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
             child: ListView.builder(
               controller: _scrollController,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              itemCount: _messages.length + (_evaluating || _loadingTranslation ? 1 : 0),
+              itemCount:
+                  _messages.length +
+                  (_evaluating || _loadingTranslation ? 1 : 0),
               itemBuilder: (_, i) {
                 if (i == _messages.length)
-                  return _TypingBubble(label: _evaluating ? 'Checking…' : 'Translating…');
+                  return _TypingBubble(
+                    label: _evaluating ? 'Checking…' : 'Translating…',
+                  );
                 return _buildMessage(_messages[i]);
               },
             ),
@@ -919,7 +1206,7 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
           // ── Input / finished bar ────────────────────────────────────────
           if (!_finished) _buildInputBar(),
-          if (_finished)  _buildFinishedBar(),
+          if (_finished) _buildFinishedBar(),
         ],
       ),
     );
@@ -955,12 +1242,20 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
         color: AppTokens.bgCard,
         border: Border(
           top: BorderSide(
-            color: isActive ? AppTokens.teal.withOpacity(0.55) : AppTokens.border,
+            color: isActive
+                ? AppTokens.teal.withOpacity(0.55)
+                : AppTokens.border,
             width: isActive ? 1.5 : 1.0,
           ),
         ),
         boxShadow: isActive
-            ? [BoxShadow(color: AppTokens.teal.withOpacity(0.08), blurRadius: 12, offset: const Offset(0, -3))]
+            ? [
+                BoxShadow(
+                  color: AppTokens.teal.withOpacity(0.08),
+                  blurRadius: 12,
+                  offset: const Offset(0, -3),
+                ),
+              ]
             : [],
       ),
       child: SafeArea(
@@ -975,20 +1270,30 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                   ? Padding(
                       key: const ValueKey('yourturn'),
                       padding: const EdgeInsets.only(left: 14, bottom: 6),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Container(
-                          width: 6, height: 6,
-                          decoration: const BoxDecoration(color: AppTokens.teal, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          _attemptCount > 0
-                              ? 'Try again  •  Attempt ${_attemptCount + 1}'
-                              : 'Your turn ✍️',
-                          style: const TextStyle(
-                              fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.teal),
-                        ),
-                      ]),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: AppTokens.teal,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _attemptCount > 0
+                                ? 'Try again  •  Attempt ${_attemptCount + 1}'
+                                : 'Your turn ✍️',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppTokens.teal,
+                            ),
+                          ),
+                        ],
+                      ),
                     )
                   : const SizedBox.shrink(key: ValueKey('empty')),
             ),
@@ -1009,14 +1314,22 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: isActive
-                          ? [BoxShadow(color: AppTokens.teal.withOpacity(0.15), blurRadius: 8)]
+                          ? [
+                              BoxShadow(
+                                color: AppTokens.teal.withOpacity(0.15),
+                                blurRadius: 8,
+                              ),
+                            ]
                           : [],
                     ),
                     child: TextField(
                       controller: _controller,
                       focusNode: _inputFocusNode,
-                      enabled: isActive,
-                      style: const TextStyle(color: AppTokens.textPrimary, fontSize: 15),
+                     enabled: true,
+                      style: const TextStyle(
+                        color: AppTokens.textPrimary,
+                        fontSize: 15,
+                      ),
                       maxLines: null,
                       minLines: 1,
                       keyboardType: TextInputType.multiline,
@@ -1026,22 +1339,35 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                       decoration: InputDecoration(
                         hintText: _loadingTranslation
                             ? 'Loading translation…'
-                            : isActive ? 'Type your line…' : 'Wait for B…',
+                            : _waitingForUser
+                            ? 'Type your line…'
+                            : 'Wait for B…',
                         hintStyle: const TextStyle(color: AppTokens.textMuted),
                         filled: true,
                         fillColor: AppTokens.bgElevated,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
                           borderSide: BorderSide(
-                              color: isActive ? AppTokens.teal.withOpacity(0.4) : Colors.transparent,
-                              width: 1.5),
+                            color: isActive
+                                ? AppTokens.teal.withOpacity(0.4)
+                                : Colors.transparent,
+                            width: 1.5,
+                          ),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
-                          borderSide: const BorderSide(color: AppTokens.teal, width: 1.5),
+                          borderSide: const BorderSide(
+                            color: AppTokens.teal,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                     ),
@@ -1082,49 +1408,72 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       decoration: const BoxDecoration(
-          color: AppTokens.bgCard, border: Border(top: BorderSide(color: AppTokens.border))),
+        color: AppTokens.bgCard,
+        border: Border(top: BorderSide(color: AppTokens.border)),
+      ),
       child: SafeArea(
         top: false,
-        child: Column(children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: AppTokens.teal.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-              border: Border.all(color: AppTokens.teal.withOpacity(0.3)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text('🎉', style: TextStyle(fontSize: 20)),
-                const SizedBox(width: 10),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  const Text('Session complete',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTokens.teal)),
-                  Text('$_totalCorrect / $_totalAnswered correct  ·  $pct%',
-                      style: const TextStyle(fontSize: 11, color: AppTokens.textSecondary)),
-                ]),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 44,
-            child: OutlinedButton.icon(
-              onPressed: _restart,
-              icon: const Icon(Icons.replay_rounded, size: 18),
-              label: const Text('Practice Again', style: TextStyle(fontWeight: FontWeight.w600)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTokens.teal,
-                side: BorderSide(color: AppTokens.teal.withOpacity(0.5)),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppTokens.radiusSm)),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: AppTokens.teal.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                border: Border.all(color: AppTokens.teal.withOpacity(0.3)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text('🎉', style: TextStyle(fontSize: 20)),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Session complete',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppTokens.teal,
+                        ),
+                      ),
+                      Text(
+                        '$_totalCorrect / $_totalAnswered correct  ·  $pct%',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppTokens.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ),
-        ]),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: _restart,
+                icon: const Icon(Icons.replay_rounded, size: 18),
+                label: const Text(
+                  'Practice Again',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTokens.teal,
+                  side: BorderSide(color: AppTokens.teal.withOpacity(0.5)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1141,8 +1490,8 @@ class _DiscussionSheet extends StatelessWidget {
     this.correctAnswer,
   });
 
-  final String  sentenceContext;
-  final String  exerciseType;
+  final String sentenceContext;
+  final String exerciseType;
   final String? correctAnswer;
 
   @override
@@ -1163,40 +1512,50 @@ class _DiscussionSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Container(
-                width: 36, height: 4,
+                width: 36,
+                height: 4,
                 decoration: BoxDecoration(
-                    color: AppTokens.border,
-                    borderRadius: BorderRadius.circular(2)),
+                  color: AppTokens.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
             // ── Header ──────────────────────────────────────────────────
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
-              child: Row(children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppTokens.teal.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(8),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppTokens.teal.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      color: AppTokens.teal,
+                      size: 14,
+                    ),
                   ),
-                  child: const Icon(Icons.chat_bubble_outline_rounded,
-                      color: AppTokens.teal, size: 14),
-                ),
-                const SizedBox(width: 10),
-                const Text('ناقش مع AI',
+                  const SizedBox(width: 10),
+                  const Text(
+                    'ناقش مع AI',
                     style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppTokens.textPrimary)),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  color: AppTokens.textSecondary,
-                  onPressed: () => Navigator.pop(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-              ]),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    color: AppTokens.textSecondary,
+                    onPressed: () => Navigator.pop(context),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
             ),
             const Divider(height: 1, color: AppTokens.border),
             // ── Panel fills remaining space ──────────────────────────────
@@ -1230,8 +1589,8 @@ class _InlineDiscussionPanel extends StatefulWidget {
     this.userAnswer,
   });
 
-  final String  sentenceContext;
-  final String  exerciseType;
+  final String sentenceContext;
+  final String exerciseType;
   final String? correctAnswer;
   final String? userAnswer;
 
@@ -1241,17 +1600,18 @@ class _InlineDiscussionPanel extends StatefulWidget {
 
 class _InlineDiscussionPanelState extends State<_InlineDiscussionPanel> {
   bool _aiIsTyping = false;
-  final List<_DiscMsg>        _messages  = [];
-  final TextEditingController _input     = TextEditingController();
-  final ScrollController      _scroll    = ScrollController();
-  final FocusNode             _focusNode = FocusNode();
+  final List<_DiscMsg> _messages = [];
+  final TextEditingController _input = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+  final FocusNode _focusNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
     // Open keyboard immediately when the panel mounts
     WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _focusNode.requestFocus());
+      (_) => _focusNode.requestFocus(),
+    );
   }
 
   @override
@@ -1298,7 +1658,8 @@ $history
     }
   }
 
-  String _buildSystemPrompt() => '''
+  String _buildSystemPrompt() =>
+      '''
 أنت صاحب بيساعد طالب مصري يتعلم ألماني — مش محاضر أكاديمي.
 بتكلمه بالعامية المصرية زي ما بتكلم صاحبك. جملة أو جملتين بالكتير، من غير قوائم أو شرح طويل.
 
@@ -1306,7 +1667,7 @@ $history
 نوع التمرين : ${widget.exerciseType}
 ${widget.sentenceContext}
 ${widget.correctAnswer != null ? 'السطر الحالي: ${widget.correctAnswer}' : ''}
-${widget.userAnswer    != null ? 'إجابة الطالب: ${widget.userAnswer}'    : '(لسه مجاوبش)'}
+${widget.userAnswer != null ? 'إجابة الطالب: ${widget.userAnswer}' : '(لسه مجاوبش)'}
 ''';
 
   void _addAi(String text) {
@@ -1338,7 +1699,8 @@ ${widget.userAnswer    != null ? 'إجابة الطالب: ${widget.userAnswer}'
             padding: const EdgeInsets.symmetric(vertical: 12),
             itemCount: _messages.length + (_aiIsTyping ? 1 : 0),
             itemBuilder: (_, i) {
-              if (_aiIsTyping && i == _messages.length) return const _DiscTypingBubble();
+              if (_aiIsTyping && i == _messages.length)
+                return const _DiscTypingBubble();
               return _DiscBubble(msg: _messages[i]);
             },
           ),
@@ -1347,49 +1709,70 @@ ${widget.userAnswer    != null ? 'إجابة الطالب: ${widget.userAnswer}'
         const Divider(height: 1, color: AppTokens.border),
         Padding(
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _input,
-                focusNode: _focusNode,
-                enabled: !_aiIsTyping,
-                onSubmitted: (_) => _send(),
-                textInputAction: TextInputAction.send,
-                style: const TextStyle(fontSize: 13, color: AppTokens.textPrimary),
-                decoration: InputDecoration(
-                  hintText: 'اسأل عن القاعدة أو الجملة…',
-                  hintStyle: const TextStyle(fontSize: 13, color: AppTokens.textMuted),
-                  filled: true,
-                  fillColor: AppTokens.bgElevated,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  border: OutlineInputBorder(
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _input,
+                  focusNode: _focusNode,
+                  enabled: !_aiIsTyping,
+                  onSubmitted: (_) => _send(),
+                  textInputAction: TextInputAction.send,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTokens.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'اسأل عن القاعدة أو الجملة…',
+                    hintStyle: const TextStyle(
+                      fontSize: 13,
+                      color: AppTokens.textMuted,
+                    ),
+                    filled: true,
+                    fillColor: AppTokens.bgElevated,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
-                      borderSide: const BorderSide(color: AppTokens.border)),
-                  enabledBorder: OutlineInputBorder(
+                      borderSide: const BorderSide(color: AppTokens.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
-                      borderSide: const BorderSide(color: AppTokens.border)),
-                  focusedBorder: OutlineInputBorder(
+                      borderSide: const BorderSide(color: AppTokens.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide(color: AppTokens.teal.withOpacity(0.6))),
+                      borderSide: BorderSide(
+                        color: AppTokens.teal.withOpacity(0.6),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              decoration: BoxDecoration(
-                color: _aiIsTyping ? AppTokens.teal.withOpacity(0.3) : AppTokens.teal,
-                shape: BoxShape.circle,
+              const SizedBox(width: 6),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                decoration: BoxDecoration(
+                  color: _aiIsTyping
+                      ? AppTokens.teal.withOpacity(0.3)
+                      : AppTokens.teal,
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  onPressed: _aiIsTyping ? null : _send,
+                  icon: const Icon(Icons.send_rounded, size: 17),
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(10),
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: 40,
+                  ),
+                ),
               ),
-              child: IconButton(
-                onPressed: _aiIsTyping ? null : _send,
-                icon: const Icon(Icons.send_rounded, size: 17),
-                color: Colors.white,
-                padding: const EdgeInsets.all(10),
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-              ),
-            ),
-          ]),
+            ],
+          ),
         ),
       ],
     );
@@ -1401,7 +1784,7 @@ ${widget.userAnswer    != null ? 'إجابة الطالب: ${widget.userAnswer}'
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _DiscMsg {
-  final bool   isUser;
+  final bool isUser;
   final String text;
   const _DiscMsg({required this.isUser, required this.text});
 }
@@ -1420,14 +1803,20 @@ class _DiscBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isUser
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!isUser) ...[
             CircleAvatar(
               radius: 13,
               backgroundColor: AppTokens.teal.withOpacity(0.15),
-              child: const Icon(Icons.auto_awesome_rounded, size: 12, color: AppTokens.teal),
+              child: const Icon(
+                Icons.auto_awesome_rounded,
+                size: 12,
+                color: AppTokens.teal,
+              ),
             ),
             const SizedBox(width: 6),
           ],
@@ -1435,15 +1824,19 @@ class _DiscBubble extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
-                color: isUser ? AppTokens.teal.withOpacity(0.14) : AppTokens.bgSurface,
+                color: isUser
+                    ? AppTokens.teal.withOpacity(0.14)
+                    : AppTokens.bgSurface,
                 borderRadius: BorderRadius.only(
-                  topLeft:     const Radius.circular(14),
-                  topRight:    const Radius.circular(14),
-                  bottomLeft:  Radius.circular(isUser ? 14 : 3),
+                  topLeft: const Radius.circular(14),
+                  topRight: const Radius.circular(14),
+                  bottomLeft: Radius.circular(isUser ? 14 : 3),
                   bottomRight: Radius.circular(isUser ? 3 : 14),
                 ),
                 border: Border.all(
-                  color: isUser ? AppTokens.teal.withOpacity(0.25) : AppTokens.border,
+                  color: isUser
+                      ? AppTokens.teal.withOpacity(0.25)
+                      : AppTokens.border,
                 ),
               ),
               child: Directionality(
@@ -1451,8 +1844,10 @@ class _DiscBubble extends StatelessWidget {
                 child: Text(
                   msg.text,
                   style: TextStyle(
-                      fontSize: 13, height: 1.55,
-                      color: isUser ? AppTokens.teal : AppTokens.textPrimary),
+                    fontSize: 13,
+                    height: 1.55,
+                    color: isUser ? AppTokens.teal : AppTokens.textPrimary,
+                  ),
                   textAlign: isUser ? TextAlign.left : TextAlign.right,
                 ),
               ),
@@ -1463,8 +1858,14 @@ class _DiscBubble extends StatelessWidget {
             CircleAvatar(
               radius: 13,
               backgroundColor: AppTokens.accent.withOpacity(0.18),
-              child: const Text('A',
-                  style: TextStyle(color: AppTokens.accent, fontSize: 10, fontWeight: FontWeight.bold)),
+              child: const Text(
+                'A',
+                style: TextStyle(
+                  color: AppTokens.accent,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ],
         ],
@@ -1490,57 +1891,74 @@ class _DiscTypingBubbleState extends State<_DiscTypingBubble>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-      ..repeat();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat();
   }
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(children: [
-        CircleAvatar(
-          radius: 13,
-          backgroundColor: AppTokens.teal.withOpacity(0.15),
-          child: const Icon(Icons.auto_awesome_rounded, size: 12, color: AppTokens.teal),
-        ),
-        const SizedBox(width: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: AppTokens.bgSurface,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(14), topRight: Radius.circular(14),
-              bottomRight: Radius.circular(14), bottomLeft: Radius.circular(3),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 13,
+            backgroundColor: AppTokens.teal.withOpacity(0.15),
+            child: const Icon(
+              Icons.auto_awesome_rounded,
+              size: 12,
+              color: AppTokens.teal,
             ),
-            border: Border.all(color: AppTokens.border),
           ),
-          child: AnimatedBuilder(
-            animation: _ctrl,
-            builder: (_, __) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List.generate(3, (i) {
-                final delay   = i / 3;
-                final v       = ((_ctrl.value - delay) % 1.0 + 1.0) % 1.0;
-                final opacity = v < 0.5 ? v * 2 : (1.0 - v) * 2;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Opacity(
-                    opacity: 0.3 + opacity * 0.7,
-                    child: Container(
-                      width: 6, height: 6,
-                      decoration: BoxDecoration(color: AppTokens.teal, shape: BoxShape.circle),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppTokens.bgSurface,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(14),
+                topRight: Radius.circular(14),
+                bottomRight: Radius.circular(14),
+                bottomLeft: Radius.circular(3),
+              ),
+              border: Border.all(color: AppTokens.border),
+            ),
+            child: AnimatedBuilder(
+              animation: _ctrl,
+              builder: (_, __) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(3, (i) {
+                  final delay = i / 3;
+                  final v = ((_ctrl.value - delay) % 1.0 + 1.0) % 1.0;
+                  final opacity = v < 0.5 ? v * 2 : (1.0 - v) * 2;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Opacity(
+                      opacity: 0.3 + opacity * 0.7,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: AppTokens.teal,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
                     ),
-                  ),
-                );
-              }),
+                  );
+                }),
+              ),
             ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -1551,7 +1969,7 @@ class _DiscTypingBubbleState extends State<_DiscTypingBubble>
 
 class _UserBubble extends StatelessWidget {
   const _UserBubble({required this.text, required this.time});
-  final String   text;
+  final String text;
   final DateTime time;
 
   @override
@@ -1567,19 +1985,36 @@ class _UserBubble extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   decoration: const BoxDecoration(
                     color: AppTokens.accent,
                     borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(18), topRight: Radius.circular(18),
-                      bottomLeft: Radius.circular(18), bottomRight: Radius.circular(4),
+                      topLeft: Radius.circular(18),
+                      topRight: Radius.circular(18),
+                      bottomLeft: Radius.circular(18),
+                      bottomRight: Radius.circular(4),
                     ),
                   ),
-                  child: Text(text,
-                      style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.4)),
+                  child: Text(
+                    text,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      height: 1.4,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 2),
-                Text(_fmt(time), style: const TextStyle(fontSize: 10, color: AppTokens.textMuted)),
+                Text(
+                  _fmt(time),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppTokens.textMuted,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1587,8 +2022,14 @@ class _UserBubble extends StatelessWidget {
           CircleAvatar(
             radius: 15,
             backgroundColor: AppTokens.accent.withOpacity(0.2),
-            child: const Text('A',
-                style: TextStyle(color: AppTokens.accent, fontSize: 11, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'A',
+              style: TextStyle(
+                color: AppTokens.accent,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -1598,7 +2039,7 @@ class _UserBubble extends StatelessWidget {
 
 class _AiBubble extends StatelessWidget {
   const _AiBubble({required this.text, required this.time});
-  final String   text;
+  final String text;
   final DateTime time;
 
   @override
@@ -1611,8 +2052,14 @@ class _AiBubble extends StatelessWidget {
           CircleAvatar(
             radius: 15,
             backgroundColor: AppTokens.teal.withOpacity(0.2),
-            child: const Text('B',
-                style: TextStyle(color: AppTokens.teal, fontSize: 11, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'B',
+              style: TextStyle(
+                color: AppTokens.teal,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
           const SizedBox(width: 8),
           Flexible(
@@ -1620,21 +2067,37 @@ class _AiBubble extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTokens.bgCard,
                     border: Border.all(color: AppTokens.border),
                     borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(18), topRight: Radius.circular(18),
-                      bottomRight: Radius.circular(18), bottomLeft: Radius.circular(4),
+                      topLeft: Radius.circular(18),
+                      topRight: Radius.circular(18),
+                      bottomRight: Radius.circular(18),
+                      bottomLeft: Radius.circular(4),
                     ),
                   ),
                   child: TappableWordText(
-                      text: text,
-                      style: const TextStyle(color: AppTokens.textPrimary, fontSize: 15, height: 1.4)),
+                    text: text,
+                    style: const TextStyle(
+                      color: AppTokens.textPrimary,
+                      fontSize: 15,
+                      height: 1.4,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 2),
-                Text(_fmt(time), style: const TextStyle(fontSize: 10, color: AppTokens.textMuted)),
+                Text(
+                  _fmt(time),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppTokens.textMuted,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1661,17 +2124,23 @@ class _ResultBubbleState extends State<_ResultBubble>
     with SingleTickerProviderStateMixin {
   bool _arabicExpanded = false;
   late AnimationController _expandCtrl;
-  late Animation<double>   _expandAnim;
+  late Animation<double> _expandAnim;
 
   @override
   void initState() {
     super.initState();
-    _expandCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+    _expandCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
     _expandAnim = CurvedAnimation(parent: _expandCtrl, curve: Curves.easeInOut);
   }
 
   @override
-  void dispose() { _expandCtrl.dispose(); super.dispose(); }
+  void dispose() {
+    _expandCtrl.dispose();
+    super.dispose();
+  }
 
   void _toggleArabic() {
     setState(() => _arabicExpanded = !_arabicExpanded);
@@ -1680,10 +2149,10 @@ class _ResultBubbleState extends State<_ResultBubble>
 
   @override
   Widget build(BuildContext context) {
-    final result    = widget.msg.markingResult!;
-    final expected  = widget.msg.expectedText!;
+    final result = widget.msg.markingResult!;
+    final expected = widget.msg.expectedText!;
     final isCorrect = result.correct;
-    final color     = isCorrect ? AppTokens.teal : AppTokens.danger;
+    final color = isCorrect ? AppTokens.teal : AppTokens.danger;
     final hasArabic = !isCorrect && result.arabicExplanation.isNotEmpty;
 
     return Padding(
@@ -1700,37 +2169,79 @@ class _ResultBubbleState extends State<_ResultBubble>
             // Status row
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-              child: Row(children: [
-                Icon(isCorrect ? Icons.check_circle_rounded : Icons.cancel_rounded,
-                    color: color, size: 16),
-                const SizedBox(width: 7),
-                Expanded(child: Text(result.feedback,
-                    style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600))),
-                if (widget.markingMode == MarkingMode.ai) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
+              child: Row(
+                children: [
+                  Icon(
+                    isCorrect
+                        ? Icons.check_circle_rounded
+                        : Icons.cancel_rounded,
+                    color: color,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      result.feedback,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (widget.markingMode == MarkingMode.ai) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
                         color: AppTokens.teal.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(5)),
-                    child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.auto_awesome_rounded, size: 9, color: AppTokens.teal),
-                      SizedBox(width: 2),
-                      Text('AI', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppTokens.teal)),
-                    ]),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 9,
+                            color: AppTokens.teal,
+                          ),
+                          SizedBox(width: 2),
+                          Text(
+                            'AI',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: AppTokens.teal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: color.withOpacity(0.4)),
+                    ),
+                    child: Text(
+                      '${result.scorePercent}%',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 6),
                 ],
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: color.withOpacity(0.4)),
-                  ),
-                  child: Text('${result.scorePercent}%',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
-                ),
-              ]),
+              ),
             ),
 
             // Diff tokens
@@ -1738,25 +2249,45 @@ class _ResultBubbleState extends State<_ResultBubble>
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                 child: Wrap(
-                  spacing: 4, runSpacing: 4,
+                  spacing: 4,
+                  runSpacing: 4,
                   children: result.diff.map((dw) {
-                    Color bg; Color fg; bool strike = false;
+                    Color bg;
+                    Color fg;
+                    bool strike = false;
                     switch (dw.status) {
                       case DiffStatus.correct:
-                        bg = AppTokens.teal.withOpacity(0.1);   fg = AppTokens.teal;
+                        bg = AppTokens.teal.withOpacity(0.1);
+                        fg = AppTokens.teal;
                       case DiffStatus.wrong:
-                        bg = AppTokens.danger.withOpacity(0.12); fg = AppTokens.danger; strike = true;
+                        bg = AppTokens.danger.withOpacity(0.12);
+                        fg = AppTokens.danger;
+                        strike = true;
                       case DiffStatus.missing:
-                        bg = AppTokens.orange.withOpacity(0.12); fg = AppTokens.orange;
+                        bg = AppTokens.orange.withOpacity(0.12);
+                        fg = AppTokens.orange;
                     }
                     return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(5)),
-                      child: Text(dw.word,
-                          style: TextStyle(
-                              color: fg, fontSize: 13, fontWeight: FontWeight.w500,
-                              decoration: strike ? TextDecoration.lineThrough : null,
-                              decorationColor: fg)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: bg,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        dw.word,
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          decoration: strike
+                              ? TextDecoration.lineThrough
+                              : null,
+                          decorationColor: fg,
+                        ),
+                      ),
                     );
                   }).toList(),
                 ),
@@ -1764,9 +2295,14 @@ class _ResultBubbleState extends State<_ResultBubble>
             else
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                child: Text(widget.msg.text,
-                    style: const TextStyle(
-                        color: AppTokens.textSecondary, fontSize: 13, fontStyle: FontStyle.italic)),
+                child: Text(
+                  widget.msg.text,
+                  style: const TextStyle(
+                    color: AppTokens.textSecondary,
+                    fontSize: 13,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
               ),
 
             // Correct answer
@@ -1774,16 +2310,22 @@ class _ResultBubbleState extends State<_ResultBubble>
               const Divider(height: 1, color: AppTokens.border),
               const Padding(
                 padding: EdgeInsets.fromLTRB(12, 8, 12, 2),
-                child: Text('Correct answer:',
-                    style: TextStyle(fontSize: 10, color: AppTokens.textMuted)),
+                child: Text(
+                  'Correct answer:',
+                  style: TextStyle(fontSize: 10, color: AppTokens.textMuted),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
                 child: TappableWordText(
-                    text: expected,
-                    style: const TextStyle(
-                        color: AppTokens.textPrimary, fontSize: 13,
-                        fontWeight: FontWeight.w600, height: 1.4)),
+                  text: expected,
+                  style: const TextStyle(
+                    color: AppTokens.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
+                ),
               ),
             ],
 
@@ -1793,23 +2335,42 @@ class _ResultBubbleState extends State<_ResultBubble>
               InkWell(
                 onTap: _toggleArabic,
                 borderRadius: const BorderRadius.only(
-                  bottomLeft:  Radius.circular(AppTokens.radiusMd - 2),
+                  bottomLeft: Radius.circular(AppTokens.radiusMd - 2),
                   bottomRight: Radius.circular(AppTokens.radiusMd - 2),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  child: Row(children: [
-                    const Icon(Icons.lightbulb_rounded, size: 13, color: AppTokens.gold),
-                    const SizedBox(width: 6),
-                    const Text('ليه غلط؟',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTokens.gold)),
-                    const Spacer(),
-                    AnimatedRotation(
-                      turns: _arabicExpanded ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 220),
-                      child: const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: AppTokens.gold),
-                    ),
-                  ]),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.lightbulb_rounded,
+                        size: 13,
+                        color: AppTokens.gold,
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'ليه غلط؟',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTokens.gold,
+                        ),
+                      ),
+                      const Spacer(),
+                      AnimatedRotation(
+                        turns: _arabicExpanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 220),
+                        child: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 16,
+                          color: AppTokens.gold,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               SizeTransition(
@@ -1822,14 +2383,21 @@ class _ResultBubbleState extends State<_ResultBubble>
                     decoration: BoxDecoration(
                       color: AppTokens.gold.withOpacity(0.06),
                       borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-                      border: Border.all(color: AppTokens.gold.withOpacity(0.25)),
+                      border: Border.all(
+                        color: AppTokens.gold.withOpacity(0.25),
+                      ),
                     ),
                     child: Directionality(
                       textDirection: TextDirection.rtl,
-                      child: Text(result.arabicExplanation,
-                          style: const TextStyle(
-                              color: AppTokens.textPrimary, fontSize: 13, height: 1.6),
-                          textAlign: TextAlign.right),
+                      child: Text(
+                        result.arabicExplanation,
+                        style: const TextStyle(
+                          color: AppTokens.textPrimary,
+                          fontSize: 13,
+                          height: 1.6,
+                        ),
+                        textAlign: TextAlign.right,
+                      ),
                     ),
                   ),
                 ),
@@ -1851,10 +2419,7 @@ class _ResultBubbleState extends State<_ResultBubble>
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _PinnedHintBar extends StatefulWidget {
-  const _PinnedHintBar({
-    required this.germanText,
-    required this.arabicText,
-  });
+  const _PinnedHintBar({required this.germanText, required this.arabicText});
   final String germanText;
   final String arabicText;
 
@@ -1864,20 +2429,26 @@ class _PinnedHintBar extends StatefulWidget {
 
 class _PinnedHintBarState extends State<_PinnedHintBar>
     with TickerProviderStateMixin {
-  bool _tipOpen     = false;
-  bool _arabicOpen  = false;
+  bool _tipOpen = false;
+  bool _arabicOpen = false;
 
   late final AnimationController _tipCtrl;
   late final AnimationController _arabicCtrl;
-  late final Animation<double>   _tipAnim;
-  late final Animation<double>   _arabicAnim;
+  late final Animation<double> _tipAnim;
+  late final Animation<double> _arabicAnim;
 
   @override
   void initState() {
     super.initState();
-    _tipCtrl    = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
-    _arabicCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
-    _tipAnim    = CurvedAnimation(parent: _tipCtrl,    curve: Curves.easeInOut);
+    _tipCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _arabicCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _tipAnim = CurvedAnimation(parent: _tipCtrl, curve: Curves.easeInOut);
     _arabicAnim = CurvedAnimation(parent: _arabicCtrl, curve: Curves.easeInOut);
   }
 
@@ -1888,7 +2459,10 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
     if (old.germanText != widget.germanText) {
       _tipCtrl.reverse();
       _arabicCtrl.reverse();
-      setState(() { _tipOpen = false; _arabicOpen = false; });
+      setState(() {
+        _tipOpen = false;
+        _arabicOpen = false;
+      });
     }
   }
 
@@ -1915,7 +2489,7 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
       decoration: BoxDecoration(
         color: AppTokens.gold.withOpacity(0.06),
         border: Border(
-          top:    BorderSide(color: AppTokens.gold.withOpacity(0.30)),
+          top: BorderSide(color: AppTokens.gold.withOpacity(0.30)),
           bottom: BorderSide(color: AppTokens.gold.withOpacity(0.15)),
         ),
       ),
@@ -1960,28 +2534,36 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
               decoration: BoxDecoration(
                 color: AppTokens.gold.withOpacity(0.07),
-                border: Border(top: BorderSide(color: AppTokens.gold.withOpacity(0.20))),
+                border: Border(
+                  top: BorderSide(color: AppTokens.gold.withOpacity(0.20)),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('What to say:',
-                      style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: AppTokens.gold.withOpacity(0.8))),
+                  Text(
+                    'What to say:',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.gold.withOpacity(0.8),
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   TappableWordText(
                     text: widget.germanText,
                     style: const TextStyle(
-                        color: AppTokens.textPrimary,
-                        fontSize: 15,
-                        height: 1.5,
-                        fontWeight: FontWeight.w500),
+                      color: AppTokens.textPrimary,
+                      fontSize: 15,
+                      height: 1.5,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                   const SizedBox(height: 4),
-                  Text('💡 Long-press any word to save it',
-                      style: TextStyle(fontSize: 10, color: AppTokens.textMuted)),
+                  Text(
+                    '💡 Long-press any word to save it',
+                    style: TextStyle(fontSize: 10, color: AppTokens.textMuted),
+                  ),
                 ],
               ),
             ),
@@ -1995,17 +2577,20 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
               decoration: BoxDecoration(
                 color: AppTokens.teal.withOpacity(0.06),
-                border: Border(top: BorderSide(color: AppTokens.teal.withOpacity(0.20))),
+                border: Border(
+                  top: BorderSide(color: AppTokens.teal.withOpacity(0.20)),
+                ),
               ),
               child: Directionality(
                 textDirection: TextDirection.rtl,
                 child: TappableWordText(
                   text: widget.arabicText,
                   style: const TextStyle(
-                      color: AppTokens.textPrimary,
-                      fontSize: 15,
-                      height: 1.55,
-                      fontWeight: FontWeight.w500),
+                    color: AppTokens.textPrimary,
+                    fontSize: 15,
+                    height: 1.55,
+                    fontWeight: FontWeight.w500,
+                  ),
                   textDirection: TextDirection.rtl,
                   alignment: WrapAlignment.start,
                 ),
@@ -2030,12 +2615,12 @@ class _HintToggleBtn extends StatelessWidget {
     required this.borderRight,
   });
 
-  final IconData   icon;
-  final String     label;
-  final bool       active;
-  final Color      color;
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Color color;
   final VoidCallback? onTap;
-  final bool       borderRight;
+  final bool borderRight;
 
   @override
   Widget build(BuildContext context) {
@@ -2060,7 +2645,9 @@ class _HintToggleBtn extends StatelessWidget {
                 size: 13,
                 color: disabled
                     ? color.withOpacity(0.3)
-                    : active ? color : color.withOpacity(0.6),
+                    : active
+                    ? color
+                    : color.withOpacity(0.6),
               ),
               const SizedBox(width: 6),
               Text(
@@ -2070,7 +2657,9 @@ class _HintToggleBtn extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   color: disabled
                       ? color.withOpacity(0.3)
-                      : active ? color : color.withOpacity(0.6),
+                      : active
+                      ? color
+                      : color.withOpacity(0.6),
                 ),
               ),
               const SizedBox(width: 4),
@@ -2082,7 +2671,9 @@ class _HintToggleBtn extends StatelessWidget {
                   size: 14,
                   color: disabled
                       ? color.withOpacity(0.2)
-                      : active ? color : color.withOpacity(0.4),
+                      : active
+                      ? color
+                      : color.withOpacity(0.4),
                 ),
               ),
             ],
@@ -2115,8 +2706,11 @@ class _CoachingBubble extends StatelessWidget {
         child: TappableWordText(
           text: text,
           style: const TextStyle(
-              color: AppTokens.textSecondary, fontSize: 13,
-              fontStyle: FontStyle.italic, height: 1.5),
+            color: AppTokens.textSecondary,
+            fontSize: 13,
+            fontStyle: FontStyle.italic,
+            height: 1.5,
+          ),
         ),
       ),
     );
@@ -2135,40 +2729,56 @@ class _TypingBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Row(children: [
-        CircleAvatar(
-          radius: 15,
-          backgroundColor: AppTokens.teal.withOpacity(0.2),
-          child: const Text('B',
-              style: TextStyle(color: AppTokens.teal, fontSize: 11, fontWeight: FontWeight.bold)),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: AppTokens.bgCard,
-            border: Border.all(color: AppTokens.border),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(18), topRight: Radius.circular(18),
-              bottomRight: Radius.circular(18), bottomLeft: Radius.circular(4),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 15,
+            backgroundColor: AppTokens.teal.withOpacity(0.2),
+            child: const Text(
+              'B',
+              style: TextStyle(
+                color: AppTokens.teal,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _Dot(delay: 0),
-              const SizedBox(width: 4),
-              _Dot(delay: 150),
-              const SizedBox(width: 4),
-              _Dot(delay: 300),
-              if (label.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Text(label, style: const TextStyle(fontSize: 11, color: AppTokens.textMuted)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppTokens.bgCard,
+              border: Border.all(color: AppTokens.border),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(18),
+                topRight: Radius.circular(18),
+                bottomRight: Radius.circular(18),
+                bottomLeft: Radius.circular(4),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _Dot(delay: 0),
+                const SizedBox(width: 4),
+                _Dot(delay: 150),
+                const SizedBox(width: 4),
+                _Dot(delay: 300),
+                if (label.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppTokens.textMuted,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -2182,29 +2792,44 @@ class _Dot extends StatefulWidget {
 
 class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
-  late Animation<double>   _anim;
+  late Animation<double> _anim;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
-    _anim = Tween(begin: 0.3, end: 1.0)
-        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
-    Future.delayed(Duration(milliseconds: delay), () { if (mounted) _ctrl.repeat(reverse: true); });
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _anim = Tween(
+      begin: 0.3,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
+    Future.delayed(Duration(milliseconds: delay), () {
+      if (mounted) _ctrl.repeat(reverse: true);
+    });
   }
 
   int get delay => widget.delay;
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _anim,
       child: Container(
-          width: 7, height: 7,
-          decoration: const BoxDecoration(color: AppTokens.textMuted, shape: BoxShape.circle)),
+        width: 7,
+        height: 7,
+        decoration: const BoxDecoration(
+          color: AppTokens.textMuted,
+          shape: BoxShape.circle,
+        ),
+      ),
     );
   }
 }
@@ -2214,9 +2839,13 @@ class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _RoleBadge extends StatelessWidget {
-  const _RoleBadge({required this.label, required this.role, required this.color});
+  const _RoleBadge({
+    required this.label,
+    required this.role,
+    required this.color,
+  });
   final String label, role;
-  final Color  color;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -2226,11 +2855,24 @@ class _RoleBadge extends StatelessWidget {
         CircleAvatar(
           radius: 9,
           backgroundColor: color.withOpacity(0.18),
-          child: Text(role,
-              style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold)),
+          child: Text(
+            role,
+            style: TextStyle(
+              color: color,
+              fontSize: 9,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ),
         const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ],
     );
   }
@@ -2243,16 +2885,24 @@ class _RoleBadge extends StatelessWidget {
 class _MiniPill extends StatelessWidget {
   const _MiniPill({required this.label, required this.color});
   final String label;
-  final Color  color;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-          color: color.withOpacity(0.10), borderRadius: BorderRadius.circular(10)),
-      child: Text(label,
-          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: color)),
+        color: color.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
     );
   }
 }
@@ -2274,41 +2924,46 @@ class _CircleBtn extends StatelessWidget {
     required this.color,
     required this.onPressed,
     this.tooltip = '',
-    this.filled  = false,
+    this.filled = false,
   });
 
-  final IconData      icon;
-  final Color         color;
+  final IconData icon;
+  final Color color;
   final VoidCallback? onPressed;
-  final String        tooltip;
-  final bool          filled;
+  final String tooltip;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     final disabled = onPressed == null;
     final fg = filled
         ? Colors.white
-        : disabled ? color.withOpacity(0.3) : color;
+        : disabled
+        ? color.withOpacity(0.3)
+        : color;
     final bg = filled
         ? (disabled ? AppTokens.bgElevated : color)
         : color.withOpacity(disabled ? 0.0 : 0.10);
     final borderColor = filled
         ? Colors.transparent
-        : disabled ? Colors.transparent : color.withOpacity(0.35);
+        : disabled
+        ? Colors.transparent
+        : color.withOpacity(0.35);
 
     return Tooltip(
       message: tooltip,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        width: 42, height: 42,
+        width: 42,
+        height: 42,
         decoration: BoxDecoration(
           color: bg,
           shape: BoxShape.circle,
           border: Border.all(color: borderColor),
         ),
         child: Material(
-          color:        Colors.transparent,
-          shape:        const CircleBorder(),
+          color: Colors.transparent,
+          shape: const CircleBorder(),
           child: ExcludeFocusTraversal(
             child: InkWell(
               // onTapDown fires before Flutter processes focus — keyboard stays open

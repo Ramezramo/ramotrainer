@@ -8,6 +8,8 @@ import 'package:ramotrainer/daily_lesson_screen.dart';
 import 'package:ramotrainer/gemini_settings_screen.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:ramotrainer/mainpagewidgetssection2.dart';
+import 'package:ramotrainer/phrase_chat_screen.dart';
+import 'package:ramotrainer/phrase_generator_screen.dart';
 import 'package:ramotrainer/serverstatus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -251,11 +253,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final val = prefs.getInt(_kSentenceCountKey);
     if (mounted) setState(() => _sentenceCountOverride = val);
   }
-void _openAiSettings() {
-  Navigator.push(context, MaterialPageRoute(
-    builder: (_) => const GeminiSettingsScreen(),
-  ));
-}
+
+  void _openAiSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const GeminiSettingsScreen()),
+    );
+  }
+
   void _openDailyLesson() async {
     await Navigator.push(
       context,
@@ -422,6 +427,17 @@ void _openAiSettings() {
     _push(TrainingScreen(phrase: phrase));
   }
 
+  void _openPhraseGenerator() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PhraseGeneratorScreen(
+          onImport: _loadFromEntry, // loads the AI text into the phrase bar
+        ),
+      ),
+    );
+  }
+
   void _startFinalExam() {
     final phrase = _phraseController.text.trim();
     if (phrase.isEmpty) return;
@@ -460,6 +476,11 @@ void _openAiSettings() {
     if (phrase.isEmpty) return;
     _push(PhraseExplainScreen(phrase: phrase, url: AppConfig.baseUrl));
   }
+  void _openAiDiscussion() {
+  final phrase = _phraseController.text.trim();
+  if (phrase.isEmpty) return;
+  _push(PhraseChatScreen(phrase: phrase));
+}
 
   void _loadFromEntry(String text) {
     setState(() {
@@ -580,6 +601,7 @@ void _openAiSettings() {
                 isSaved: _isSaved,
                 onToggleSaved: _toggleSaved,
                 onExplain: _openExplain,
+                onAiDiscussion: _openAiDiscussion,
                 onCommit: _onPhraseCommitted,
                 playerTotal: _playerEntries.length,
                 playerIndex: _playerIndex,
@@ -624,7 +646,14 @@ void _openAiSettings() {
               //   outlined: true,
               // ),
               const SizedBox(height: 10),
-
+              PrimaryActionButton(
+                label: 'AI Phrase Generator',
+                icon: Icons.auto_awesome_rounded,
+                color: AppTokens.teal,
+                onPressed: _openPhraseGenerator,
+                outlined: true,
+              ),
+              const SizedBox(height: 10),
               PrimaryActionButton(
                 label: 'Final Exam',
                 icon: Icons.emoji_events_rounded,
@@ -769,6 +798,7 @@ class _PhraseEditorCard extends StatefulWidget {
     required this.isSaved,
     required this.onToggleSaved,
     required this.onExplain,
+    required this.onAiDiscussion,
     required this.onCommit,
     required this.playerTotal,
     required this.playerIndex,
@@ -785,6 +815,7 @@ class _PhraseEditorCard extends StatefulWidget {
   final bool isSaved;
   final VoidCallback onToggleSaved;
   final VoidCallback onExplain;
+  final VoidCallback onAiDiscussion;
   final ValueChanged<String> onCommit;
   final int playerTotal;
   final int playerIndex;
@@ -1070,7 +1101,14 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
               letterSpacing: 1.2,
             ),
           ),
-          const Spacer(),
+                    const Spacer(),
+          maunIconBtn(
+            icon: Icons.chat_rounded,
+            color: AppTokens.teal,
+            onTap: widget.onAiDiscussion,
+            tooltip: 'Discuss with AI',
+          ),
+          // const Spacer(),
           maunIconBtn(
             icon: Icons.translate_rounded,
             color: AppTokens.teal,

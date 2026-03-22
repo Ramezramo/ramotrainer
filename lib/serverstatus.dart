@@ -27,18 +27,41 @@ class ServerStatusBanner extends StatefulWidget {
 
 class _ServerStatusBannerState extends State<ServerStatusBanner> {
   AiHostMode _hostMode = AiHostMode.customServer;
-  int _tokenCount = 0;
-  int _activeTokenIndex = 0;
+
+  /// Full raw list from prefs (may contain section labels)
+  List<String> _allTokens = [];
+
+  /// Raw index stored in prefs (indexes into _allTokens)
+  int _activeRawIndex = 0;
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+
+  bool _isKey(String t) => t.trimLeft().startsWith('AIza');
+
+  /// Only entries that are real API keys
+  List<String> get _keys =>
+      _allTokens.where(_isKey).toList();
+
+  /// Raw indices (into _allTokens) that are real keys
+  List<int> get _keyRawIndices => [
+        for (int i = 0; i < _allTokens.length; i++)
+          if (_isKey(_allTokens[i])) i,
+      ];
+
+  /// Position of the active raw index among keys only (0-based), or 0 if not found
+  int get _activeKeyPosition {
+    final pos = _keyRawIndices.indexOf(_activeRawIndex);
+    return pos < 0 ? 0 : pos;
+  }
+
+  // ── Load / select ──────────────────────────────────────────────────────────
 
   @override
   void initState() {
     super.initState();
     _loadState();
   }
-Future<void> _selectToken(int index) async {
-    await GeminiTokenManager.setIndex(index);
-    await _loadState();
-  }
+
   Future<void> _loadState() async {
     final mode = await GeminiTokenManager.loadHostMode();
     final tokens = await GeminiTokenManager.loadTokens();
@@ -46,17 +69,28 @@ Future<void> _selectToken(int index) async {
     if (!mounted) return;
     setState(() {
       _hostMode = mode;
-      _tokenCount = tokens.length;
-      _activeTokenIndex = idx.clamp(0, tokens.isEmpty ? 0 : tokens.length - 1);
+      _allTokens = tokens;
+      _activeRawIndex =
+          idx.clamp(0, tokens.isEmpty ? 0 : tokens.length - 1);
     });
+  }
+
+  /// Called from the token strip — [keyPosition] is 0-based index among keys only
+  Future<void> _selectTokenByKeyPosition(int keyPosition) async {
+    final rawIndices = _keyRawIndices;
+    if (keyPosition < 0 || keyPosition >= rawIndices.length) return;
+    final rawIdx = rawIndices[keyPosition];
+    await GeminiTokenManager.setIndex(rawIdx);
+    await _loadState();
   }
 
   @override
   void didUpdateWidget(ServerStatusBanner old) {
     super.didUpdateWidget(old);
-    // Refresh token state whenever the banner rebuilds (e.g. after returning from settings)
     _loadState();
   }
+
+  // ── Status helpers ─────────────────────────────────────────────────────────
 
   Color get _dotColor => widget.serverOnline == null
       ? AppTokens.textMuted
@@ -72,23 +106,24 @@ Future<void> _selectToken(int index) async {
 
   bool get _isGemini => _hostMode == AiHostMode.gemini;
 
+  // ── Build ──────────────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
+    final keyCount = _keys.length;
+    final activeKeyPos = _activeKeyPosition;
+
     return Column(
       children: [
-        // ── Main banner row ────────────────────────────────────────────────
+        // ── Main banner row ──────────────────────────────────────────────
         GestureDetector(
           onTap: widget.onTap,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: AppTokens.bgCard,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(AppTokens.radiusMd),
-                topRight: Radius.circular(AppTokens.radiusMd),
-                bottomLeft: Radius.circular(AppTokens.radiusMd),
-                bottomRight: Radius.circular(AppTokens.radiusMd),
-              ),
+              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
               border: Border.all(color: AppTokens.border),
             ),
             child: Row(
@@ -112,9 +147,8 @@ Future<void> _selectToken(int index) async {
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: _dotColor.withOpacity(0.5),
-                          blurRadius: 6,
-                        ),
+                            color: _dotColor.withOpacity(0.5),
+                            blurRadius: 6),
                       ],
                     ),
                   ),
@@ -136,15 +170,13 @@ Future<void> _selectToken(int index) async {
                 Expanded(
                   child: _isGemini
                       ? _GeminiHostLabel(
-                          tokenCount: _tokenCount,
-                          activeIndex: _activeTokenIndex,
+                          keyCount: keyCount,
+                          activeKeyPosition: activeKeyPos,
                         )
                       : Text(
                           '· ${AppConfig.baseUrl}',
                           style: const TextStyle(
-                            fontSize: 11,
-                            color: AppTokens.textMuted,
-                          ),
+                              fontSize: 11, color: AppTokens.textMuted),
                           overflow: TextOverflow.ellipsis,
                         ),
                 ),
@@ -162,7 +194,9 @@ Future<void> _selectToken(int index) async {
                 // AI settings button
                 maunIconBtn(
                   icon: Icons.tune_rounded,
-                  color: _isGemini ? AppTokens.teal : AppTokens.textSecondary,
+                  color: _isGemini
+                      ? AppTokens.teal
+                      : AppTokens.textSecondary,
                   size: 16,
                   onTap: widget.onOpenAiSettings,
                   tooltip: 'AI Host Settings',
@@ -172,12 +206,12 @@ Future<void> _selectToken(int index) async {
           ),
         ),
 
-        // ── Gemini token rotation strip ────────────────────────────────────
-        if (_isGemini && _tokenCount > 1)
+        // ── Token strip ──────────────────────────────────────────────────
+        if (_isGemini && keyCount > 1)
           _TokenStrip(
-            tokenCount: _tokenCount,
-            activeIndex: _activeTokenIndex,
-            onSelectToken: _selectToken,
+            keyCount: keyCount,
+            activeKeyPosition: activeKeyPos,
+            onSelectKey: _selectTokenByKeyPosition,
           ),
       ],
     );
@@ -185,59 +219,59 @@ Future<void> _selectToken(int index) async {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Gemini host label (replaces the URL text when in Gemini mode)
+// Gemini host label
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _GeminiHostLabel extends StatelessWidget {
   const _GeminiHostLabel({
-    required this.tokenCount,
-    required this.activeIndex,
+    required this.keyCount,
+    required this.activeKeyPosition,
   });
 
-  final int tokenCount;
-  final int activeIndex;
+  /// Number of real API keys (labels excluded)
+  final int keyCount;
+
+  /// 0-based position of the active key among real keys only
+  final int activeKeyPosition;
 
   @override
   Widget build(BuildContext context) {
-    final hasTokens = tokenCount > 0;
+    final hasKeys = keyCount > 0;
     return Row(
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
           decoration: BoxDecoration(
             color: AppTokens.teal.withOpacity(0.12),
             borderRadius: BorderRadius.circular(5),
           ),
-          child: Row(
+          child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.auto_awesome_rounded,
-                size: 10,
-                color: AppTokens.teal,
-              ),
-              const SizedBox(width: 4),
+              Icon(Icons.auto_awesome_rounded,
+                  size: 10, color: AppTokens.teal),
+              SizedBox(width: 4),
               Text(
                 'Gemini',
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: AppTokens.teal,
-                  letterSpacing: 0.3,
-                ),
+                style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppTokens.teal,
+                    letterSpacing: 0.3),
               ),
             ],
           ),
         ),
         const SizedBox(width: 6),
         Text(
-          hasTokens
-              ? 'Key ${activeIndex + 1} of $tokenCount'
+          hasKeys
+              ? 'Key ${activeKeyPosition + 1} of $keyCount'
               : 'No keys — tap ⚙',
           style: TextStyle(
-            fontSize: 11,
-            color: hasTokens ? AppTokens.textMuted : AppTokens.danger,
-          ),
+              fontSize: 11,
+              color:
+                  hasKeys ? AppTokens.textMuted : AppTokens.danger),
           overflow: TextOverflow.ellipsis,
         ),
       ],
@@ -246,26 +280,33 @@ class _GeminiHostLabel extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Token strip — small dots showing which key is active
+// Token strip — dots for real keys only
 // ─────────────────────────────────────────────────────────────────────────────
+
 class _TokenStrip extends StatelessWidget {
   const _TokenStrip({
-    required this.tokenCount,
-    required this.activeIndex,
-    required this.onSelectToken,
+    required this.keyCount,
+    required this.activeKeyPosition,
+    required this.onSelectKey,
   });
 
-  final int tokenCount;
-  final int activeIndex;
-  final void Function(int) onSelectToken;
+  /// Number of real API keys
+  final int keyCount;
+
+  /// 0-based position of active key among real keys
+  final int activeKeyPosition;
+
+  /// Called with 0-based key position (not raw index)
+  final void Function(int keyPosition) onSelectKey;
 
   @override
   Widget build(BuildContext context) {
-    final visible = tokenCount.clamp(1, 12);
+    final visible = keyCount.clamp(1, 12);
 
     return Container(
       margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      padding:
+          const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
         color: AppTokens.teal.withOpacity(0.06),
         borderRadius: BorderRadius.circular(AppTokens.radiusSm),
@@ -273,27 +314,27 @@ class _TokenStrip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.swap_horiz_rounded, size: 12, color: AppTokens.teal),
+          const Icon(Icons.swap_horiz_rounded,
+              size: 12, color: AppTokens.teal),
           const SizedBox(width: 8),
           const Text(
             'Token rotation:',
             style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: AppTokens.teal,
-              letterSpacing: 0.2,
-            ),
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: AppTokens.teal,
+                letterSpacing: 0.2),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Row(
               children: List.generate(visible, (i) {
-                final isActive = i == activeIndex;
-                final isUsed = i < activeIndex;
+                final isActive = i == activeKeyPosition;
+                final isUsed = i < activeKeyPosition;
                 return Padding(
                   padding: const EdgeInsets.only(right: 4),
                   child: GestureDetector(
-                    onTap: () => onSelectToken(i),
+                    onTap: () => onSelectKey(i),
                     child: Tooltip(
                       message: 'Switch to key ${i + 1}',
                       child: AnimatedContainer(
@@ -304,7 +345,8 @@ class _TokenStrip extends StatelessWidget {
                           color: isActive
                               ? AppTokens.teal
                               : isUsed
-                                  ? AppTokens.textMuted.withOpacity(0.3)
+                                  ? AppTokens.textMuted
+                                      .withOpacity(0.3)
                                   : AppTokens.teal.withOpacity(0.25),
                           borderRadius: BorderRadius.circular(4),
                           border: Border.all(
@@ -321,10 +363,11 @@ class _TokenStrip extends StatelessWidget {
               }),
             ),
           ),
-          if (tokenCount > 12)
+          if (keyCount > 12)
             Text(
-              '+${tokenCount - 12} more',
-              style: const TextStyle(fontSize: 10, color: AppTokens.textMuted),
+              '+${keyCount - 12} more',
+              style: const TextStyle(
+                  fontSize: 10, color: AppTokens.textMuted),
             ),
         ],
       ),
