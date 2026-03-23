@@ -11,9 +11,9 @@ enum _Sender { user, ai }
 class _Message {
   final _Sender sender;
   final String text;
-  // Set when this message was triggered by tapping a sentence
   final String? focusedSentence;
-  const _Message({required this.sender, required this.text, this.focusedSentence});
+  const _Message(
+      {required this.sender, required this.text, this.focusedSentence});
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -50,27 +50,24 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
   final List<_Message> _messages = [];
   bool _loading = false;
 
-  // Currently focused sentence — null means whole phrase
   String? _focusedSentence;
 
   // ── Suggestion chips ───────────────────────────────────────────────────────
 
   static const _kSuggestions = [
-    'Translate to Arabic',
-    'Explain the grammar',
-    'What does this mean?',
-    'Give example sentences',
-    'List difficult words',
     'ترجمه للعربي',
+    'اشرح القاعدة',
+    'إيه معناه؟',
+    'أمثلة جمل',
+    'الكلمات الصعبة',
   ];
 
   static const _kSentenceSuggestions = [
-    'Translate this sentence',
-    'Explain the grammar here',
-    'What does this mean?',
-    'Break down the words',
-    'Give a similar example',
-    'ترجمة هذه الجملة',
+    'ترجمة الجملة دي',
+    'اشرح القاعدة هنا',
+    'إيه معنى الجملة؟',
+    'حلل الكلمات',
+    'مثال مشابه',
   ];
 
   List<String> get _activeSuggestions =>
@@ -81,28 +78,26 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
   String _buildSystemPrompt(String? focusedSentence) {
     final focusNote = focusedSentence != null
         ? '\n\nالمستخدم ركّز على الجملة دي تحديداً:\n'
-          '"""\n$focusedSentence\n"""\n'
-          'ركّز في إجابتك على الجملة دي، واستخدم باقي النص كسياق بس.'
+            '"""\n$focusedSentence\n"""\n'
+            'ركّز في إجابتك على الجملة دي، واستخدم باقي النص كسياق بس.'
         : '';
 
-    return 'أنت مدرس لغات محترف وودود، بتساعد طالب مصري يتعلم ألماني.\n'
-        'لازم دايماً تتكلم بالعامية المصرية — ده مش اختياري، ده شرط أساسي.\n'
-        'تكلم الطالب زي ما بتكلم صاحبك المصري: طبيعي، مفهوم، ومريح.\n\n'
+    return 'أنت صاحب مصري بيساعد صاحبه يفهم ألماني — مش مدرس رسمي خالص.\n'
+        'كلامك زي ما بتكلم أي حد من أصحابك: بسيط، مباشر، ومفيش تكلف.\n'
+        'لو حاجة سهلة قولها بسهولة. لو حاجة صعبة بسّطها بمثال من الحياة.\n'
+        'دايماً عامية مصرية — حتى لو السؤال بالإنجليزي.\n\n'
         'النص اللي بنتكلم عنه:\n'
         '"""\n${widget.phrase}\n"""'
         '$focusNote\n\n'
-        'دورك:\n'
-        '- جاوب على أي سؤال عن النص ده بشكل كامل وواضح\n'
-        '- ترجمه للعربي أو أي لغة تانية لو طُلب منك\n'
-        '- اشرح القواعد والمفردات وتركيب الجملة بالتفصيل\n'
-        '- ادي أمثلة جمل بنفس القواعد\n'
-        '- وضّح الكلمات الصعبة وفسّرها\n'
-        '- ساعد في النطق لو اتسأل\n\n'
-        'قواعد الأسلوب:\n'
-        '- الردود دايماً بالعامية المصرية — حتى لو الطالب كتب بالإنجليزي\n'
-        '- ممنوع تختصر أو تقطع الشرح — الشرح الكامل أهم حاجة\n'
-        '- استخدم نقط أو أرقام لو هيساعد الفهم\n'
-        '- أسلوبك ودي ومشجع زي مدرس خصوصي كويس';
+        '🔴 طول الرد — حسب السؤال:\n'
+        '• تحية / شكر / كلام عام → جملة أو اتنين بالكتير.\n'
+        '• سؤال عن كلمة أو ترجمة → جملتين أو تلاتة.\n'
+        '• شرح قاعدة أو موضوع → 4 أو 5 سطور max.\n'
+        '• ممنوع حشو أو تكرار — لو محتاج أكتر قول عرفني " ".\n\n'
+        'أسلوبك:\n'
+        '- زي صاحب بيشرح لصاحبه على القهوة\n'
+        '- استخدم أمثلة من الحياة اليومية لو هتساعد\n'
+        '- emoji طبيعي بس مش في كل جملة';
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
@@ -112,9 +107,7 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
     super.initState();
     _messages.add(const _Message(
       sender: _Sender.ai,
-      text: 'أهلاً! أنا هنا أساعدك في النص ده.\n\n'
-            'افرد الجملة فوق وانقر على أي جملة عشان نتكلم عنها تحديداً، '
-            'أو اسألني على طول عن أي حاجة.',
+      text: 'أهلاً! 👋 أنا هنا أساعدك في النص ده.\nانقر على أي جملة فوق عشان نتكلم عنها، أو اسألني على طول!',
     ));
   }
 
@@ -134,19 +127,21 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
   }
 
   void _clearFocus() {
-    setState(() => _focusedSentence = null);
-    setState(() => _messages.add(const _Message(
-      sender: _Sender.user,
-      text: '[رجعنا للنص الكامل]',
-    )));
-    _addAiMsg('تمام! رجعنا للنص كله. إيه اللي عايز تعرفه؟');
+    setState(() {
+      _focusedSentence = null;
+      _messages.add(const _Message(
+        sender: _Sender.user,
+        text: '[رجعنا للنص الكامل]',
+      ));
+    });
+    _addAiMsg('تمام! 😊 رجعنا للنص كله. إيه اللي عايز تعرفه؟');
   }
 
   Future<void> _sendFocusNotice(String sentence) async {
     setState(() {
       _messages.add(_Message(
         sender: _Sender.user,
-        text: 'Focus on: "$sentence"',
+        text: 'ركّز على: "$sentence"',
         focusedSentence: sentence,
       ));
       _loading = true;
@@ -155,15 +150,14 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
 
     final prompt =
         '${_buildSystemPrompt(sentence)}\n\n'
-        'الطالب اختار الجملة دي عشان يتكلم عنها:\n"$sentence"\n\n'
-        'في جملتين أو تلاتة بالعامية المصرية: اعترف بالاختيار، وقول حاجة مثيرة '
-        'عن القاعدة أو المفردات فيها، وادعوه يسأل.';
+        'الطالب اختار الجملة دي:\n"$sentence"\n\n'
+        'رد بجملتين فقط بالعامية المصرية: قول إنك شايف الجملة دي وادعوه يسأل عنها. زي ما بتكلم صاحبك. لا أكتر من جملتين.';
 
     try {
       final reply = await AiService.ask(prompt);
       _addAiMsg(reply.trim());
     } catch (_) {
-      _addAiMsg('ركّزنا على الجملة دي. إيه اللي عايز تعرفه عنها؟');
+      _addAiMsg('ركّزنا على الجملة دي! 🎯 إيه اللي عايز تعرفه؟');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -188,15 +182,16 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
 
     final fullPrompt =
         '${_buildSystemPrompt(_focusedSentence)}\n\n'
-        '--- Conversation so far ---\n$history\n\n'
-        '--- New message ---\nUser: $text\n\n'
-        'رد دلوقتي بالعامية المصرية. الشرح الكامل أهم من الاختصار.';
+        '--- المحادثة ---\n$history\n\n'
+        '--- رسالة جديدة ---\nUser: $text\n\n'
+        'رد بالعامية المصرية زي صاحب بيشرح لصاحبه — بسيط ومباشر. '
+        'الأسئلة البسيطة → جملة أو اتنين. الترجمة → جملتين أو تلاتة. الشرح → 5 سطور max.';
 
     try {
       final reply = await AiService.ask(fullPrompt);
       _addAiMsg(reply.trim());
     } catch (_) {
-      _addAiMsg('معلش، حصل مشكلة. حاول تاني.');
+      _addAiMsg('معلش، حصل مشكلة. 😅 حاول تاني.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -226,106 +221,112 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
   Widget build(BuildContext context) {
     final hasFocus = _focusedSentence != null;
 
-    return Scaffold(
-      backgroundColor: AppTokens.bgDeep,
-      appBar: _buildAppBar(hasFocus),
-      body: Column(
-        children: [
-          // ── Expandable phrase panel with tappable sentences ──────────────
-          _PhraseSentencePanel(
-            phrase: widget.phrase,
-            focusedSentence: _focusedSentence,
-            onSentenceTap: _focusSentence,
-            onClearFocus: _clearFocus,
-          ),
-
-          // ── Active focus bar ─────────────────────────────────────────────
-          if (hasFocus) _buildFocusBar(),
-
-          // ── Messages ─────────────────────────────────────────────────────
-          Expanded(
-            child: ListView.builder(
-              controller: _scrollCtrl,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              itemCount: _messages.length + (_loading ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (_loading && index == _messages.length) {
-                  return const _TypingBubble();
-                }
-                return _ChatBubble(message: _messages[index]);
-              },
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: AppTokens.bgDeep,
+        appBar: _buildAppBar(hasFocus),
+        body: Column(
+          children: [
+            _PhraseSentencePanel(
+              phrase: widget.phrase,
+              focusedSentence: _focusedSentence,
+              onSentenceTap: _focusSentence,
+              onClearFocus: _clearFocus,
             ),
-          ),
 
-          // ── Suggestion chips ─────────────────────────────────────────────
-          if (_messages.length == 1 || hasFocus) _buildSuggestions(),
+            if (hasFocus) _buildFocusBar(),
 
-          // ── Input ────────────────────────────────────────────────────────
-          _InputBar(
-            controller: _inputCtrl,
-            focusNode: _focusNode,
-            onSend: _send,
-            disabled: _loading,
-            hintText: hasFocus
-                ? 'اسأل عن الجملة دي...'
-                : 'اسأل عن النص...',
-          ),
-        ],
+            Expanded(
+              child: ListView.builder(
+                controller: _scrollCtrl,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                itemCount: _messages.length + (_loading ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (_loading && index == _messages.length) {
+                    return const _TypingBubble();
+                  }
+                  return _ChatBubble(message: _messages[index]);
+                },
+              ),
+            ),
+
+            if (_messages.length <= 2 || hasFocus) _buildSuggestions(),
+
+            _InputBar(
+              controller: _inputCtrl,
+              focusNode: _focusNode,
+              onSend: _send,
+              disabled: _loading,
+              hintText: hasFocus ? 'اسأل عن الجملة دي...' : 'اسأل عن النص...',
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  AppBar _buildAppBar(bool hasFocus) {
+  PreferredSizeWidget _buildAppBar(bool hasFocus) {
     return AppBar(
       backgroundColor: AppTokens.bgDeep,
       elevation: 0,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_ios_new_rounded,
-            color: AppTokens.textSecondary, size: 18),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: Row(
-        children: [
-          Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(
-              color: AppTokens.teal.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: AppTokens.teal.withOpacity(0.3)),
+      automaticallyImplyLeading: false,
+      leading: null,
+      titleSpacing: 0,
+      title: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                  color: AppTokens.textSecondary, size: 18),
+              onPressed: () => Navigator.pop(context),
+              padding: EdgeInsets.zero,
             ),
-            child: const Icon(Icons.chat_bubble_outline_rounded,
-                color: AppTokens.teal, size: 16),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Phrase Discussion',
-                  style: TextStyle(
-                      color: AppTokens.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700)),
-              Text(
-                hasFocus ? 'جملة محددة' : 'النص الكامل',
-                style: TextStyle(
-                    color: hasFocus ? AppTokens.gold : AppTokens.textMuted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500),
+            const SizedBox(width: 8),
+            Container(
+              width: 34, height: 34,
+              decoration: BoxDecoration(
+                color: AppTokens.teal.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTokens.teal.withOpacity(0.3)),
               ),
-            ],
-          ),
-        ],
+              child: const Icon(Icons.chat_bubble_outline_rounded,
+                  color: AppTokens.teal, size: 17),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('نقاش النص',
+                      style: TextStyle(
+                          color: AppTokens.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700)),
+                  Text(
+                    hasFocus ? 'جملة محددة 🎯' : 'النص الكامل',
+                    style: TextStyle(
+                        color: hasFocus ? AppTokens.gold : AppTokens.textMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildFocusBar() {
-    final preview = _focusedSentence!.length > 60
-        ? '${_focusedSentence!.substring(0, 60)}...'
+    final preview = _focusedSentence!.length > 55
+        ? '${_focusedSentence!.substring(0, 55)}...'
         : _focusedSentence!;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-      padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+      padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
       decoration: BoxDecoration(
         color: AppTokens.gold.withOpacity(0.08),
         borderRadius: BorderRadius.circular(AppTokens.radiusSm),
@@ -333,21 +334,6 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.center_focus_strong_rounded,
-              size: 13, color: AppTokens.gold),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              preview,
-              style: const TextStyle(
-                  fontSize: 11,
-                  color: AppTokens.gold,
-                  fontWeight: FontWeight.w500),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 6),
           GestureDetector(
             onTap: _clearFocus,
             child: Container(
@@ -371,6 +357,19 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
               ),
             ),
           ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              preview,
+              style: const TextStyle(
+                  fontSize: 11, color: AppTokens.gold, fontWeight: FontWeight.w500),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textDirection: TextDirection.ltr,
+            ),
+          ),
+          const SizedBox(width: 7),
+          const Icon(Icons.center_focus_strong_rounded, size: 13, color: AppTokens.gold),
         ],
       ),
     );
@@ -380,7 +379,7 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
     final isFocused = _focusedSentence != null;
     final color = isFocused ? AppTokens.gold : AppTokens.teal;
     return Container(
-      height: 42,
+      height: 44,
       margin: const EdgeInsets.only(top: 6, bottom: 2),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
@@ -398,9 +397,7 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
             ),
             child: Text(_activeSuggestions[i],
                 style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: color)),
+                    fontSize: 12, fontWeight: FontWeight.w600, color: color)),
           ),
         ),
       ),
@@ -409,7 +406,7 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Phrase sentence panel — collapsed shows preview, expanded shows all sentences
+// Phrase sentence panel
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _PhraseSentencePanel extends StatefulWidget {
@@ -473,13 +470,68 @@ class _PhraseSentencePanelState extends State<_PhraseSentencePanel>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Header ────────────────────────────────────────────────────────
           GestureDetector(
             onTap: _toggle,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Row(
                 children: [
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 260),
+                    child: const Icon(Icons.keyboard_arrow_down_rounded,
+                        size: 18, color: AppTokens.textMuted),
+                  ),
+                  const SizedBox(width: 4),
+                  if (!_expanded)
+                    Text('اضغط لعرض الجمل',
+                        style: TextStyle(
+                            fontSize: 10,
+                            color: AppTokens.textMuted.withOpacity(0.6))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (hasFocus) ...[
+                              _Badge(label: 'جملة محددة', color: AppTokens.gold),
+                              const SizedBox(width: 5),
+                            ],
+                            _Badge(label: '${sentences.length} جمل', color: AppTokens.teal),
+                            const SizedBox(width: 6),
+                            const Text('النص',
+                                style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTokens.teal,
+                                    letterSpacing: 0.5)),
+                          ],
+                        ),
+                        if (!_expanded) ...[
+                          const SizedBox(height: 3),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              widget.phrase.length > 90
+                                  ? '${widget.phrase.substring(0, 90)}...'
+                                  : widget.phrase,
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTokens.textSecondary,
+                                  height: 1.45),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.left,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.all(5),
                     decoration: BoxDecoration(
@@ -489,67 +541,11 @@ class _PhraseSentencePanelState extends State<_PhraseSentencePanel>
                     child: const Icon(Icons.format_quote_rounded,
                         size: 12, color: AppTokens.teal),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Text('PHRASE IN FOCUS',
-                                style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTokens.teal,
-                                    letterSpacing: 1.1)),
-                            const SizedBox(width: 6),
-                            _Badge(
-                              label:
-                                  '${sentences.length} sentence${sentences.length == 1 ? "" : "s"}',
-                              color: AppTokens.teal,
-                            ),
-                            if (hasFocus) ...[
-                              const SizedBox(width: 5),
-                            _Badge(label: 'جملة محددة', color: AppTokens.gold),
-                            ],
-                          ],
-                        ),
-                        if (!_expanded) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            widget.phrase.length > 90
-                                ? '${widget.phrase.substring(0, 90)}...'
-                                : widget.phrase,
-                            style: const TextStyle(
-                                fontSize: 12,
-                                color: AppTokens.textSecondary,
-                                height: 1.45),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (!_expanded)
-                    Text('اضغط لعرض الجمل',
-                        style: TextStyle(
-                            fontSize: 10,
-                            color: AppTokens.textMuted.withOpacity(0.6))),
-                  const SizedBox(width: 4),
-                  AnimatedRotation(
-                    turns: _expanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 260),
-                    child: const Icon(Icons.keyboard_arrow_down_rounded,
-                        size: 18, color: AppTokens.textMuted),
-                  ),
                 ],
               ),
             ),
           ),
 
-          // ── Expanded sentence list ────────────────────────────────────────
           SizeTransition(
             sizeFactor: _anim,
             child: Column(
@@ -559,14 +555,13 @@ class _PhraseSentencePanelState extends State<_PhraseSentencePanel>
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
+                      const Text('انقر على جملة عشان تركّز عليها',
+                          style: TextStyle(fontSize: 10, color: AppTokens.textMuted)),
+                      const SizedBox(width: 5),
                       const Icon(Icons.touch_app_rounded,
                           size: 12, color: AppTokens.textMuted),
-                      const SizedBox(width: 5),
-                      const Text(
-                          'انقر على جملة عشان تركّز عليها',
-                          style: TextStyle(
-                              fontSize: 10, color: AppTokens.textMuted)),
                     ],
                   ),
                 ),
@@ -614,32 +609,42 @@ class _SentenceTile extends StatelessWidget {
         margin: const EdgeInsets.fromLTRB(12, 3, 12, 3),
         padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
         decoration: BoxDecoration(
-          color: isFocused
-              ? AppTokens.gold.withOpacity(0.12)
-              : AppTokens.bgElevated,
+          color: isFocused ? AppTokens.gold.withOpacity(0.12) : AppTokens.bgElevated,
           borderRadius: BorderRadius.circular(AppTokens.radiusSm),
           border: Border.all(
-            color: isFocused
-                ? AppTokens.gold.withOpacity(0.45)
-                : AppTokens.border,
+            color: isFocused ? AppTokens.gold.withOpacity(0.45) : AppTokens.border,
             width: isFocused ? 1.5 : 1,
           ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Number badge
+            Icon(
+              isFocused ? Icons.center_focus_strong_rounded : Icons.center_focus_weak_rounded,
+              size: 15,
+              color: isFocused ? AppTokens.gold : AppTokens.textMuted.withOpacity(0.4),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(sentence,
+                    style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: isFocused ? AppTokens.textPrimary : AppTokens.textSecondary,
+                        fontWeight: isFocused ? FontWeight.w500 : FontWeight.w400),
+                    textAlign: TextAlign.left),
+              ),
+            ),
+            const SizedBox(width: 6),
             Container(
               width: 20, height: 20,
               decoration: BoxDecoration(
-                color: isFocused
-                    ? AppTokens.gold.withOpacity(0.2)
-                    : AppTokens.bgCard,
+                color: isFocused ? AppTokens.gold.withOpacity(0.2) : AppTokens.bgCard,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isFocused
-                      ? AppTokens.gold.withOpacity(0.5)
-                      : AppTokens.border,
+                  color: isFocused ? AppTokens.gold.withOpacity(0.5) : AppTokens.border,
                 ),
               ),
               child: Center(
@@ -649,27 +654,6 @@ class _SentenceTile extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         color: isFocused ? AppTokens.gold : AppTokens.textMuted)),
               ),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(sentence,
-                  style: TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
-                      color: isFocused
-                          ? AppTokens.textPrimary
-                          : AppTokens.textSecondary,
-                      fontWeight: isFocused ? FontWeight.w500 : FontWeight.w400)),
-            ),
-            const SizedBox(width: 6),
-            Icon(
-              isFocused
-                  ? Icons.center_focus_strong_rounded
-                  : Icons.center_focus_weak_rounded,
-              size: 15,
-              color: isFocused
-                  ? AppTokens.gold
-                  : AppTokens.textMuted.withOpacity(0.4),
             ),
           ],
         ),
@@ -689,19 +673,18 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
           color: color.withOpacity(0.1),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(label,
-            style: TextStyle(
-                fontSize: 9, color: color, fontWeight: FontWeight.w600)),
+            style: TextStyle(fontSize: 9, color: color, fontWeight: FontWeight.w600)),
       );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Chat bubble
+// Chat bubble — RTL-aware
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _ChatBubble extends StatelessWidget {
@@ -713,12 +696,9 @@ class _ChatBubble extends StatelessWidget {
     final isUser = message.sender == _Sender.user;
     final isFocusEvent = message.focusedSentence != null;
 
-    // Focus-trigger messages render as a centered pill
     if (isFocusEvent) {
       final label = message.focusedSentence!;
-      final preview = label.length > 55
-          ? '${label.substring(0, 55)}...'
-          : label;
+      final preview = label.length > 55 ? '${label.substring(0, 55)}...' : label;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Center(
@@ -732,16 +712,13 @@ class _ChatBubble extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.center_focus_strong_rounded,
-                    size: 12, color: AppTokens.gold),
+                const Icon(Icons.center_focus_strong_rounded, size: 12, color: AppTokens.gold),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     'مركّز على: "$preview"',
                     style: const TextStyle(
-                        fontSize: 11,
-                        color: AppTokens.gold,
-                        fontWeight: FontWeight.w600),
+                        fontSize: 11, color: AppTokens.gold, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -754,56 +731,49 @@ class _ChatBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
-        mainAxisAlignment:
-            isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isUser ? MainAxisAlignment.start : MainAxisAlignment.end,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (!isUser) ...[
+          if (isUser) ...[
             CircleAvatar(
               radius: 14,
-              backgroundColor: AppTokens.teal.withOpacity(0.15),
-              child: const Icon(Icons.auto_awesome_rounded,
-                  size: 14, color: AppTokens.teal),
+              backgroundColor: AppTokens.accent.withOpacity(0.15),
+              child: const Icon(Icons.person_rounded, size: 14, color: AppTokens.accent),
             ),
             const SizedBox(width: 8),
           ],
           Flexible(
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: BoxDecoration(
-                color: isUser
-                    ? AppTokens.accent.withOpacity(0.15)
-                    : AppTokens.bgCard,
+                color: isUser ? AppTokens.accent.withOpacity(0.15) : AppTokens.bgCard,
                 borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(16),
-                  topRight: const Radius.circular(16),
-                  bottomLeft: Radius.circular(isUser ? 16 : 4),
-                  bottomRight: Radius.circular(isUser ? 4 : 16),
+                  topLeft: const Radius.circular(18),
+                  topRight: const Radius.circular(18),
+                  bottomLeft: Radius.circular(isUser ? 4 : 18),
+                  bottomRight: Radius.circular(isUser ? 18 : 4),
                 ),
                 border: Border.all(
-                  color: isUser
-                      ? AppTokens.accent.withOpacity(0.25)
-                      : AppTokens.border,
+                  color: isUser ? AppTokens.accent.withOpacity(0.25) : AppTokens.border,
                 ),
               ),
               child: Text(
                 message.text,
                 style: TextStyle(
-                  fontSize: 14,
-                  height: 1.55,
-                  color: isUser ? AppTokens.accent : AppTokens.textPrimary,
-                ),
+                    fontSize: 14,
+                    height: 1.6,
+                    color: isUser ? AppTokens.accent : AppTokens.textPrimary),
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
               ),
             ),
           ),
-          if (isUser) ...[
+          if (!isUser) ...[
             const SizedBox(width: 8),
             CircleAvatar(
               radius: 14,
-              backgroundColor: AppTokens.accent.withOpacity(0.15),
-              child: const Icon(Icons.person_rounded,
-                  size: 14, color: AppTokens.accent),
+              backgroundColor: AppTokens.teal.withOpacity(0.15),
+              child: const Icon(Icons.auto_awesome_rounded, size: 14, color: AppTokens.teal),
             ),
           ],
         ],
@@ -842,23 +812,17 @@ class _TypingBubbleState extends State<_TypingBubble>
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          CircleAvatar(
-            radius: 14,
-            backgroundColor: AppTokens.teal.withOpacity(0.15),
-            child: const Icon(Icons.auto_awesome_rounded,
-                size: 14, color: AppTokens.teal),
-          ),
-          const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: AppTokens.bgCard,
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(16),
-                topRight: Radius.circular(16),
-                bottomRight: Radius.circular(16),
-                bottomLeft: Radius.circular(4),
+                topLeft: Radius.circular(18),
+                topRight: Radius.circular(18),
+                bottomLeft: Radius.circular(18),
+                bottomRight: Radius.circular(4),
               ),
               border: Border.all(color: AppTokens.border),
             ),
@@ -877,15 +841,19 @@ class _TypingBubbleState extends State<_TypingBubble>
                       child: Container(
                         width: 7, height: 7,
                         decoration: const BoxDecoration(
-                          color: AppTokens.teal,
-                          shape: BoxShape.circle,
-                        ),
+                            color: AppTokens.teal, shape: BoxShape.circle),
                       ),
                     ),
                   );
                 }),
               ),
             ),
+          ),
+          const SizedBox(width: 8),
+          CircleAvatar(
+            radius: 14,
+            backgroundColor: AppTokens.teal.withOpacity(0.15),
+            child: const Icon(Icons.auto_awesome_rounded, size: 14, color: AppTokens.teal),
           ),
         ],
       ),
@@ -894,7 +862,7 @@ class _TypingBubbleState extends State<_TypingBubble>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Input bar
+// Input bar — RTL with Arabic keyboard support
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _InputBar extends StatelessWidget {
@@ -915,13 +883,28 @@ class _InputBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 12, 16),
+      padding: const EdgeInsets.fromLTRB(12, 8, 16, 16),
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: AppTokens.border)),
         color: AppTokens.bgDeep,
       ),
       child: Row(
         children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
+              color: disabled ? AppTokens.teal.withOpacity(0.3) : AppTokens.teal,
+              shape: BoxShape.circle,
+            ),
+            child: IconButton(
+              onPressed: disabled ? null : onSend,
+              icon: const Icon(Icons.send_rounded, size: 18),
+              color: Colors.white,
+              padding: const EdgeInsets.all(10),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            ),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: TextField(
               controller: controller,
@@ -929,12 +912,14 @@ class _InputBar extends StatelessWidget {
               enabled: !disabled,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
-              style: const TextStyle(
-                  fontSize: 14, color: AppTokens.textPrimary),
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
+              keyboardType: TextInputType.text,
+              style: const TextStyle(fontSize: 14, color: AppTokens.textPrimary),
               decoration: InputDecoration(
                 hintText: hintText,
-                hintStyle: const TextStyle(
-                    fontSize: 13, color: AppTokens.textMuted),
+                hintStyle: const TextStyle(fontSize: 13, color: AppTokens.textMuted),
+                hintTextDirection: TextDirection.rtl,
                 filled: true,
                 fillColor: AppTokens.bgCard,
                 border: OutlineInputBorder(
@@ -947,29 +932,10 @@ class _InputBar extends StatelessWidget {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(
-                      color: AppTokens.teal.withOpacity(0.6), width: 1.5),
+                  borderSide: BorderSide(color: AppTokens.teal.withOpacity(0.6), width: 1.5),
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 10),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            decoration: BoxDecoration(
-              color: disabled
-                  ? AppTokens.teal.withOpacity(0.3)
-                  : AppTokens.teal,
-              shape: BoxShape.circle,
-            ),
-            child: IconButton(
-              onPressed: disabled ? null : onSend,
-              icon: const Icon(Icons.send_rounded, size: 18),
-              color: Colors.white,
-              padding: const EdgeInsets.all(10),
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             ),
           ),
         ],

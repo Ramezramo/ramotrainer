@@ -732,7 +732,6 @@ class _SectionCard extends StatefulWidget {
 class _SectionCardState extends State<_SectionCard> {
   bool _expanded = true;
 
-  // Pick an accent color per section based on its title number
   Color get _color {
     final t = widget.section.title;
     if (t.startsWith('١')) return AppTokens.teal;
@@ -762,7 +761,6 @@ class _SectionCardState extends State<_SectionCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header tap to expand/collapse
             InkWell(
               onTap: () => setState(() => _expanded = !_expanded),
               borderRadius: BorderRadius.circular(AppTokens.radiusLg),
@@ -803,7 +801,6 @@ class _SectionCardState extends State<_SectionCard> {
                 ),
               ),
             ),
-            // Content
             if (_expanded) ...[
               Container(height: 1, color: _color.withOpacity(0.15)),
               Padding(
@@ -836,6 +833,61 @@ class _SectionCardState extends State<_SectionCard> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Grammar topic lists by level
+// ─────────────────────────────────────────────────────────────────────────────
+
+const _kTopicsByLevel = <String, List<String>>{
+  'a1': [
+    'Artikel (der/die/das)',
+    'sein & haben',
+    'Personalpronomen',
+    'Verben im Präsens',
+    'Ja/Nein-Fragen',
+    'W-Fragen',
+    'Negation mit nicht/kein',
+    'Zahlen & Uhrzeit',
+    'Possessivpronomen',
+    'Akkusativ (einfach)',
+  ],
+  'a2': [
+    'Perfekt',
+    'Präteritum (sein/haben)',
+    'Modalverben',
+    'Dativ',
+    'Possessivpronomen im Dativ',
+    'Trennbare Verben',
+    'Komparation (gut/besser/am besten)',
+    'Imperativ',
+    'Temporale Konjunktionen (als/wenn)',
+    'Wechselpräpositionen',
+  ],
+  'b1': [
+    'Konjunktiv II (Gegenwart)',
+    'Relativsätze',
+    'Passiv (Präsens)',
+    'Indirekte Fragen',
+    'Kausale Konjunktionen (weil/da)',
+    'Konzessive Konjunktionen (obwohl)',
+    'Reflexive Verben',
+    'Zweiteilige Konnektoren (nicht nur … sondern auch)',
+    'Infinitivkonstruktionen (um … zu)',
+    'Zukunft mit werden',
+  ],
+  'b2': [
+    'Konjunktiv I (Indirekte Rede)',
+    'Partizipialkonstruktionen',
+    'Passiv (alle Zeiten)',
+    'Modalpartikeln (doch/ja/eigentlich)',
+    'Erweiterte Infinitivgruppen',
+    'Nominalisierung',
+    'Präpositionen mit Genitiv',
+    'Adversative Konjunktionen (während/wohingegen)',
+    'Kausale Präpositionen (wegen/aufgrund)',
+    'Konzessive Präpositionen (trotz/ungeachtet)',
+  ],
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Screen
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -854,6 +906,9 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
   GermanLevel? _level;
   bool _showOnboarding = false;
   int _loadStep = 0;
+
+  // The topic the user manually chose; null = let AI decide.
+  String? _customTopic;
 
   final Set<int> _addedIndexes = {};
   bool _allAdded = false;
@@ -875,26 +930,53 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
     }
   }
 
-  Future<void> _load({bool forceRefresh = false}) async {
+  // ── load ─────────────────────────────────────────────────────────────────
+
+  Future<void> _load({bool forceRefresh = false, bool showPicker = false}) async {
     final level = _level;
     if (level == null) return;
+
+    // Show picker if explicitly requested OR on first load when there is no cache.
+    if (showPicker || (!forceRefresh && _lesson == null)) {
+      final cached = await DailyLessonCache.load(level);
+      if (cached == null) {
+        final picked = await _openTopicPicker();
+        // '' means user tapped "AI decides"; null means sheet was dismissed.
+        if (picked != null && picked.isNotEmpty) {
+          _customTopic = picked;
+        }
+      }
+    }
+
+    if (forceRefresh) {
+      await DailyLessonCache.clear();
+      _customTopic = null;
+    }
+
     setState(() { _loading = true; _error = null; _loadStep = 0; });
-    if (forceRefresh) await DailyLessonCache.clear();
 
     try {
       final lesson = await _fetchWithSteps(level);
       if (mounted) setState(() {
-        _lesson = lesson; _loading = false; _loadStep = 0;
-        _addedIndexes.clear(); _allAdded = false;
+        _lesson = lesson;
+        _loading = false;
+        _loadStep = 0;
+        _addedIndexes.clear();
+        _allAdded = false;
       });
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; _loadStep = 0; });
     }
   }
 
+  // ── fetch ─────────────────────────────────────────────────────────────────
+
   Future<DailyLesson> _fetchWithSteps(GermanLevel level) async {
-    final cached = await DailyLessonCache.load(level);
-    if (cached != null) return cached;
+    // Only use cache for AI-chosen lessons (no pinned custom topic).
+    if (_customTopic == null) {
+      final cached = await DailyLessonCache.load(level);
+      if (cached != null) return cached;
+    }
 
     final history = await GrammarHistoryService.load();
     final excludeBlock = history.isEmpty
@@ -905,7 +987,21 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
 
     // ── Step 1: grammar topic + explanation ──────────────────────────────
     if (mounted) setState(() => _loadStep = 1);
-    final raw1 = await AiService.ask('''
+
+    final String raw1;
+    if (_customTopic != null && _customTopic!.trim().isNotEmpty) {
+      raw1 = await AiService.ask('''
+You are a German language teacher. Your student is at level $levelHint.
+The student has specifically requested to practise this grammar topic: "${_customTopic!.trim()}".
+Write a 2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language.
+Return JSON only, no markdown, no extra text:
+{
+  "grammarTopic": "${_customTopic!.trim()}",
+  "grammarExplanation": "..."
+}
+''');
+    } else {
+      raw1 = await AiService.ask('''
 You are a German language teacher. Your student is at level $levelHint.
 $excludeBlock
 Choose ONE grammar topic appropriate for this level and explain it.
@@ -915,8 +1011,10 @@ Return JSON only, no markdown, no extra text:
   "grammarExplanation": "2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language"
 }
 ''');
+    }
+
     final json1 = _parseJson(raw1);
-    final grammarTopic = json1['grammarTopic'] as String? ?? '';
+    final grammarTopic       = json1['grammarTopic']       as String? ?? '';
     final grammarExplanation = json1['grammarExplanation'] as String? ?? '';
 
     // ── Step 2: story ────────────────────────────────────────────────────
@@ -986,9 +1084,25 @@ Return JSON only, no markdown, no extra text:
     );
 
     await GrammarHistoryService.add(lesson);
-    await DailyLessonCache.save(lesson);
+    // Only cache AI-chosen lessons so the user can repeat a custom topic later.
+    if (_customTopic == null) await DailyLessonCache.save(lesson);
     return lesson;
   }
+
+  // ── topic picker ─────────────────────────────────────────────────────────
+
+  Future<String?> _openTopicPicker() {
+    return showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppTokens.bgCard,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _GrammarPickerSheet(level: _level ?? GermanLevel.a1),
+    );
+  }
+
+  // ── helpers ───────────────────────────────────────────────────────────────
 
   Future<void> _onLevelSelected(GermanLevel level) async {
     await UserLevelService.save(level);
@@ -1088,7 +1202,7 @@ Return JSON only, no markdown, no extra text:
     );
   }
 
-  // ── Build ────────────────────────────────────────────────────────────────
+  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -1126,6 +1240,22 @@ Return JSON only, no markdown, no extra text:
         ),
         actions: [
           if (!_loading) ...[
+            // ── Choose grammar topic ──────────────────────────────────────
+            IconButton(
+              icon: const Icon(Icons.edit_note_rounded, color: AppTokens.textSecondary, size: 22),
+              tooltip: 'Choose grammar topic',
+              onPressed: () async {
+                final picked = await _openTopicPicker();
+                if (picked == null) return; // dismissed
+                if (picked.isEmpty) {
+                  // "AI decides"
+                  setState(() => _customTopic = null);
+                } else {
+                  setState(() => _customTopic = picked);
+                }
+                await _load(forceRefresh: true);
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.tune_rounded, color: AppTokens.textSecondary, size: 20),
               tooltip: 'Change level',
@@ -1249,11 +1379,10 @@ Return JSON only, no markdown, no extra text:
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _DateBadge(level: _level),
+          _DateBadge(level: _level, customTopic: _customTopic),
           const SizedBox(height: 20),
           _SectionHeader(icon: Icons.school_rounded, iconColor: AppTokens.teal, label: "Today's Grammar"),
           const SizedBox(height: 10),
-          // ── Grammar card — now with "Explain" button ───────────────────
           _GrammarCard(lesson: lesson, onExplain: _openGrammarExplain),
           const SizedBox(height: 24),
           _SectionHeader(icon: Icons.auto_stories_rounded, iconColor: AppTokens.accent, label: 'Story Phrase'),
@@ -1467,8 +1596,9 @@ class _LevelPickerSheet extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _DateBadge extends StatelessWidget {
-  const _DateBadge({this.level});
+  const _DateBadge({this.level, this.customTopic});
   final GermanLevel? level;
+  final String? customTopic;
 
   @override
   Widget build(BuildContext context) {
@@ -1494,6 +1624,27 @@ class _DateBadge extends StatelessWidget {
             ],
           ),
         ),
+        // Show a badge when a custom topic is active
+        if (customTopic != null && customTopic!.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: AppTokens.teal.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppTokens.teal.withOpacity(0.3)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.edit_note_rounded, size: 12, color: AppTokens.teal),
+                const SizedBox(width: 5),
+                const Text('Custom topic',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.teal)),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1522,7 +1673,7 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-// ── Grammar card — updated with Explain button ───────────────────────────────
+// ── Grammar card ─────────────────────────────────────────────────────────────
 
 class _GrammarCard extends StatelessWidget {
   const _GrammarCard({required this.lesson, required this.onExplain});
@@ -1541,7 +1692,6 @@ class _GrammarCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row with topic name
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1562,7 +1712,6 @@ class _GrammarCard extends StatelessWidget {
               ],
             ),
           ),
-          // Short explanation
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Text(
@@ -1571,7 +1720,6 @@ class _GrammarCard extends StatelessWidget {
               textDirection: TextDirection.rtl,
             ),
           ),
-          // Divider + Explain button
           Container(height: 1, color: AppTokens.teal.withOpacity(0.12)),
           InkWell(
             onTap: onExplain,
@@ -1977,6 +2125,366 @@ class _HistoryEntryTile extends StatelessWidget {
             ],
           ],
         ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Grammar Picker Bottom Sheet
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _GrammarPickerSheet extends StatefulWidget {
+  const _GrammarPickerSheet({required this.level});
+  final GermanLevel level;
+
+  @override
+  State<_GrammarPickerSheet> createState() => _GrammarPickerSheetState();
+}
+
+class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  final TextEditingController _textCtrl = TextEditingController();
+  String? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  List<String> get _topics =>
+      _kTopicsByLevel[widget.level.name] ?? _kTopicsByLevel['a1']!;
+
+  void _confirm(String topic) => Navigator.pop(context, topic);
+  void _letAiDecide() => Navigator.pop(context, '');
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      initialChildSize: 0.72,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      expand: false,
+      builder: (_, scrollCtrl) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Handle ───────────────────────────────────────────────────
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                width: 36, height: 4,
+                decoration: BoxDecoration(
+                    color: AppTokens.border,
+                    borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // ── Title row ────────────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: AppTokens.accent.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.edit_note_rounded,
+                        size: 18, color: AppTokens.accent),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Choose a Grammar Topic',
+                            style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppTokens.textPrimary)),
+                        Text('Or let the AI pick for you',
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: AppTokens.textSecondary)),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: widget.level.color.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: widget.level.color.withOpacity(0.4)),
+                    ),
+                    child: Text(widget.level.label,
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: widget.level.color)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // ── Tabs ─────────────────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppTokens.bgElevated,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTokens.border),
+                ),
+                child: TabBar(
+                  controller: _tabs,
+                  indicator: BoxDecoration(
+                    color: AppTokens.accent.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: AppTokens.accent.withOpacity(0.4)),
+                  ),
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  dividerColor: Colors.transparent,
+                  labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  unselectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                  labelColor: AppTokens.accent,
+                  unselectedLabelColor: AppTokens.textSecondary,
+                  tabs: const [
+                    Tab(text: '📋  Topic List'),
+                    Tab(text: '✏️  Custom Input'),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // ── Tab views ────────────────────────────────────────────────
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                children: [
+                  // ── Tab 1: curated list ─────────────────────────────
+                  ListView.separated(
+                    controller: scrollCtrl,
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                    itemCount: _topics.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final topic = _topics[i];
+                      final isSelected = _selected == topic;
+                      return GestureDetector(
+                        onTap: () => setState(() => _selected = topic),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppTokens.accent.withOpacity(0.1)
+                                : AppTokens.bgElevated,
+                            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                            border: Border.all(
+                              color: isSelected
+                                  ? AppTokens.accent.withOpacity(0.5)
+                                  : AppTokens.border,
+                              width: isSelected ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 22, height: 22,
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? AppTokens.accent.withOpacity(0.15)
+                                      : AppTokens.bgCard,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? AppTokens.accent.withOpacity(0.5)
+                                        : AppTokens.border,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: isSelected
+                                    ? const Icon(Icons.check_rounded,
+                                        size: 13, color: AppTokens.accent)
+                                    : Text('${i + 1}',
+                                        style: const TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTokens.textMuted)),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(topic,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isSelected
+                                          ? AppTokens.textPrimary
+                                          : AppTokens.textSecondary,
+                                    )),
+                              ),
+                              if (isSelected)
+                                const Icon(Icons.arrow_forward_ios_rounded,
+                                    size: 12, color: AppTokens.accent),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // ── Tab 2: custom text input ────────────────────────
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Type any grammar topic you want to practise:',
+                          style: TextStyle(fontSize: 13, color: AppTokens.textSecondary),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _textCtrl,
+                          style: const TextStyle(fontSize: 15, color: AppTokens.textPrimary),
+                          decoration: InputDecoration(
+                            hintText: 'e.g. Konjunktiv II, Passiv, Relativsätze…',
+                            hintStyle: const TextStyle(color: AppTokens.textMuted, fontSize: 14),
+                            filled: true,
+                            fillColor: AppTokens.bgElevated,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                              borderSide: BorderSide(color: AppTokens.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                              borderSide: BorderSide(color: AppTokens.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                              borderSide: const BorderSide(color: AppTokens.accent, width: 1.5),
+                            ),
+                            prefixIcon: const Icon(Icons.edit_rounded,
+                                size: 18, color: AppTokens.textMuted),
+                          ),
+                          onChanged: (_) => setState(() {}),
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (v) {
+                            if (v.trim().isNotEmpty) _confirm(v.trim());
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        const Text('Quick ideas:',
+                            style: TextStyle(fontSize: 12, color: AppTokens.textMuted)),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6, runSpacing: 6,
+                          children: _topics.take(5).map((t) {
+                            return GestureDetector(
+                              onTap: () {
+                                _textCtrl.text = t;
+                                setState(() {});
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: AppTokens.bgElevated,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: AppTokens.border),
+                                ),
+                                child: Text(t,
+                                    style: const TextStyle(
+                                        fontSize: 11, color: AppTokens.textSecondary)),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // ── Bottom action row ─────────────────────────────────────────
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              decoration: BoxDecoration(
+                color: AppTokens.bgCard,
+                border: Border(top: BorderSide(color: AppTokens.border)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _letAiDecide,
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 15),
+                      label: const Text('AI decides'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTokens.textSecondary,
+                        side: BorderSide(color: AppTokens.border),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([_tabs, _textCtrl]),
+                      builder: (_, __) {
+                        final isListTab = _tabs.index == 0;
+                        final canConfirm = isListTab
+                            ? _selected != null
+                            : _textCtrl.text.trim().isNotEmpty;
+                        final topic = isListTab
+                            ? (_selected ?? '')
+                            : _textCtrl.text.trim();
+
+                        return ElevatedButton.icon(
+                          onPressed: canConfirm ? () => _confirm(topic) : null,
+                          icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                          label: const Text('Generate Lesson'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTokens.accent,
+                            disabledBackgroundColor: AppTokens.accent.withOpacity(0.25),
+                            foregroundColor: Colors.white,
+                            disabledForegroundColor: Colors.white.withOpacity(0.4),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                            elevation: 0,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

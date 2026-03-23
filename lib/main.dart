@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/daily_lesson_screen.dart';
 import 'package:ramotrainer/gemini_settings_screen.dart';
@@ -11,6 +12,7 @@ import 'package:ramotrainer/mainpagewidgetssection2.dart';
 import 'package:ramotrainer/phrase_chat_screen.dart';
 import 'package:ramotrainer/phrase_generator_screen.dart';
 import 'package:ramotrainer/serverstatus.dart';
+import 'package:ramotrainer/youtube_trainer_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'conversation_screen.dart';
@@ -21,7 +23,9 @@ import 'phrase_explain_screen.dart';
 // Entry point
 // ─────────────────────────────────────────────────────────────────────────────
 
-void main() => runApp(const PhraseTrainerApp());
+void main(){ 
+  MediaKit.ensureInitialized();
+  runApp(const PhraseTrainerApp()); }
 
 enum PlayerSource { saved, history }
 
@@ -269,7 +273,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
+  void _openYoutubeTrainerScreen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => YoutubeTrainerScreen(),
+      ),
+    );
+  }
   Future<void> _saveSentenceCount(int? val) async {
     final prefs = await SharedPreferences.getInstance();
     if (val == null) {
@@ -628,6 +639,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: Icons.play_arrow_rounded,
                 color: AppTokens.accent,
                 onPressed: hasPhrase ? _startTraining : null,
+              ),
+                            const SizedBox(height: 10),
+              PrimaryActionButton(
+                label: 'Youtube Trainer',
+                icon: Icons.smart_display_rounded,
+                color: AppTokens.teal,
+                onPressed: _openYoutubeTrainerScreen,
+                outlined: true,
               ),
               const SizedBox(height: 10),
               PrimaryActionButton(
