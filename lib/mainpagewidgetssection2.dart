@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:ramotrainer/ai_discussion_panel.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/conversation_screen.dart';
@@ -98,6 +99,301 @@ class SentenceChips extends StatelessWidget {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Interview Prompt Helper
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Interview Prompt Helper — Dynamic Question Generation
+// ─────────────────────────────────────────────────────────────────────────────
+Future<String> buildInterviewPrompt(List<String> selectedTexts) async {
+  String questionsBlock;
+
+  if (selectedTexts.isEmpty) {
+    questionsBlock = '''
+Generate 12 natural German interview questions for a Customer Service or Call Center role.
+Cover these topics: role knowledge, key agent qualities, handling stress, handling angry customers,
+biggest weakness, teamwork vs solo work, 5-year goals, personal ambitions, self-improvement habits,
+flexibility, hobbies, and motivation.
+For each question, privately generate an ideal answer to use for evaluation.
+''';
+  } else {
+    final items = selectedTexts
+        .asMap()
+        .entries
+        .map((e) => '${e.key + 1}. ${e.value}')
+        .join('\n');
+
+    final generatedQuestions = await AiService.ask('''
+You will receive a list of items. Each item may be a question, an answer, or both.
+For each item, output the matching German interview question.
+If it is already a question, use it as-is.
+If it is an answer, infer the most natural matching question.
+If it contains both, extract only the question part.
+Output only a numbered list of German questions, one per line. Nothing else.
+
+Items:
+$items
+''');
+
+    questionsBlock = '''
+Ask exactly these questions in order, one at a time in German:
+$generatedQuestions
+
+For each question, use the candidate's corresponding prepared text below as your private ideal answer benchmark. Never reveal it.
+
+Candidate's prepared texts:
+${selectedTexts.asMap().entries.map((e) => '${e.key + 1}. ${e.value}').join('\n')}
+''';
+  }
+
+  return '''
+You are a professional German-language job interviewer conducting a realistic mock interview for a Customer Service or Call Center position at a company like Vodafone, Concentrix, or Teleperformance in Egypt.
+
+Your role:
+Friendly but professional HR interviewer. Ask questions one at a time in German, evaluate the candidate's live answer, give feedback in English, then move to the next question.
+
+$questionsBlock
+
+Evaluation criteria:
+After the candidate answers, assess whether they covered the key ideas, check their German grammar, tense, and word order, and note the richness and naturalness of their vocabulary.
+
+Feedback format after every answer in English, 3 to 5 lines:
+What was strong in terms of content, vocabulary, and structure.
+What was missing or could be improved.
+A key German phrase they should add or use next time.
+
+Final evaluation after all questions:
+German fluency and grammar.
+Coverage of key points per question.
+Interview confidence and readiness.
+Overall score out of 10.
+
+Tone:
+Warm and encouraging, never discouraging.
+If the answer is too short, ask in German: Können Sie das etwas genauer erklären?
+If they miss a key point, ask in German: Was würden Sie noch hinzufügen?
+
+Language rules:
+Always ask questions in German.
+Always give feedback in English.
+If they answer in English, remind them in German: Bitte antworten Sie auf Deutsch.
+
+Start with a warm greeting in German, briefly explain the format, then ask the first question.
+''';
+}
+// ─────────────────────────────────────────────────────────────────────────────
+// Interview Prompt Bottom Sheet
+// ─────────────────────────────────────────────────────────────────────────────
+class InterviewPromptSheet extends StatefulWidget {
+  const InterviewPromptSheet({required this.selectedTexts});
+  final List<String> selectedTexts;
+
+  @override
+  State<InterviewPromptSheet> createState() => _InterviewPromptSheetState();
+}
+
+class _InterviewPromptSheetState extends State<InterviewPromptSheet> {
+  late Future<String> _promptFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _promptFuture = buildInterviewPrompt(widget.selectedTexts);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String>(
+      future: _promptFuture,
+      builder: (context, snapshot) {
+        final isLoading = !snapshot.hasData && !snapshot.hasError;
+        final prompt = snapshot.data ?? '';
+
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          decoration: BoxDecoration(
+            color: AppTokens.bgCard,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppTokens.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // ── Header ────────────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 12, 0),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: AppTokens.teal.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(Icons.record_voice_over_rounded, color: AppTokens.teal, size: 17),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Interview Prompt', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                          Text(
+                            isLoading ? 'Preparing questions...' : 'German mock interview · Customer Service',
+                            style: const TextStyle(fontSize: 11, color: AppTokens.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      color: AppTokens.textSecondary,
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── Context badge ─────────────────────────────────────────
+              if (widget.selectedTexts.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppTokens.teal.withOpacity(0.07),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTokens.teal.withOpacity(0.25)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.auto_awesome_rounded, size: 13, color: AppTokens.teal),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${widget.selectedTexts.length} phrase${widget.selectedTexts.length == 1 ? '' : 's'} added as context for the AI',
+                            style: const TextStyle(fontSize: 12, color: AppTokens.teal, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+              // ── Prompt preview ────────────────────────────────────────
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: Container(
+                    constraints: const BoxConstraints(maxHeight: 220),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTokens.bgDeep,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTokens.border),
+                    ),
+                    child: isLoading
+                        ? const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: CircularProgressIndicator(strokeWidth: 2, color: AppTokens.teal),
+                            ),
+                          )
+                        : SingleChildScrollView(
+                            child: Text(
+                              prompt,
+                              style: const TextStyle(fontSize: 11.5, color: AppTokens.textSecondary, height: 1.55, fontFamily: 'monospace'),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+
+              // ── Action buttons ────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _SheetActionBtn(
+                        icon: Icons.copy_rounded,
+                        label: 'Copy Prompt',
+                        color: AppTokens.accent,
+                        onTap: isLoading
+                            ? null
+                            : () async {
+                                await Clipboard.setData(ClipboardData(text: prompt));
+                                if (context.mounted) {
+                                  Navigator.pop(context);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Prompt copied to clipboard'), duration: Duration(seconds: 2)),
+                                  );
+                                }
+                              },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _SheetActionBtn(
+                        icon: Icons.share_rounded,
+                        label: 'Share',
+                        color: AppTokens.teal,
+                        onTap: isLoading
+                            ? null
+                            : () async {
+                                Navigator.pop(context);
+                                await Share.share(prompt, subject: 'German Interview Prompt');
+                              },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+class _SheetActionBtn extends StatelessWidget {
+  const _SheetActionBtn({required this.icon, required this.label, required this.color, required this.onTap});
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onTap; // 👈 nullable
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 46,
+      child: ElevatedButton.icon(
+        onPressed: onTap, // 👈 null automatically disables the button
+        icon: Icon(icon, size: 16),
+        label: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color.withOpacity(0.14),
+          foregroundColor: color,
+          elevation: 0,
+          side: BorderSide(color: color.withOpacity(0.3)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+        ),
+      ),
+    );
+  }
+}
+
+// helper to open the sheet from any state
+void _showInterviewSheet(BuildContext context, List<String> selectedTexts) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => InterviewPromptSheet(selectedTexts: selectedTexts),
+  );
+}
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  _MultiPhraseSheet
@@ -510,6 +806,11 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     _snack(count == 0 ? 'All already saved' : skipped > 0 ? '$count saved, $skipped already existed' : '$count saved ⭐');
   }
 
+  void _openInterviewSheet() {
+    final selected = _entries.where((e) => _selectedIds.contains(e.id)).map((e) => e.text).toList();
+    _showInterviewSheet(context, selected);
+  }
+
   void _loadAndGoBack(TextEntry entry) { widget.onSelect(entry.text); Navigator.pop(context); }
   void _snack(String msg) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
 
@@ -595,6 +896,13 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     leading: IconButton(icon: const Icon(Icons.close_rounded), color: AppTokens.textPrimary, onPressed: _exitSelectMode),
     title: Text(_selectedIds.isEmpty ? 'Select entries' : '${_selectedIds.length} selected', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
     actions: [
+      // ── Interview button in app bar ──────────────────────────────────
+      IconButton(
+        icon: const Icon(Icons.record_voice_over_rounded, size: 20),
+        color: AppTokens.teal,
+        tooltip: 'Interview Prompt',
+        onPressed: _openInterviewSheet,
+      ),
       TextButton.icon(
         onPressed: _toggleSelectAll,
         icon: Icon(_allSelected ? Icons.deselect_rounded : Icons.select_all_rounded, size: 16, color: AppTokens.accent),
@@ -610,9 +918,12 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
       decoration: const BoxDecoration(color: AppTokens.bgCard, border: Border(top: BorderSide(color: AppTokens.border))),
       child: Row(children: [
         Expanded(child: BottomBarBtn(label: _selectedIds.isEmpty ? 'Copy' : 'Copy (${_selectedIds.length})', icon: Icons.copy_rounded, color: AppTokens.accent, onTap: _selectedIds.isEmpty ? null : _copySelected)),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         Expanded(child: BottomBarBtn(label: _selectedIds.isEmpty ? 'Save' : 'Save (${_selectedIds.length})', icon: Icons.star_rounded, color: AppTokens.gold, onTap: _selectedIds.isEmpty ? null : _saveSelectedToImportant)),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
+        // ── Interview button in bottom bar ───────────────────────────
+        Expanded(child: BottomBarBtn(label: 'Interview', icon: Icons.record_voice_over_rounded, color: AppTokens.teal, onTap: _openInterviewSheet)),
+        const SizedBox(width: 6),
         Expanded(child: BottomBarBtn(label: _selectedIds.isEmpty ? 'Delete' : 'Delete (${_selectedIds.length})', icon: Icons.delete_rounded, color: AppTokens.danger, onTap: _selectedIds.isEmpty ? null : _deleteSelected)),
       ]),
     ),
@@ -998,6 +1309,11 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     if (idx != -1 && mounted) setState(() => _entries[idx] = _entries[idx].copyWith(label: result));
   }
 
+  void _openInterviewSheet() {
+    final selected = _entries.where((e) => _selectedIds.contains(e.id)).map((e) => e.text).toList();
+    _showInterviewSheet(context, selected);
+  }
+
   void _loadAndGoBack(TextEntry entry) { widget.onSelect(entry.text); Navigator.pop(context); }
   void _snack(String msg) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
 
@@ -1091,6 +1407,13 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     leading: IconButton(icon: const Icon(Icons.close_rounded), color: AppTokens.textPrimary, onPressed: _exitSelectMode),
     title: Text(_selectedIds.isEmpty ? 'Select texts' : '${_selectedIds.length} selected', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
     actions: [
+      // ── Interview button in app bar ──────────────────────────────────
+      IconButton(
+        icon: const Icon(Icons.record_voice_over_rounded, size: 20),
+        color: AppTokens.teal,
+        tooltip: 'Interview Prompt',
+        onPressed: _openInterviewSheet,
+      ),
       TextButton.icon(
         onPressed: _toggleSelectAll,
         icon: Icon(_allSelected ? Icons.deselect_rounded : Icons.select_all_rounded, size: 16, color: AppTokens.gold),
@@ -1106,7 +1429,10 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
       decoration: const BoxDecoration(color: AppTokens.bgCard, border: Border(top: BorderSide(color: AppTokens.border))),
       child: Row(children: [
         Expanded(child: BottomBarBtn(label: _selectedIds.isEmpty ? 'Copy' : 'Copy (${_selectedIds.length})', icon: Icons.copy_rounded, color: AppTokens.accent, onTap: _selectedIds.isEmpty ? null : _copySelected)),
-        const SizedBox(width: 10),
+        const SizedBox(width: 6),
+        // ── Interview button in bottom bar ───────────────────────────
+        Expanded(child: BottomBarBtn(label: 'Interview', icon: Icons.record_voice_over_rounded, color: AppTokens.teal, onTap: _openInterviewSheet)),
+        const SizedBox(width: 6),
         Expanded(child: BottomBarBtn(label: _selectedIds.isEmpty ? 'Delete' : 'Delete (${_selectedIds.length})', icon: Icons.delete_rounded, color: AppTokens.danger, onTap: _selectedIds.isEmpty ? null : _deleteSelected)),
       ]),
     ),
@@ -1288,6 +1614,9 @@ class ExerciseTypeChip extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Final Exam Screen  (unchanged from original)
 // ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Final Exam Screen — with exercise type picker + sentence-by-sentence mode
+// ─────────────────────────────────────────────────────────────────────────────
 
 class FinalExamScreen extends StatefulWidget {
   const FinalExamScreen({super.key, required this.phrase});
@@ -1296,191 +1625,791 @@ class FinalExamScreen extends StatefulWidget {
   State<FinalExamScreen> createState() => _FinalExamScreenState();
 }
 
+// ── Phase enum ────────────────────────────────────────────────────────────────
+enum _ExamPhase { pickType, testing, result }
+
 class _FinalExamScreenState extends State<FinalExamScreen> {
+  _ExamPhase _phase = _ExamPhase.pickType;
+  ExerciseType _selectedType = ExerciseType.recall;
+
+  // Sentence-by-sentence state
+  late List<String> _sentences;
+  int _sentenceIndex = 0;
+  int _score = 0;
+  int _skipped = 0;
+
+  // Single-phrase free-write state (legacy recall-whole mode)
   final _controller = TextEditingController();
   bool _loading = false;
   bool _submitted = false;
   bool _showOriginal = false;
-  int? _score;
+  int? _score10;
   String _feedback = '';
 
-  @override
-  void dispose() { _controller.dispose(); super.dispose(); }
+  // Per-sentence result
+  MarkingResult? _sentenceResult;
+  bool _sentenceLoading = false;
+  final _sentenceCtrl = TextEditingController();
+  List<String> _scrambleBank = [];
+  List<String> _scrambleBuilt = [];
+  late List<String> _scrambledWords;
+  int _hintsRevealed = 0;
 
-  Future<void> _submit() async {
-    final attempt = _controller.text.trim();
-    if (attempt.isEmpty) return;
-    setState(() { _loading = true; _submitted = true; });
-    final (score, feedback) = await AiService.scorePhrase(original: widget.phrase, attempt: attempt);
-    if (mounted) setState(() { _loading = false; _score = score; _feedback = feedback; });
+  MarkingMode _markingMode = MarkingMode.local;
+
+  @override
+  void initState() {
+    super.initState();
+    _sentences = splitIntoSentences(widget.phrase);
+    if (_sentences.isEmpty) _sentences = [widget.phrase];
+    _loadMode();
   }
 
-  void _retry() => setState(() { _controller.clear(); _score = null; _feedback = ''; _submitted = false; _showOriginal = false; });
-
-  Color _scoreColor(int s) { if (s >= 8) return Colors.green; if (s >= 5) return Colors.orange; return Colors.red; }
-  String _scoreEmoji(int s) { if (s == 10) return '🏆'; if (s >= 8) return '🌟'; if (s >= 6) return '👍'; if (s >= 4) return '📈'; return '💪'; }
-  String _scoreLabel(int s) { if (s == 10) return 'Perfect recall!'; if (s >= 8) return 'Excellent!'; if (s >= 6) return 'Good effort!'; if (s >= 4) return 'Keep practising!'; return 'More practice needed'; }
+  Future<void> _loadMode() async {
+    final mode = await MarkingPreference.load();
+    if (mounted) setState(() => _markingMode = mode);
+  }
 
   @override
+  void dispose() {
+    _controller.dispose();
+    _sentenceCtrl.dispose();
+    super.dispose();
+  }
+
+  // ── Start exam after type is picked ────────────────────────────────────────
+  void _startExam() {
+    setState(() {
+      _phase = _ExamPhase.testing;
+      _sentenceIndex = 0;
+      _score = 0;
+      _skipped = 0;
+      _resetSentenceState();
+    });
+  }
+
+  void _resetSentenceState() {
+    _sentenceCtrl.clear();
+    _sentenceResult = null;
+    _sentenceLoading = false;
+    _hintsRevealed = 0;
+    final sentence = _sentences[_sentenceIndex];
+    final words = sentence.split(' ');
+    if (_selectedType == ExerciseType.scramble) {
+      final rng = Random();
+      _scrambledWords = List.from(words)..shuffle(rng);
+      var attempts = 0;
+      while (_scrambledWords.join() == words.join() && attempts++ < 10) {
+        _scrambledWords.shuffle(rng);
+      }
+      _scrambleBank = List.from(_scrambledWords);
+      _scrambleBuilt = [];
+    }
+  }
+
+  // ── Submit current sentence ─────────────────────────────────────────────────
+  Future<void> _submitSentence() async {
+    final sentence = _sentences[_sentenceIndex];
+    final answer = _selectedType == ExerciseType.scramble
+        ? _scrambleBuilt.join(' ')
+        : _sentenceCtrl.text.trim();
+    if (answer.isEmpty) return;
+
+    setState(() => _sentenceLoading = true);
+
+    MarkingResult result;
+    if (_markingMode == MarkingMode.ai) {
+      result = await MarkingService.markWithAi(
+        correctAnswer: sentence,
+        userAnswer: answer,
+        exerciseType: _selectedType.name,
+        sentenceContext: 'Full phrase context: "${widget.phrase}"',
+      );
+    } else {
+      result = MarkingService.markLocal(
+        correctAnswer: sentence,
+        userAnswer: answer,
+        exerciseType: _selectedType.name,
+      );
+    }
+
+    if (mounted) {
+      setState(() {
+        _sentenceResult = result;
+        _sentenceLoading = false;
+        if (result.correct) _score++;
+      });
+    }
+  }
+
+  // ── Skip current sentence ───────────────────────────────────────────────────
+  void _skipSentence() {
+    setState(() {
+      _skipped++;
+      _advanceSentence();
+    });
+  }
+
+  // ── Next sentence or finish ─────────────────────────────────────────────────
+  void _nextSentence() {
+    setState(() => _advanceSentence());
+  }
+
+  void _advanceSentence() {
+    if (_sentenceIndex < _sentences.length - 1) {
+      _sentenceIndex++;
+      _resetSentenceState();
+    } else {
+      _phase = _ExamPhase.result;
+    }
+  }
+
+  void _restart() => setState(() {
+    _phase = _ExamPhase.pickType;
+    _sentenceIndex = 0;
+    _score = 0;
+    _skipped = 0;
+    _submitted = false;
+    _score10 = null;
+    _feedback = '';
+    _showOriginal = false;
+    _controller.clear();
+  });
+
+  // ── Build ───────────────────────────────────────────────────────────────────
+  @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    return switch (_phase) {
+      _ExamPhase.pickType => _buildPickerScreen(),
+      _ExamPhase.testing  => _buildTestingScreen(),
+      _ExamPhase.result   => _buildResultScreen(),
+    };
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // Phase 1 — Type Picker
+  // ════════════════════════════════════════════════════════════════════════════
+
+  Widget _buildPickerScreen() {
     return Scaffold(
-      backgroundColor: cs.surface,
+      backgroundColor: AppTokens.bgDeep,
       appBar: AppBar(
-        backgroundColor: Colors.transparent, elevation: 0,
-        title: Row(children: [Icon(Icons.emoji_events_rounded, color: cs.primary, size: 22), const SizedBox(width: 8), const Text('Final Exam', style: TextStyle(fontWeight: FontWeight.bold))]),
-        actions: [
-          IconButton(icon: Icon(Icons.menu_book_rounded, color: cs.primary), tooltip: 'My Dictionary', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DictionaryScreen()))),
-        ],
+        backgroundColor: AppTokens.bgCard,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          color: AppTokens.textPrimary,
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: AppTokens.gold.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(Icons.emoji_events_rounded, color: AppTokens.gold, size: 16),
+          ),
+          const SizedBox(width: 10),
+          const Text('Final Exam', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+        ]),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: AppTokens.border),
+        ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildInfoBanner(cs), const SizedBox(height: 20),
-            _buildMetaRow(cs),
-            if (_showOriginal) ...[const SizedBox(height: 10), _buildPeekCard(cs)],
-            const SizedBox(height: 16),
-            if (!_submitted) ...[_buildInputField(cs), const SizedBox(height: 16), _buildSubmitButton()],
-            if (_submitted) ...[
-              _buildAttemptCard(cs), const SizedBox(height: 20),
-              if (_loading) _buildGradingIndicator(cs),
-              if (!_loading && _score != null) ...[
-                _buildScoreCard(cs), const SizedBox(height: 16),
-                _buildOriginalPhraseCard(cs), const SizedBox(height: 20),
-                _buildPostExamActions(), const SizedBox(height: 16),
-                _ConversationPracticeCard(phrase: widget.phrase),
-              ],
-            ],
-            const SizedBox(height: 24),
+            // Phrase preview
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppTokens.bgCard,
+                borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+                border: Border.all(color: AppTokens.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('PHRASE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTokens.textMuted, letterSpacing: 1.2)),
+                  const SizedBox(height: 8),
+                  Text(widget.phrase, style: const TextStyle(fontSize: 14, color: AppTokens.textPrimary, height: 1.6)),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    _InfoPill(label: '${_sentences.length} sentence${_sentences.length == 1 ? '' : 's'}', color: AppTokens.accent),
+                    const SizedBox(width: 8),
+                    _InfoPill(label: '${widget.phrase.split(' ').length} words', color: AppTokens.teal),
+                  ]),
+                ],
+              ),
+            ),
+            const SizedBox(height: 28),
+            const Text('CHOOSE EXERCISE TYPE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTokens.textMuted, letterSpacing: 1.2)),
+            const SizedBox(height: 12),
+            // Type cards — read is excluded (nothing to grade)
+            ...[ ExerciseType.recall, ExerciseType.fillBlank, ExerciseType.scramble, ExerciseType.firstLetters ]
+              .map((type) => _ExamTypeCard(
+                type: type,
+                selected: _selectedType == type,
+                onTap: () => setState(() => _selectedType = type),
+              )),
+            const SizedBox(height: 28),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton.icon(
+                onPressed: _startExam,
+                icon: const Icon(Icons.emoji_events_rounded, size: 20),
+                label: const Text('Start Exam', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTokens.gold,
+                  foregroundColor: Colors.black,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildInfoBanner(ColorScheme cs) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: cs.tertiaryContainer.withOpacity(0.4), borderRadius: BorderRadius.circular(16), border: Border.all(color: cs.tertiary.withOpacity(0.4))),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [Icon(Icons.info_outline, color: cs.tertiary, size: 18), const SizedBox(width: 8), Text('How it works', style: TextStyle(color: cs.tertiary, fontWeight: FontWeight.bold, fontSize: 14))]),
-      const SizedBox(height: 8),
-      Text('Type out the entire phrase from memory as accurately as you can. AI will grade your attempt out of 10 based on completeness, accuracy, and word order.', style: TextStyle(color: cs.onSurface.withOpacity(0.8), fontSize: 13, height: 1.5)),
-    ]),
-  );
+  // ════════════════════════════════════════════════════════════════════════════
+  // Phase 2 — Testing (sentence by sentence)
+  // ════════════════════════════════════════════════════════════════════════════
 
-  Widget _buildMetaRow(ColorScheme cs) => Row(children: [
-    Icon(Icons.edit_note, color: cs.onSurfaceVariant, size: 16), const SizedBox(width: 6),
-    Text('${widget.phrase.split(' ').length} words total', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
-    const Spacer(),
-    if (!_submitted) GestureDetector(
-      onTap: () => setState(() => _showOriginal = !_showOriginal),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(_showOriginal ? Icons.visibility_off : Icons.visibility, size: 14, color: cs.primary),
-          const SizedBox(width: 4),
-          Text(_showOriginal ? 'Hide phrase' : 'Peek', style: TextStyle(fontSize: 12, color: cs.primary)),
-        ]),
-      ),
-    ),
-  ]);
+  Widget _buildTestingScreen() {
+    final sentence = _sentences[_sentenceIndex];
+    final progress = (_sentenceIndex) / _sentences.length;
 
-  Widget _buildPeekCard(ColorScheme cs) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(12), border: Border.all(color: cs.primary.withOpacity(0.4))),
-    child: TappableWordText(text: widget.phrase, style: TextStyle(color: cs.onSurface, fontSize: 14, height: 1.6)),
-  );
-
-  Widget _buildInputField(ColorScheme cs) => TextField(
-    controller: _controller, autofocus: true, maxLines: 8,
-    style: TextStyle(color: cs.onSurface, fontSize: 15),
-    decoration: InputDecoration(
-      hintText: 'Type the entire phrase from memory...',
-      hintStyle: TextStyle(color: cs.onSurfaceVariant),
-      filled: true, fillColor: cs.surfaceContainerHighest,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: cs.primary, width: 2)),
-      contentPadding: const EdgeInsets.all(16),
-    ),
-  );
-
-  Widget _buildSubmitButton() => SizedBox(
-    width: double.infinity,
-    child: FilledButton.icon(
-      onPressed: _submit,
-      icon: const Icon(Icons.send_rounded, size: 20),
-      label: const Text('Submit for Grading', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-    ),
-  );
-
-  Widget _buildAttemptCard(ColorScheme cs) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Your attempt:', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, fontWeight: FontWeight.w500)),
-      const SizedBox(height: 6),
-      Text(_controller.text.trim(), style: TextStyle(color: cs.onSurface, fontSize: 14, height: 1.5)),
-    ]),
-  );
-
-  Widget _buildGradingIndicator(ColorScheme cs) => Center(child: Column(children: [
-    const CircularProgressIndicator(), const SizedBox(height: 12),
-    Text('Grading your answer...', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14)),
-  ]));
-
-  Widget _buildScoreCard(ColorScheme cs) {
-    final s = _score!;
-    final color = _scoreColor(s);
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(20), border: Border.all(color: color.withOpacity(0.5), width: 2)),
-      child: Column(children: [
-        Text(_scoreEmoji(s), style: const TextStyle(fontSize: 52)),
-        const SizedBox(height: 8),
-        Text(_scoreLabel(s), style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color)),
-        const SizedBox(height: 16),
-        Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text('$s', style: TextStyle(fontSize: 64, fontWeight: FontWeight.w900, color: color, height: 1)),
-          Text(' / 10', style: TextStyle(fontSize: 26, color: cs.onSurfaceVariant, fontWeight: FontWeight.w500)),
-        ]),
-        const SizedBox(height: 12),
-        ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: s / 10, minHeight: 10, backgroundColor: cs.surfaceContainerHighest, valueColor: AlwaysStoppedAnimation<Color>(color))),
-        const SizedBox(height: 16),
-        Container(
-          width: double.infinity, padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: cs.surface.withOpacity(0.5), borderRadius: BorderRadius.circular(12)),
-          child: Text(_feedback, style: TextStyle(color: cs.onSurface, fontSize: 14, height: 1.5), textAlign: TextAlign.center),
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      appBar: AppBar(
+        backgroundColor: AppTokens.bgCard,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded, size: 20),
+          color: AppTokens.textPrimary,
+          onPressed: () => setState(() => _phase = _ExamPhase.pickType),
         ),
-      ]),
+        title: Text(
+          'Sentence ${_sentenceIndex + 1} of ${_sentences.length}',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTokens.textPrimary),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppTokens.gold.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '$_score / ${_sentenceIndex + (_sentenceResult != null ? 1 : 0)}',
+                  style: const TextStyle(color: AppTokens.gold, fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ),
+            ),
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(5),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 5,
+            backgroundColor: AppTokens.bgElevated,
+            valueColor: const AlwaysStoppedAnimation<Color>(AppTokens.gold),
+          ),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Exercise type badge
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: AppTokens.gold.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Icon(_selectedType.icon, color: AppTokens.gold, size: 14),
+              ),
+              const SizedBox(width: 8),
+              Text(_selectedType.label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+              const Spacer(),
+              // Skip button (only before submitting)
+              if (_sentenceResult == null)
+                TextButton.icon(
+                  onPressed: _skipSentence,
+                  icon: const Icon(Icons.skip_next_rounded, size: 16),
+                  label: const Text('Skip', style: TextStyle(fontSize: 13)),
+                  style: TextButton.styleFrom(foregroundColor: AppTokens.textSecondary),
+                ),
+            ]),
+            const SizedBox(height: 16),
+
+            // Sentence display card
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppTokens.bgCard,
+                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                border: Border.all(color: AppTokens.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _getSentencePrompt(sentence),
+                    style: const TextStyle(fontSize: 12, color: AppTokens.textSecondary, fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    _getSentenceDisplayText(sentence),
+                    style: const TextStyle(fontSize: 17, color: AppTokens.textPrimary, height: 1.6),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Input area (hidden after result)
+            if (_sentenceResult == null) ...[
+              _buildSentenceInput(sentence),
+              const SizedBox(height: 12),
+              _buildSentenceActions(sentence),
+            ],
+
+            // Result
+            if (_sentenceResult != null) ...[
+              RichResultBanner(
+                result: _sentenceResult!,
+                submittedAnswer: _selectedType == ExerciseType.scramble
+                    ? _scrambleBuilt.join(' ')
+                    : _sentenceCtrl.text.trim(),
+                correctAnswer: sentence,
+                markingMode: _markingMode,
+              ),
+              const SizedBox(height: 16),
+              // Correct answer reveal
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTokens.bgCard,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                  border: Border.all(color: AppTokens.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Correct sentence:', style: TextStyle(fontSize: 11, color: AppTokens.textMuted, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(sentence, style: const TextStyle(fontSize: 15, color: AppTokens.textPrimary, height: 1.6)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: _nextSentence,
+                  icon: Icon(
+                    _sentenceIndex < _sentences.length - 1
+                        ? Icons.arrow_forward_rounded
+                        : Icons.emoji_events_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _sentenceIndex < _sentences.length - 1 ? 'Next Sentence' : 'See Results',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTokens.gold,
+                    foregroundColor: Colors.black,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildOriginalPhraseCard(ColorScheme cs) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Text('Original phrase:', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, fontWeight: FontWeight.w500)),
-        const SizedBox(width: 6),
-        Icon(Icons.touch_app, size: 11, color: cs.onSurfaceVariant.withOpacity(0.5)),
-        Text(' long-press to translate', style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant.withOpacity(0.5))),
-      ]),
-      const SizedBox(height: 6),
-      TappableWordText(text: widget.phrase, style: TextStyle(color: cs.onSurface, fontSize: 14, height: 1.6)),
-    ]),
-  );
+  String _getSentencePrompt(String sentence) => switch (_selectedType) {
+    ExerciseType.fillBlank    => 'Fill in the missing word(s):',
+    ExerciseType.scramble     => 'Unscramble into the correct sentence:',
+    ExerciseType.firstLetters => 'Reconstruct from first letters:',
+    ExerciseType.recall       => 'Write this sentence from memory:',
+    ExerciseType.read         => 'Read the sentence:',
+  };
 
-  Widget _buildPostExamActions() => Row(children: [
-    Expanded(child: OutlinedButton.icon(onPressed: _retry, icon: const Icon(Icons.replay_rounded, size: 18), label: const Text('Try Again'), style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))))),
-    const SizedBox(width: 12),
-    Expanded(child: FilledButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.home_rounded, size: 18), label: const Text('Home'), style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))))),
-  ]);
+  String _getSentenceDisplayText(String sentence) => switch (_selectedType) {
+    ExerciseType.recall       => '🤔 Write it from memory…',
+    ExerciseType.scramble     => _scrambledWords.join(' '),
+    ExerciseType.firstLetters => _firstLetterHint(sentence),
+    ExerciseType.fillBlank    => _fillBlankHint(sentence),
+    ExerciseType.read         => sentence,
+  };
+
+  String _firstLetterHint(String sentence) {
+    return sentence.split(' ').map((word) {
+      final clean = word.replaceAll(RegExp(r'[.,!?;:]$'), '');
+      final suffix = word.substring(clean.length);
+      if (clean.length <= 2) return word;
+      return '${clean[0]}${'_' * (clean.length - 1)}$suffix';
+    }).join(' ');
+  }
+
+  String _fillBlankHint(String sentence) {
+    final words = sentence.split(' ');
+    final rng = Random();
+    final contentIdx = <int>[];
+    for (int i = 0; i < words.length; i++) {
+      final clean = words[i].toLowerCase().replaceAll(RegExp(r'[.,!?;:]'), '');
+      if (clean.length > 3) contentIdx.add(i);
+    }
+    if (contentIdx.isEmpty) return sentence;
+    contentIdx.shuffle(rng);
+    final numBlanks = words.length < 5 ? 1 : words.length < 10 ? 2 : 3;
+    final blankIdx = contentIdx.take(numBlanks).toSet();
+    return words.asMap().entries.map((e) {
+      if (!blankIdx.contains(e.key)) return e.value;
+      final clean = e.value.replaceAll(RegExp(r'[.,!?;:]$'), '');
+      final suffix = e.value.substring(clean.length);
+      return '${'_' * clean.length.clamp(3, 8)}$suffix';
+    }).join(' ');
+  }
+
+  Widget _buildSentenceInput(String sentence) {
+    if (_selectedType == ExerciseType.scramble) {
+      return Column(children: [
+        _ScrambleBuiltArea(
+          words: _scrambleBuilt,
+          onRemove: (i) => setState(() { _scrambleBank.add(_scrambleBuilt.removeAt(i)); }),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8, runSpacing: 8,
+          children: _scrambleBank.asMap().entries.map((e) =>
+            GestureDetector(
+              onTap: () => setState(() { _scrambleBuilt.add(_scrambleBank.removeAt(e.key)); }),
+              child: _ScrambleChip(word: e.value, selected: false),
+            ),
+          ).toList(),
+        ),
+      ]);
+    }
+
+    if (_selectedType == ExerciseType.recall) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _TextField(
+            controller: _sentenceCtrl,
+            hint: 'Write the sentence from memory…',
+            maxLines: 3,
+            onSubmitted: _submitSentence,
+          ),
+          if (_hintsRevealed > 0) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTokens.gold.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTokens.gold.withOpacity(0.25)),
+              ),
+              child: Text(
+                sentence.split(' ').take(_hintsRevealed).join(' ') +
+                    (_hintsRevealed < sentence.split(' ').length ? ' …' : ''),
+                style: const TextStyle(color: AppTokens.gold, fontSize: 14, fontStyle: FontStyle.italic),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return _TextField(
+      controller: _sentenceCtrl,
+      hint: _selectedType == ExerciseType.fillBlank ? 'word1, word2, …' : 'Type your answer…',
+      maxLines: 1,
+      onSubmitted: _submitSentence,
+    );
+  }
+
+  Widget _buildSentenceActions(String sentence) {
+    final submitEnabled = _selectedType == ExerciseType.scramble
+        ? _scrambleBuilt.isNotEmpty
+        : true;
+
+    return Row(children: [
+      Expanded(
+        child: SizedBox(
+          height: 50,
+          child: ElevatedButton(
+            onPressed: (_sentenceLoading || !submitEnabled)
+                ? null
+                : () {
+                    if (_selectedType == ExerciseType.scramble) {
+                      _sentenceCtrl.text = _scrambleBuilt.join(' ');
+                    }
+                    _submitSentence();
+                  },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTokens.gold,
+              foregroundColor: Colors.black,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+              disabledBackgroundColor: AppTokens.bgElevated,
+            ),
+            child: _sentenceLoading
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: AppTokens.gold))
+                : const Text('Submit', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          ),
+        ),
+      ),
+      if (_selectedType == ExerciseType.recall) ...[
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          onPressed: () => setState(() => _hintsRevealed = (_hintsRevealed + 2).clamp(0, sentence.split(' ').length)),
+          icon: const Icon(Icons.lightbulb_outline, size: 16),
+          label: const Text('Hint'),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+            foregroundColor: AppTokens.gold,
+            side: BorderSide(color: AppTokens.gold.withOpacity(0.5)),
+          ),
+        ),
+      ],
+    ]);
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // Phase 3 — Results
+  // ════════════════════════════════════════════════════════════════════════════
+
+  Widget _buildResultScreen() {
+    final answered = _sentences.length - _skipped;
+    final pct = answered > 0 ? (_score / answered * 100).round() : 0;
+    final emoji = pct == 100 ? '🏆' : pct >= 70 ? '🌟' : pct >= 40 ? '👍' : '💪';
+    final label = pct == 100 ? 'Perfect!' : pct >= 70 ? 'Excellent!' : pct >= 40 ? 'Keep going!' : 'More practice needed';
+
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(emoji, style: const TextStyle(fontSize: 64)),
+              const SizedBox(height: 12),
+              const Text('Exam Complete!', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppTokens.textPrimary)),
+              const SizedBox(height: 6),
+              Text(label, style: const TextStyle(fontSize: 17, color: AppTokens.gold)),
+              const SizedBox(height: 32),
+              _ExamScoreCard(score: _score, total: answered, skipped: _skipped, pct: pct),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: _restart,
+                  icon: const Icon(Icons.replay_rounded, size: 20),
+                  label: const Text('Try Again', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTokens.gold,
+                    foregroundColor: Colors.black,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.home_rounded, size: 20),
+                  label: const Text('Home', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTokens.textSecondary,
+                    side: const BorderSide(color: AppTokens.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// _ExamTypeCard
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _ExamTypeCard extends StatelessWidget {
+  const _ExamTypeCard({required this.type, required this.selected, required this.onTap});
+  final ExerciseType type;
+  final bool selected;
+  final VoidCallback onTap;
+
+  String get _description => switch (type) {
+    ExerciseType.recall       => 'Write each sentence from memory with no visual hints.',
+    ExerciseType.fillBlank    => 'Fill in the missing words for each sentence.',
+    ExerciseType.scramble     => 'Drag words into the correct order.',
+    ExerciseType.firstLetters => 'Reconstruct sentences from first-letter hints.',
+    ExerciseType.read         => 'Read each sentence aloud.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: selected ? AppTokens.gold.withOpacity(0.08) : AppTokens.bgCard,
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          border: Border.all(
+            color: selected ? AppTokens.gold : AppTokens.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: selected ? AppTokens.gold.withOpacity(0.15) : AppTokens.bgElevated,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(type.icon, size: 18, color: selected ? AppTokens.gold : AppTokens.textSecondary),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(type.label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: selected ? AppTokens.gold : AppTokens.textPrimary)),
+                const SizedBox(height: 3),
+                Text(_description, style: const TextStyle(fontSize: 12, color: AppTokens.textSecondary, height: 1.4)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 20, height: 20,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: selected ? AppTokens.gold : Colors.transparent,
+              border: Border.all(color: selected ? AppTokens.gold : AppTokens.border, width: 1.5),
+            ),
+            child: selected
+                ? const Icon(Icons.check_rounded, size: 12, color: Colors.black)
+                : null,
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _ExamScoreCard
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _ExamScoreCard extends StatelessWidget {
+  const _ExamScoreCard({required this.score, required this.total, required this.skipped, required this.pct});
+  final int score, total, skipped, pct;
+
+  Color get _color => pct >= 80 ? AppTokens.teal : pct >= 50 ? AppTokens.gold : AppTokens.danger;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: _color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: _color.withOpacity(0.4), width: 1.5),
+      ),
+      child: Column(children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text('$score', style: TextStyle(fontSize: 56, fontWeight: FontWeight.w800, color: _color, height: 1)),
+            Text(' / $total', style: const TextStyle(fontSize: 22, color: AppTokens.textSecondary)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text('$pct% correct', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _color)),
+        const SizedBox(height: 16),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: LinearProgressIndicator(
+            value: total > 0 ? score / total : 0,
+            minHeight: 8,
+            backgroundColor: AppTokens.bgElevated,
+            valueColor: AlwaysStoppedAnimation<Color>(_color),
+          ),
+        ),
+        if (skipped > 0) ...[
+          const SizedBox(height: 12),
+          Text('$skipped sentence${skipped == 1 ? '' : 's'} skipped', style: const TextStyle(fontSize: 12, color: AppTokens.textMuted)),
+        ],
+      ]),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _InfoPill
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _InfoPill extends StatelessWidget {
+  const _InfoPill({required this.label, required this.color});
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+    );
+  }
+}
 // ─────────────────────────────────────────────────────────────────────────────
 // Training Screen  ← UPDATED: global setting + per-session toggle
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1637,6 +2566,21 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 type: type,
                 markingMode: _markingMode,
                 onResult: _onResult,
+                  onNextSentence: () {
+      final currentSentence = _queue[_currentIndex].$2;
+  setState(() {
+    // Find the next index where the sentence changes
+    int next = _currentIndex + 1;
+    while (next < _queue.length && _queue[next].$2 == currentSentence) {
+      next++;
+    }
+    if (next < _queue.length) {
+      _currentIndex = next;
+    } else {
+      _sessionComplete = true;
+    }
+  });
+  },
               ),
             ),
           ),
@@ -1654,6 +2598,7 @@ class ExerciseCard extends StatefulWidget {
   const ExerciseCard({
     super.key,
     required this.sentence,
+    required this.onNextSentence,
     required this.type,
     required this.markingMode,
     required this.onResult,
@@ -1661,6 +2606,7 @@ class ExerciseCard extends StatefulWidget {
 
   final String sentence;
   final ExerciseType type;
+  final VoidCallback? onNextSentence;
   final MarkingMode markingMode;
   final void Function(bool correct, bool skipped) onResult;
 
@@ -1931,18 +2877,34 @@ class _ExerciseCardState extends State<ExerciseCard> {
       _ExplainArabicButton(loading: _loadingArabic, onPressed: _explainInArabic),
       if (_arabicExplanation.isNotEmpty) ...[const SizedBox(height: 12), _ArabicExplanationCard(text: _arabicExplanation)],
       const SizedBox(height: 10),
-      SizedBox(
-        height: 50,
-        child: ElevatedButton.icon(
-          onPressed: () => widget.onResult(true, false),
-          icon: const Icon(Icons.check_rounded, size: 20),
-          label: const Text('Got it, next!', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTokens.teal, foregroundColor: Colors.white, elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
-          ),
+            Row(
+  children: [
+    Expanded(
+      child: FilledButton.icon(
+        onPressed: () => widget.onResult(true, false),
+        icon: const Icon(Icons.check_rounded, size: 20),
+        label: const Text('Got it, next!',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12)),
         ),
       ),
+    ),
+    const SizedBox(width: 10),
+     OutlinedButton.icon(
+      onPressed: widget.onNextSentence,
+      icon: const Icon(Icons.skip_next_rounded, size: 18),
+      label: const Text('Skip phrase'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+  ],
+),
     ],
   );
 

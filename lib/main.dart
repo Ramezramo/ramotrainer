@@ -567,7 +567,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
+void _showInterviewSheet(BuildContext context, List<String> selectedTexts) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => InterviewPromptSheet(selectedTexts: selectedTexts),
+  );
+}
   @override
   Widget build(BuildContext context) {
     // Always split the actual current text (updated after AI reshape via onCommit)
@@ -613,6 +620,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 onToggleSaved: _toggleSaved,
                 onExplain: _openExplain,
                 onAiDiscussion: _openAiDiscussion,
+                onAiInterviewPrompt: () {
+                  final phrase = _phraseController.text.trim();
+                  if (phrase.isEmpty) return;
+                  _showInterviewSheet(
+                    context,
+                    [phrase],
+                  );
+             
+                },
                 onCommit: _onPhraseCommitted,
                 playerTotal: _playerEntries.length,
                 playerIndex: _playerIndex,
@@ -818,6 +834,7 @@ class _PhraseEditorCard extends StatefulWidget {
     required this.onToggleSaved,
     required this.onExplain,
     required this.onAiDiscussion,
+    required this.onAiInterviewPrompt,
     required this.onCommit,
     required this.playerTotal,
     required this.playerIndex,
@@ -835,6 +852,8 @@ class _PhraseEditorCard extends StatefulWidget {
   final VoidCallback onToggleSaved;
   final VoidCallback onExplain;
   final VoidCallback onAiDiscussion;
+  final VoidCallback onAiInterviewPrompt;
+
   final ValueChanged<String> onCommit;
   final int playerTotal;
   final int playerIndex;
@@ -1121,6 +1140,12 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
             ),
           ),
                     const Spacer(),
+                            maunIconBtn(
+            icon: Icons.smart_toy_rounded,
+            color: AppTokens.teal,
+            onTap: widget.onAiInterviewPrompt,
+            tooltip: 'Interview with AI',
+          ),
           maunIconBtn(
             icon: Icons.chat_rounded,
             color: AppTokens.teal,
