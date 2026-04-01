@@ -1100,11 +1100,20 @@ class _ArabicToGermanCard extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(choice,
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: textColor)),
+// Replace your old Text(choice, ...) with this:
+TappableWordText(
+  text: choice,
+  // We use alignment to ensure the words stay centered if your button is centered
+  alignment: WrapAlignment.center, 
+  style: TextStyle(
+    fontSize: 18,
+    fontWeight: FontWeight.w600,
+    color: textColor,
+    // A height of 1.4 - 1.6 is usually best for tappable areas 
+    // to prevent fingers from hitting two lines at once.
+    height: 1.4, 
+  ),
+),
                     if (icon != null)
                       Icon(icon, color: textColor, size: 20),
                   ],

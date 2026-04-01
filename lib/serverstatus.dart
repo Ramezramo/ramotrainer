@@ -285,77 +285,77 @@ class _GeminiHostLabel extends StatelessWidget {
 
 class _TokenStrip extends StatelessWidget {
   const _TokenStrip({
+    super.key,
     required this.keyCount,
     required this.activeKeyPosition,
     required this.onSelectKey,
   });
 
-  /// Number of real API keys
   final int keyCount;
-
-  /// 0-based position of active key among real keys
   final int activeKeyPosition;
-
-  /// Called with 0-based key position (not raw index)
   final void Function(int keyPosition) onSelectKey;
 
   @override
   Widget build(BuildContext context) {
-    final visible = keyCount.clamp(1, 12);
+    // Max dots to show to prevent overflow
+    const int maxDots = 11;
+    
+    // Calculate which "page" of dots to show so the active key is always visible
+    final int startOffset = (activeKeyPosition ~/ maxDots) * maxDots;
+    final int visibleCount = (keyCount - startOffset).clamp(0, maxDots);
 
     return Container(
       margin: const EdgeInsets.only(top: 4),
-      padding:
-          const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: AppTokens.teal.withOpacity(0.06),
         borderRadius: BorderRadius.circular(AppTokens.radiusSm),
         border: Border.all(color: AppTokens.teal.withOpacity(0.18)),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Icon(Icons.swap_horiz_rounded,
-              size: 12, color: AppTokens.teal),
+          const Icon(
+            Icons.swap_horiz_rounded,
+            size: 14,
+            color: AppTokens.teal,
+          ),
           const SizedBox(width: 8),
           const Text(
             'Token rotation:',
             style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: AppTokens.teal,
-                letterSpacing: 0.2),
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: AppTokens.teal,
+              letterSpacing: 0.2,
+            ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
+          const SizedBox(width: 12),
+          Flexible(
             child: Row(
-              children: List.generate(visible, (i) {
-                final isActive = i == activeKeyPosition;
-                final isUsed = i < activeKeyPosition;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: GestureDetector(
-                    onTap: () => onSelectKey(i),
-                    child: Tooltip(
-                      message: 'Switch to key ${i + 1}',
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        width: isActive ? 18 : 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: isActive
-                              ? AppTokens.teal
-                              : isUsed
-                                  ? AppTokens.textMuted
-                                      .withOpacity(0.3)
-                                  : AppTokens.teal.withOpacity(0.25),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: isActive
-                                ? AppTokens.teal
-                                : Colors.transparent,
-                            width: 1,
-                          ),
-                        ),
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(visibleCount, (index) {
+                final int actualIndex = startOffset + index;
+                final bool isActive = actualIndex == activeKeyPosition;
+                final bool isUsed = actualIndex < activeKeyPosition;
+
+                return GestureDetector(
+                  onTap: () => onSelectKey(actualIndex),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 5),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOutCubic,
+                      width: isActive ? 18 : 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? AppTokens.teal
+                            : isUsed
+                                ? AppTokens.textMuted.withOpacity(0.2)
+                                : AppTokens.teal.withOpacity(0.25),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                     ),
                   ),
@@ -363,11 +363,17 @@ class _TokenStrip extends StatelessWidget {
               }),
             ),
           ),
-          if (keyCount > 12)
-            Text(
-              '+${keyCount - 12} more',
-              style: const TextStyle(
-                  fontSize: 10, color: AppTokens.textMuted),
+          if (keyCount > (startOffset + visibleCount))
+            Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: Text(
+                '+${keyCount - (startOffset + visibleCount)}more',
+                style: TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w500,
+                  color: AppTokens.textMuted.withOpacity(0.7),
+                ),
+              ),
             ),
         ],
       ),

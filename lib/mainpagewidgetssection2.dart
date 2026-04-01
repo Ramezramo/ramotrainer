@@ -1420,72 +1420,6 @@ class AppBarBtn extends StatelessWidget {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Primary action button
-// ─────────────────────────────────────────────────────────────────────────────
-
-class PrimaryActionButton extends StatelessWidget {
-  const PrimaryActionButton({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.onPressed,
-    this.outlined = false,
-  });
-  final String label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback? onPressed;
-  final bool outlined;
-
-  @override
-  Widget build(BuildContext context) {
-    final disabled = onPressed == null;
-    if (!outlined) {
-      return SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: ElevatedButton.icon(
-          onPressed: onPressed,
-          icon: Icon(icon, size: 20),
-          label: Text(
-            label,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: disabled ? AppTokens.bgElevated : color,
-            foregroundColor: disabled ? AppTokens.textMuted : Colors.white,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-            ),
-          ),
-        ),
-      );
-    }
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 20),
-        label: Text(
-          label,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: disabled ? AppTokens.textMuted : color,
-          side: BorderSide(
-            color: disabled ? AppTokens.border : color.withOpacity(0.5),
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Storage tile
@@ -4185,15 +4119,15 @@ class _ExerciseCardState extends State<ExerciseCard> {
                   height: 1.6,
                 ),
               )
-            : Text(
-                _displayText,
-                style: const TextStyle(
-                  fontSize: 18,
-                  color: AppTokens.textPrimary,
-                  height: 1.6,
-                  fontFamily: 'monospace',
-                ),
-              ),
+            :TappableWordText(
+  text: _displayText,
+  style: const TextStyle(
+    fontSize: 18,
+    color: AppTokens.textPrimary,
+    height: 1.6,
+    fontFamily: 'monospace', // Maintains the distinct monospaced look
+  ),
+),
       ],
     ),
   );
@@ -4658,7 +4592,7 @@ class _ExplainArabicButton extends StatelessWidget {
             )
           : const Icon(Icons.translate_rounded, size: 20),
       label: Text(
-        loading ? 'Generating explanation...' : 'Explain in Arabic 🇸🇦',
+        loading ? 'Generating explanation...' : 'Explain in Arabic 🇪🇬',
         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
       style: OutlinedButton.styleFrom(

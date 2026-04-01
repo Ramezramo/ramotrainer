@@ -1257,16 +1257,17 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     return -1;
   }
 
-  void _autoScrollToSubtitle(int idx) {
-    if (idx < 0 || !_subtitleScrollCtrl.hasClients) return;
-    final target = idx * _itemHeight;
-    _subtitleScrollCtrl.animateTo(
-      (target - 100)
-          .clamp(0.0, _subtitleScrollCtrl.position.maxScrollExtent),
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
-    );
-  }
+void _autoScrollToSubtitle(int idx) {
+  if (idx < 0 || !_subtitleScrollCtrl.hasClients) return;
+  final target = (idx * _itemHeight) - 
+      (_subtitleScrollCtrl.position.viewportDimension / 2) + 
+      (_itemHeight / 2);
+  _subtitleScrollCtrl.animateTo(
+    target.clamp(0.0, _subtitleScrollCtrl.position.maxScrollExtent),
+    duration: const Duration(milliseconds: 400),
+    curve: Curves.easeInOut,
+  );
+}
 
   void _seekToSubtitle(int idx) {
     if (_player == null) return;
@@ -1299,18 +1300,18 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     setState(() => _currentSubIndex = idx);
   }
 
-  void _onSwipeSubtitle(DragEndDetails details) {
-    if (details.primaryVelocity == null) return;
-    if (details.primaryVelocity! < -300) {
-      final next =
-          (_currentSubIndex + 1).clamp(0, widget.subtitles.length - 1);
-      _seekToSubtitle(next);
-    } else if (details.primaryVelocity! > 300) {
-      final prev =
-          (_currentSubIndex - 1).clamp(0, widget.subtitles.length - 1);
-      _seekToSubtitle(prev);
-    }
+void _onSwipeSubtitle(DragEndDetails details) {
+  if (details.primaryVelocity == null) return;
+  // Use last known valid index, fallback to 0
+  final base = _currentSubIndex >= 0 ? _currentSubIndex : 0;
+  if (details.primaryVelocity! < -300) {
+    final next = (base + 1).clamp(0, widget.subtitles.length - 1);
+    _seekToSubtitle(next);
+  } else if (details.primaryVelocity! > 300) {
+    final prev = (base - 1).clamp(0, widget.subtitles.length - 1);
+    _seekToSubtitle(prev);
   }
+}
 
   @override
   void dispose() {
@@ -1341,50 +1342,31 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
         child: Column(
           children: [
             GestureDetector(
-              onTap: _showControlsTemporarily,
+              onTap: _togglePlayPause,
               child: Stack(
-                children: [
-                  AspectRatio(
-                    aspectRatio: _initialized &&
-                            _player!.state.width != null &&
-                            _player!.state.height != null &&
-                            _player!.state.height! > 0
-                        ? _player!.state.width! / _player!.state.height!
-                        : 16 / 9,
-                    child: _initialized && _videoController != null
-                        ? Video(
-                            controller: _videoController!,
-                            controls: NoVideoControls,
-                          )
-                        : Container(
-                            color: Colors.black,
-                            child: const Center(
-                              child: CircularProgressIndicator(
-                                  color: AppTokens.accent),
-                            ),
-                          ),
-                  ),
-                  if (_initialized)
-                    Positioned.fill(
-                      child: AnimatedOpacity(
-                        opacity: _showControls ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 250),
-                        child: _ControlsOverlay(
-                          position: _position,
-                          duration: _duration,
-                          isPlaying: _isPlaying,
-                          onPlayPause: _togglePlayPause,
-                          onBack: () => Navigator.pop(context),
-                          onToggleSubs: () =>
-                              setState(() => _showSubtitles = !_showSubtitles),
-                          showSubtitles: _showSubtitles,
-                          formatDuration: _formatDuration,
-                          onSeek: (pos) => _player?.seek(pos),
-                        ),
-                      ),
-                    ),
-                ],
+  children: [
+    AspectRatio(
+      aspectRatio: _initialized &&
+              _player!.state.width != null &&
+              _player!.state.height != null &&
+              _player!.state.height! > 0
+          ? _player!.state.width! / _player!.state.height!
+          : 16 / 9,
+      child: _initialized && _videoController != null
+          ? Video(
+              controller: _videoController!,
+              controls: NoVideoControls,
+            )
+          : Container(
+              color: Colors.black,
+              child: const Center(
+                child: CircularProgressIndicator(color: AppTokens.accent),
               ),
+            ),
+    ),
+    
+  ],
+),
             ),
 
             if (_showSubtitles)

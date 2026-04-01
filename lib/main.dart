@@ -4,14 +4,18 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:ramotrainer/Interview_question_screen.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/daily_lesson_screen.dart';
 import 'package:ramotrainer/gemini_settings_screen.dart';
+import 'package:ramotrainer/how_to_say.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:ramotrainer/mainpagewidgetssection2.dart';
 import 'package:ramotrainer/phrase_chat_screen.dart';
 import 'package:ramotrainer/phrase_generator_screen.dart';
 import 'package:ramotrainer/serverstatus.dart';
+import 'package:ramotrainer/translator_screen.dart';
+import 'package:ramotrainer/word_coach_screen.dart';
 import 'package:ramotrainer/youtube_trainer_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,9 +27,10 @@ import 'phrase_explain_screen.dart';
 // Entry point
 // ─────────────────────────────────────────────────────────────────────────────
 
-void main(){ 
+void main() {
   MediaKit.ensureInitialized();
-  runApp(const PhraseTrainerApp()); }
+  runApp(const PhraseTrainerApp());
+}
 
 enum PlayerSource { saved, history }
 
@@ -273,14 +278,29 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-  void _openYoutubeTrainerScreen() async {
+  void _openHowToSay() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => YoutubeTrainerScreen(),
+        builder: (_) => const HowToSay(),
       ),
     );
   }
+void _openInterviewQuestion() async {
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => InterviewQuestionScreen(onLoadPhrase: _loadFromEntry),
+    ),
+  );
+}
+  void _openYoutubeTrainerScreen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => YoutubeTrainerScreen()),
+    );
+  }
+
   Future<void> _saveSentenceCount(int? val) async {
     final prefs = await SharedPreferences.getInstance();
     if (val == null) {
@@ -487,11 +507,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (phrase.isEmpty) return;
     _push(PhraseExplainScreen(phrase: phrase, url: AppConfig.baseUrl));
   }
+
   void _openAiDiscussion() {
-  final phrase = _phraseController.text.trim();
-  if (phrase.isEmpty) return;
-  _push(PhraseChatScreen(phrase: phrase));
-}
+    final phrase = _phraseController.text.trim();
+    if (phrase.isEmpty) return;
+    _push(PhraseChatScreen(phrase: phrase));
+  }
 
   void _loadFromEntry(String text) {
     setState(() {
@@ -567,14 +588,16 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-void _showInterviewSheet(BuildContext context, List<String> selectedTexts) {
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => InterviewPromptSheet(selectedTexts: selectedTexts),
-  );
-}
+
+  void _showInterviewSheet(BuildContext context, List<String> selectedTexts) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => InterviewPromptSheet(selectedTexts: selectedTexts),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Always split the actual current text (updated after AI reshape via onCommit)
@@ -611,8 +634,45 @@ void _showInterviewSheet(BuildContext context, List<String> selectedTexts) {
                 onOpenAiSettings: _openAiSettings,
                 onEditUrl: _showEditUrlDialog,
               ),
-              const SizedBox(height: 20),
-
+              const SizedBox(height: 12),
+              _ToolsGrid(
+                enabled: const {
+                  AppTool.interviewQuestion,
+                  AppTool.wordCoach,
+                  AppTool.translator,
+                  AppTool.history,
+                  AppTool.savedTexts,
+                  AppTool.dictionary,
+                  AppTool.howToSay,
+                  // AppTool.grammarCheck, // coming soon
+                },
+                onTap: (tool) {
+                  switch (tool) {
+                    case AppTool.howToSay:
+                      _openHowToSay();
+                    case AppTool.interviewQuestion:
+                      _openInterviewQuestion();
+                    case AppTool.wordCoach:
+                      _push(const WordCoachScreen());
+                    case AppTool.translator:
+                      _push(const TranslatorScreen());
+                    case AppTool.history:
+                      _openHistory();
+                    case AppTool.savedTexts:
+                      _openSavedTexts();
+                    case AppTool.dictionary:
+                      _openDictionary();
+                    case AppTool.grammarCheck:
+                    case AppTool.pronunciation:
+                    case AppTool.flashcards:
+                    case AppTool.notes:
+                    case AppTool.quiz:
+                    case AppTool.streak:
+                      break;
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
               // ── Phrase editor card (inline expand) ─────────────────────
               _PhraseEditorCard(
                 initialText: _phraseController.text,
@@ -623,11 +683,7 @@ void _showInterviewSheet(BuildContext context, List<String> selectedTexts) {
                 onAiInterviewPrompt: () {
                   final phrase = _phraseController.text.trim();
                   if (phrase.isEmpty) return;
-                  _showInterviewSheet(
-                    context,
-                    [phrase],
-                  );
-             
+                  _showInterviewSheet(context, [phrase]);
                 },
                 onCommit: _onPhraseCommitted,
                 playerTotal: _playerEntries.length,
@@ -648,97 +704,60 @@ void _showInterviewSheet(BuildContext context, List<String> selectedTexts) {
                 const SizedBox(height: 6),
                 SentenceChips(count: displaySentences.length),
               ],
-              const SizedBox(height: 24),
-              // ── Primary actions ──────────────────────────────────────────
-              PrimaryActionButton(
-                label: 'Start Training',
-                icon: Icons.play_arrow_rounded,
-                color: AppTokens.accent,
-                onPressed: hasPhrase ? _startTraining : null,
-              ),
-                            const SizedBox(height: 10),
-              PrimaryActionButton(
-                label: 'Youtube Trainer',
-                icon: Icons.smart_display_rounded,
-                color: AppTokens.teal,
-                onPressed: _openYoutubeTrainerScreen,
-                outlined: true,
-              ),
-              const SizedBox(height: 10),
-              PrimaryActionButton(
-                label: 'Daily Lesson',
-                icon: Icons.wb_sunny_rounded,
-                color: AppTokens.teal,
-                onPressed: _openDailyLesson,
-                outlined: true,
-              ),
-              // const SizedBox(height: 10),
-              // PrimaryActionButton(
-              //   label: 'AI Settings',
-              //   icon: Icons.settings_rounded,
-              //   color: AppTokens.teal,
-              //   onPressed: _openAiSettings,
-              //   outlined: true,
-              // ),
-              const SizedBox(height: 10),
-              PrimaryActionButton(
-                label: 'AI Phrase Generator',
-                icon: Icons.auto_awesome_rounded,
-                color: AppTokens.teal,
-                onPressed: _openPhraseGenerator,
-                outlined: true,
-              ),
-              const SizedBox(height: 10),
-              PrimaryActionButton(
-                label: 'Final Exam',
-                icon: Icons.emoji_events_rounded,
-                color: AppTokens.gold,
-                onPressed: hasPhrase ? _startFinalExam : null,
-                outlined: true,
-              ),
-              const SizedBox(height: 10),
-              PrimaryActionButton(
-                label: 'Conversation Practice',
-                icon: Icons.forum_rounded,
-                color: AppTokens.teal,
-                onPressed: _openConversation,
-                outlined: true,
-              ),
+              const SizedBox(height: 16),
 
-              const SizedBox(height: 28),
-
-              // ── My Texts section ─────────────────────────────────────────
-              SectionLabel(label: 'My Texts'),
-              const SizedBox(height: 14),
-              Row(
+              // ── Primary actions ──────────────────────────────────────────────────
+              GridView.extent(
+                maxCrossAxisExtent: 130,
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 1.65,
                 children: [
-                  Expanded(
-                    child: StorageTile(
-                      label: 'History',
-                      icon: Icons.history_rounded,
-                      color: AppTokens.blue,
-                      onPressed: _openHistory,
-                    ),
+                  PrimaryActionButton(
+                    label: 'Start Training',
+                    icon: Icons.play_arrow_rounded,
+                    color: AppTokens.accent,
+                    onPressed: hasPhrase ? _startTraining : null,
+                    isPrimary: true,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: StorageTile(
-                      label: 'Saved Texts',
-                      icon: Icons.star_rounded,
-                      color: AppTokens.gold,
-                      onPressed: _openSavedTexts,
-                    ),
+                  PrimaryActionButton(
+                    label: 'Final Exam',
+                    icon: Icons.emoji_events_rounded,
+                    color: AppTokens.gold,
+                    onPressed: hasPhrase ? _startFinalExam : null,
+                  ),
+                  PrimaryActionButton(
+                    label: 'Daily Lesson',
+                    icon: Icons.wb_sunny_rounded,
+                    color: AppTokens.teal,
+                    onPressed: _openDailyLesson,
+                  ),
+                  PrimaryActionButton(
+                    label: 'Conversation',
+                    icon: Icons.forum_rounded,
+                    color: AppTokens.teal,
+                    onPressed: _openConversation,
+                  ),
+                  PrimaryActionButton(
+                    label: 'Generator',
+                    icon: Icons.auto_awesome_rounded,
+                    color: AppTokens.teal,
+                    onPressed: _openPhraseGenerator,
+                  ),
+                  PrimaryActionButton(
+                    label: 'YouTube Trainer',
+                    icon: Icons.smart_display_rounded,
+                    color: AppTokens.teal,
+                    onPressed: _openYoutubeTrainerScreen,
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              PrimaryActionButton(
-                label: 'My Dictionary',
-                icon: Icons.menu_book_rounded,
-                color: AppTokens.gold,
-                onPressed: _openDictionary,
-                outlined: true,
-              ),
+              
+
+             
             ],
           ),
         ),
@@ -747,6 +766,208 @@ void _showInterviewSheet(BuildContext context, List<String> selectedTexts) {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Tools Grid
+// ─────────────────────────────────────────────────────────────────────────────
+enum AppTool {
+  wordCoach,
+  translator,
+  grammarCheck,
+  howToSay,
+  pronunciation,
+  interviewQuestion,
+  flashcards,
+  notes,
+  quiz,
+  streak,
+  history,
+  savedTexts,
+  dictionary,
+}
+class _ToolsGrid extends StatelessWidget {
+  const _ToolsGrid({
+    required this.onTap,
+    this.enabled = const {
+      AppTool.wordCoach,
+      AppTool.translator,
+      AppTool.history,
+      AppTool.savedTexts,
+      AppTool.dictionary,
+      AppTool.howToSay,
+      AppTool.interviewQuestion,
+    },
+  });
+
+  final ValueChanged<AppTool> onTap;
+  final Set<AppTool> enabled;
+
+  static const _tools = [
+    (AppTool.wordCoach, 'Word Coach', Icons.fitness_center_rounded, AppTokens.accent),
+    (AppTool.translator, 'Translator', Icons.translate_rounded, AppTokens.teal),
+    (AppTool.interviewQuestion, 'Interview Q', Icons.question_answer_rounded, AppTokens.teal),
+    (AppTool.howToSay, 'How to Say', Icons.volume_up_rounded, AppTokens.danger),
+
+    (AppTool.grammarCheck, 'Grammar', Icons.spellcheck_rounded, AppTokens.blue),
+    (AppTool.pronunciation, 'Pronounce', Icons.record_voice_over_rounded, AppTokens.teal),
+    (AppTool.flashcards, 'Flashcards', Icons.style_rounded, AppTokens.gold),
+    (AppTool.notes, 'Notes', Icons.edit_note_rounded, AppTokens.textSecondary),
+    (AppTool.quiz, 'Quiz', Icons.quiz_rounded, AppTokens.orange),
+    (AppTool.streak, 'Streak', Icons.local_fire_department_rounded, AppTokens.danger),
+    (AppTool.history, 'History', Icons.history_rounded, AppTokens.blue),
+    (AppTool.savedTexts, 'Saved Texts', Icons.star_rounded, AppTokens.gold),
+    (AppTool.dictionary, 'Dictionary', Icons.menu_book_rounded, AppTokens.gold),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    // 1. Filter the list first so we know the exact count
+    final activeTools = _tools.where((t) => enabled.contains(t.$1)).toList();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final crossAxisCount = constraints.maxWidth > 600 ? 4 : 3;
+        return GridView.builder(
+          padding: EdgeInsets.zero,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: activeTools.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: constraints.maxWidth / (crossAxisCount * 40),
+          ),
+          itemBuilder: (context, index) {
+            final t = activeTools[index];
+            return _ToolChip(
+              label: t.$2,
+              icon: t.$3,
+              color: t.$4,
+              onTap: () => onTap(t.$1),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _ToolChip extends StatelessWidget {
+  const _ToolChip({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          border: Border.all(color: color.withOpacity(0.22)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Primary action button
+// ─────────────────────────────────────────────────────────────────────────────
+class PrimaryActionButton extends StatelessWidget {
+  const PrimaryActionButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+    this.outlined = false,
+    this.isPrimary = false,
+  });
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onPressed;
+  final bool outlined;
+  final bool isPrimary;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onPressed == null;
+    final effectiveColor = disabled ? AppTokens.textMuted : color;
+
+    return GestureDetector(
+      onTap: onPressed,
+      child: Container(
+        decoration: BoxDecoration(
+          color: isPrimary && !disabled
+              ? color
+              : disabled
+              ? AppTokens.bgElevated
+              : color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          border: Border.all(
+            color: disabled
+                ? AppTokens.border
+                : isPrimary
+                ? color
+                : color.withOpacity(0.25),
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 20, // smaller icon
+              color: isPrimary && !disabled ? Colors.white : effectiveColor,
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: isPrimary && !disabled ? Colors.white : effectiveColor,
+                height: 1.2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 // ─────────────────────────────────────────────────────────────────────────────
 // Home Header
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1111,6 +1332,7 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildTopBar(),
+          _buildPlayerBar(),
           if (!_expanded) _buildCollapsedPreview(),
           if (_expanded) ...[
             _buildEditorToolbar(),
@@ -1119,7 +1341,7 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
             _buildAiReshapeBar(),
           ],
           Container(height: 1, color: AppTokens.border),
-          _buildPlayerBar(),
+          
         ],
       ),
     );
@@ -1130,83 +1352,107 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
       child: Row(
         children: [
-          const Text(
-            'YOUR PHRASE',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: AppTokens.textMuted,
-              letterSpacing: 1.2,
+          const Expanded(
+            child: Text(
+              'YOUR PHRASE',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: AppTokens.textMuted,
+                letterSpacing: 1.2,
+              ),
             ),
           ),
-                    const Spacer(),
-                            maunIconBtn(
-            icon: Icons.smart_toy_rounded,
-            color: AppTokens.teal,
-            onTap: widget.onAiInterviewPrompt,
-            tooltip: 'Interview with AI',
+          const SizedBox(width: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              maunIconBtn(
+                icon: Icons.smart_toy_rounded,
+                color: AppTokens.teal,
+                onTap: widget.onAiDiscussion,
+                tooltip: 'AI Discussion',
+              ),
+              const SizedBox(width: 2),
+              maunIconBtn(
+                icon: Icons.mic_rounded,
+                color: AppTokens.teal,
+                onTap: widget.onAiInterviewPrompt,
+                tooltip: 'AI Interview Prompt',
+              ),
+              const SizedBox(width: 2),
+              maunIconBtn(
+                icon: Icons.chat_rounded,
+                color: AppTokens.teal,
+                onTap: widget.onAiDiscussion,
+                tooltip: 'Discuss with AI',
+              ),
+              const SizedBox(width: 2),
+              maunIconBtn(
+                icon: Icons.translate_rounded,
+                color: AppTokens.teal,
+                onTap: widget.onExplain,
+                tooltip: 'Explain in Arabic',
+              ),
+              const SizedBox(width: 2),
+              maunIconBtn(
+                icon: widget.isSaved
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                color: widget.isSaved ? AppTokens.gold : AppTokens.textSecondary,
+                onTap: widget.onToggleSaved,
+                tooltip: widget.isSaved ? 'Remove from saved' : 'Save',
+              ),
+              const SizedBox(width: 2),
+              if (_expanded)
+                maunIconBtn(
+                  icon: Icons.check_rounded,
+                  color: AppTokens.accent,
+                  onTap: _close,
+                  tooltip: 'Done',
+                )
+              else
+                maunIconBtn(
+                  icon: Icons.edit_rounded,
+                  color: AppTokens.textSecondary,
+                  onTap: _open,
+                  tooltip: 'Edit',
+                ),
+            ],
           ),
-          maunIconBtn(
-            icon: Icons.chat_rounded,
-            color: AppTokens.teal,
-            onTap: widget.onAiDiscussion,
-            tooltip: 'Discuss with AI',
-          ),
-          // const Spacer(),
-          maunIconBtn(
-            icon: Icons.translate_rounded,
-            color: AppTokens.teal,
-            onTap: widget.onExplain,
-            tooltip: 'Explain in Arabic',
-          ),
-          maunIconBtn(
-            icon: widget.isSaved
-                ? Icons.star_rounded
-                : Icons.star_outline_rounded,
-            color: widget.isSaved ? AppTokens.gold : AppTokens.textSecondary,
-            onTap: widget.onToggleSaved,
-            tooltip: widget.isSaved ? 'Remove from saved' : 'Save',
-          ),
-          if (_expanded)
-            maunIconBtn(
-              icon: Icons.check_rounded,
-              color: AppTokens.accent,
-              onTap: _close,
-              tooltip: 'Done',
-            )
-          else
-            maunIconBtn(
-              icon: Icons.edit_rounded,
-              color: AppTokens.textSecondary,
-              onTap: _open,
-              tooltip: 'Edit',
-            ),
         ],
       ),
     );
   }
+Widget _buildCollapsedPreview() {
+  final bool isEmpty = _ctrl.text.trim().isEmpty;
 
-  Widget _buildCollapsedPreview() {
-    return GestureDetector(
-      onTap: _open,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-        child: Text(
-          _ctrl.text.isEmpty ? 'Tap to enter a phrase…' : _ctrl.text,
-          maxLines: 6,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: _ctrl.text.isEmpty
-                ? AppTokens.textMuted
-                : AppTokens.textPrimary,
-            fontSize: 15,
-            height: 1.6,
-          ),
-        ),
-      ),
-    );
-  }
-
+  return GestureDetector(
+    // Keep the main tap if you want it to still open the editor
+    onTap: isEmpty ? _open : null, 
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: isEmpty
+          ? Text(
+              'Tap to enter a phrase…',
+              style: TextStyle(
+                color: AppTokens.textMuted,
+                fontSize: 15,
+                height: 1.6,
+              ),
+            )
+          : TappableWordText(
+              text: _ctrl.text,
+              style: const TextStyle(
+                fontSize: 16, // Adjusted to match your UI feel
+                color: AppTokens.textPrimary,
+                height: 1.5,
+              ),
+            ),
+    ),
+  );
+}
   Widget _buildEditorToolbar() {
     final canUndo = _undoStack.length >= 2;
     final canRedo = _redoStack.isNotEmpty;
@@ -1521,7 +1767,7 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
 
   Widget _buildPlayerBar() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
+      padding: const EdgeInsets.fromLTRB(12, 2, 2, 10),
       child: Row(
         children: [
           GestureDetector(

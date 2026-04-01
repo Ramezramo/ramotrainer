@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ramotrainer/consts.dart';
-import 'dictionary_service.dart'; // your existing file
+import 'dictionary_service.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TRANSLATION HISTORY MODEL
@@ -17,6 +17,7 @@ class TranslationHistoryEntry {
   final String? detectedContext;
   final List<_AltTranslation> alternatives;
   final DateTime createdAt;
+  final bool reversed; // NEW: track direction
 
   TranslationHistoryEntry({
     required this.sourceText,
@@ -24,6 +25,7 @@ class TranslationHistoryEntry {
     this.detectedContext,
     this.alternatives = const [],
     required this.createdAt,
+    this.reversed = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -32,6 +34,7 @@ class TranslationHistoryEntry {
         'detectedContext': detectedContext,
         'alternatives': alternatives.map((a) => a.toJson()).toList(),
         'createdAt': createdAt.toIso8601String(),
+        'reversed': reversed,
       };
 
   factory TranslationHistoryEntry.fromJson(Map<String, dynamic> j) =>
@@ -43,6 +46,7 @@ class TranslationHistoryEntry {
             .map((a) => _AltTranslation.fromJson(a as Map<String, dynamic>))
             .toList(),
         createdAt: DateTime.parse(j['createdAt'] as String),
+        reversed: j['reversed'] as bool? ?? false,
       );
 }
 
@@ -91,10 +95,49 @@ class BulkWordItem {
 class TranslatorService {
   static const _historyKey = 'translator_history_v1';
 
-static Future<TranslationHistoryEntry> translate(String text) async {
+  // NEW: accepts reversed flag to flip translation direction
+  static Future<TranslationHistoryEntry> translate(
+    String text, {
+    bool reversed = false,
+  }) async {
     final isSingleWord = !text.contains(' ');
-    final prompt = isSingleWord
-        ? '''You are a German-Arabic dictionary assistant.
+
+    final String prompt;
+
+    if (reversed) {
+      // Arabic → German
+      prompt = isSingleWord
+          ? '''You are an Arabic-German dictionary assistant.
+Translate this Arabic word to German.
+
+Word: "$text"
+
+Respond ONLY in valid JSON (no markdown, no extra text):
+{
+  "translation": "Die deutsche Übersetzung",
+  "context": "noun / verb / adjective / phrase",
+  "alternatives": [
+    {"text": "Alternative 1", "note": "in formal context"},
+    {"text": "Alternative 2", "note": "in informal context"}
+  ]
+}'''
+          : '''You are an Arabic-German translation assistant.
+Translate the following Arabic text to German naturally and accurately.
+
+Text: "$text"
+
+Respond ONLY in valid JSON (no markdown, no extra text):
+{
+  "translation": "Die deutsche Übersetzung hier",
+  "context": "formal sentence / informal / question / etc.",
+  "alternatives": [
+    {"text": "Alternative Übersetzung", "note": "different style"}
+  ]
+}''';
+    } else {
+      // German → Arabic (original)
+      prompt = isSingleWord
+          ? '''You are a German-Arabic dictionary assistant.
 Translate this German word to Arabic.
 
 Word: "$text"
@@ -108,7 +151,7 @@ Respond ONLY in valid JSON (no markdown, no extra text):
     {"text": "ترجمة بديلة 2", "note": "في سياق عامي"}
   ]
 }'''
-        : '''You are a German-Arabic translation assistant.
+          : '''You are a German-Arabic translation assistant.
 Translate the following German text to Arabic naturally and accurately.
 
 Text: "$text"
@@ -121,22 +164,25 @@ Respond ONLY in valid JSON (no markdown, no extra text):
     {"text": "ترجمة بديلة", "note": "أسلوب مختلف"}
   ]
 }''';
+    }
 
     try {
       final raw = await AiService.ask(prompt);
       if (raw.isEmpty) throw Exception('Empty response');
-      return _parse(text, raw);
+      return _parse(text, raw, reversed: reversed);
     } catch (_) {
       return TranslationHistoryEntry(
         sourceText: text,
-        translatedText: '(الخادم غير متصل)',
+        translatedText: reversed ? '(Server not connected)' : '(الخادم غير متصل)',
         detectedContext: null,
         alternatives: [],
         createdAt: DateTime.now(),
+        reversed: reversed,
       );
     }
   }
- static Future<Map<String, String>> generatePhrase(String word) async {
+
+  static Future<Map<String, String>> generatePhrase(String word) async {
     final prompt =
         '''You are a German language teacher. Do the following for the word "$word":
 1. If it is a noun, detect its article (der / die / das). Otherwise leave article empty.
@@ -170,12 +216,11 @@ Respond ONLY in valid JSON (no markdown, no extra text):
     }
   }
 
-  /// Processes up to 4 words/phrases in a single AI call.
-  /// Returns a list of maps: [{ "word", "article", "translation", "de", "ar" }, ...]
-static Future<List<Map<String, String>>> generateBulkEntries(
+  static Future<List<Map<String, String>>> generateBulkEntries(
       List<String> words) async {
     final wordList = words.map((w) => '"$w"').join(', ');
-    final prompt = '''You are a German-Arabic dictionary assistant. Process each of these German entries: $wordList
+    final prompt =
+        '''You are a German-Arabic dictionary assistant. Process each of these German entries: $wordList
 
 Rules for each entry:
 1. If it is a SINGLE NOUN → detect its article (der / die / das). Otherwise leave "article" as empty string.
@@ -217,7 +262,11 @@ Respond ONLY in valid JSON array (no markdown, no extra text):
         .toList();
   }
 
-  static TranslationHistoryEntry _parse(String source, String raw) {
+  static TranslationHistoryEntry _parse(
+    String source,
+    String raw, {
+    bool reversed = false,
+  }) {
     try {
       var text = raw.trim();
       text = text
@@ -234,17 +283,18 @@ Respond ONLY in valid JSON array (no markdown, no extra text):
         detectedContext: json['context'] as String?,
         alternatives: alts,
         createdAt: DateTime.now(),
+        reversed: reversed,
       );
     } catch (_) {
       return TranslationHistoryEntry(
         sourceText: source,
         translatedText: raw.length > 120 ? raw.substring(0, 120) : raw,
         createdAt: DateTime.now(),
+        reversed: reversed,
       );
     }
   }
 
-  // ── History persistence ───────────────────────────────────────────────────
   static Future<List<TranslationHistoryEntry>> loadHistory() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -294,6 +344,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
   final _inputCtrl = TextEditingController();
   TranslationHistoryEntry? _result;
   bool _translating = false;
+  bool _reversed = false; // NEW
   List<TranslationHistoryEntry> _history = [];
   bool _savedToDictionary = false;
 
@@ -316,6 +367,21 @@ class _TranslatorScreenState extends State<TranslatorScreen>
     if (mounted) setState(() => _history = h);
   }
 
+  // NEW: swap languages with animation
+  void _swapLanguages() {
+    setState(() {
+      _reversed = !_reversed;
+      _result = null;
+      _savedToDictionary = false;
+      // Optionally move result text back to input
+      if (_result != null) {
+        _inputCtrl.text = _result!.translatedText;
+      } else {
+        _inputCtrl.clear();
+      }
+    });
+  }
+
   Future<void> _translate() async {
     final text = _inputCtrl.text.trim();
     if (text.isEmpty) return;
@@ -324,7 +390,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
       _result = null;
       _savedToDictionary = false;
     });
-    final result = await TranslatorService.translate(text);
+    final result = await TranslatorService.translate(text, reversed: _reversed);
     await TranslatorService.addToHistory(result);
     await _loadHistory();
     if (mounted) {
@@ -402,8 +468,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                         TextField(
                           controller: deCtrl,
                           maxLines: 2,
-                          style:
-                              TextStyle(fontSize: 14, color: cs.onSurface),
+                          style: TextStyle(fontSize: 14, color: cs.onSurface),
                           decoration: InputDecoration(
                             filled: true,
                             fillColor: cs.surfaceContainerHighest,
@@ -427,8 +492,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                             controller: arCtrl,
                             maxLines: 2,
                             textDirection: TextDirection.rtl,
-                            style:
-                                TextStyle(fontSize: 14, color: cs.onSurface),
+                            style: TextStyle(fontSize: 14, color: cs.onSurface),
                             decoration: InputDecoration(
                               filled: true,
                               fillColor: cs.surfaceContainerHighest,
@@ -445,15 +509,13 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                           child: TextButton.icon(
                             onPressed: () {
                               setS(() => generating = true);
-                              TranslatorService.generatePhrase(
-                                      entry.sourceText)
+                              TranslatorService.generatePhrase(entry.sourceText)
                                   .then((result) {
                                 if (ctx.mounted) {
                                   setS(() {
                                     deCtrl.text = result['de'] ?? '';
                                     arCtrl.text = result['ar'] ?? '';
-                                    detectedArticle =
-                                        result['article'] ?? '';
+                                    detectedArticle = result['article'] ?? '';
                                     generating = false;
                                   });
                                 }
@@ -590,24 +652,43 @@ class _TranslatorScreenState extends State<TranslatorScreen>
 
   // ── Translate Tab ─────────────────────────────────────────────────────────
   Widget _buildTranslateTab(ColorScheme cs) {
+    // Determine source/target based on direction
+    final sourceLang = _reversed
+        ? const _LangBadge(flag: '🇪🇬', label: 'Arabic')
+        : const _LangBadge(flag: '🇩🇪', label: 'German');
+    final targetLang = _reversed
+        ? const _LangBadge(flag: '🇩🇪', label: 'German')
+        : const _LangBadge(flag: '🇪🇬', label: 'Arabic');
+
+    // Input field text direction
+    final inputDirection =
+        _reversed ? TextDirection.rtl : TextDirection.ltr;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ── Language direction row with swap button ──────────────────
           Row(
             children: [
-              _LangBadge(flag: '🇩🇪', label: 'German'),
+              sourceLang,
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.arrow_forward_rounded,
-                        color: cs.primary, size: 20),
-                  ],
+                child: Center(
+                  // NEW: animated swap button
+                  child: AnimatedRotation(
+                    turns: _reversed ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 300),
+                    child: IconButton(
+                      onPressed: _swapLanguages,
+                      icon: Icon(Icons.swap_horiz_rounded,
+                          color: cs.primary, size: 26),
+                      tooltip: 'Swap languages',
+                    ),
+                  ),
                 ),
               ),
-              _LangBadge(flag: '🇸🇦', label: 'Arabic'),
+              targetLang,
             ],
           ),
           const SizedBox(height: 16),
@@ -618,16 +699,22 @@ class _TranslatorScreenState extends State<TranslatorScreen>
             ),
             child: Column(
               children: [
-                TextField(
-                  controller: _inputCtrl,
-                  maxLines: 5,
-                  minLines: 3,
-                  style: TextStyle(fontSize: 16, color: cs.onSurface),
-                  decoration: InputDecoration(
-                    hintText: 'Enter German word or sentence...',
-                    hintStyle: TextStyle(color: cs.onSurfaceVariant),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.all(16),
+                Directionality(
+                  textDirection: inputDirection,
+                  child: TextField(
+                    controller: _inputCtrl,
+                    maxLines: 5,
+                    minLines: 3,
+                    textDirection: inputDirection,
+                    style: TextStyle(fontSize: 16, color: cs.onSurface),
+                    decoration: InputDecoration(
+                      hintText: _reversed
+                          ? 'أدخل كلمة أو جملة عربية...'
+                          : 'Enter German word or sentence...',
+                      hintStyle: TextStyle(color: cs.onSurfaceVariant),
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.all(16),
+                    ),
                   ),
                 ),
                 Padding(
@@ -676,7 +763,11 @@ class _TranslatorScreenState extends State<TranslatorScreen>
   }
 
   Widget _buildResultCard(TranslationHistoryEntry r, ColorScheme cs) {
+    // Result is German when reversed, so show LTR; Arabic otherwise RTL
+    final resultDirection =
+        r.reversed ? TextDirection.ltr : TextDirection.rtl;
     final isSingleWord = !r.sourceText.contains(' ');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -702,10 +793,12 @@ class _TranslatorScreenState extends State<TranslatorScreen>
             border: Border.all(color: cs.primary.withOpacity(0.3)),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: r.reversed
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.end,
             children: [
               Directionality(
-                textDirection: TextDirection.rtl,
+                textDirection: resultDirection,
                 child: Text(
                   r.translatedText,
                   style: TextStyle(
@@ -713,7 +806,8 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                       fontWeight: FontWeight.bold,
                       color: cs.primary,
                       height: 1.5),
-                  textAlign: TextAlign.right,
+                  textAlign:
+                      r.reversed ? TextAlign.left : TextAlign.right,
                 ),
               ),
               const SizedBox(height: 10),
@@ -729,7 +823,8 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                     padding: const EdgeInsets.all(6),
                   ),
                   const SizedBox(width: 4),
-                  if (isSingleWord) ...[
+                  // "Make Phrase & Save" only for German→Arabic single word
+                  if (isSingleWord && !r.reversed) ...[
                     FilledButton.icon(
                       onPressed: _savedToDictionary
                           ? null
@@ -784,7 +879,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                   children: [
                     Expanded(
                       child: Directionality(
-                        textDirection: TextDirection.rtl,
+                        textDirection: resultDirection,
                         child: Text(alt.text,
                             style: TextStyle(
                                 fontSize: 15,
@@ -829,11 +924,15 @@ class _TranslatorScreenState extends State<TranslatorScreen>
       itemBuilder: (context, i) {
         final entry = _history[i];
         final isSingleWord = !entry.sourceText.contains(' ');
+        // Show direction badge in history
+        final directionLabel = entry.reversed ? '🇪🇬→🇩🇪' : '🇩🇪→🇪🇬';
+
         return GestureDetector(
           onTap: () {
             _inputCtrl.text = entry.sourceText;
             setState(() {
               _result = entry;
+              _reversed = entry.reversed;
               _savedToDictionary = false;
             });
             _tabCtrl.animateTo(0);
@@ -851,14 +950,23 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(entry.sourceText,
-                          style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: cs.onSurface)),
+                      Row(
+                        children: [
+                          Text(entry.sourceText,
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: cs.onSurface)),
+                          const SizedBox(width: 6),
+                          Text(directionLabel,
+                              style: const TextStyle(fontSize: 11)),
+                        ],
+                      ),
                       const SizedBox(height: 4),
                       Directionality(
-                        textDirection: TextDirection.rtl,
+                        textDirection: entry.reversed
+                            ? TextDirection.ltr
+                            : TextDirection.rtl,
                         child: Text(entry.translatedText,
                             style: TextStyle(
                                 fontSize: 14,
@@ -879,7 +987,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (isSingleWord)
+                if (isSingleWord && !entry.reversed)
                   IconButton(
                     icon: Icon(Icons.auto_awesome_rounded,
                         size: 18, color: cs.primary.withOpacity(0.7)),
@@ -903,7 +1011,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// BULK ADD TAB  (self-contained StatefulWidget)
+// BULK ADD TAB  (unchanged)
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _BulkAddTab extends StatefulWidget {
@@ -928,7 +1036,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
     super.dispose();
   }
 
-  // Parse comma-separated entries, ignore blanks/duplicates
   List<String> _parseWords(String raw) {
     final seen = <String>{};
     return raw
@@ -949,7 +1056,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
       _items = words.map((w) => BulkWordItem(word: w)).toList();
     });
 
-    // Process in batches of 4
     for (int i = 0; i < _items.length; i += 4) {
       final batchEnd = (i + 4).clamp(0, _items.length);
       final batchIndices = List.generate(batchEnd - i, (j) => i + j);
@@ -1032,7 +1138,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
     });
   }
 
-  /// Copies all failed words as comma-separated and shows snackbar
   void _copyFailedWords() {
     final failedItems =
         _items.where((i) => i.state == BulkItemState.error).toList();
@@ -1166,7 +1271,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
 
     return Column(
       children: [
-        // ── Input area (visible only before processing) ───────────────────
         if (!hasItems) ...[
           Expanded(
             child: SingleChildScrollView(
@@ -1206,8 +1310,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       decoration: InputDecoration(
                         hintText:
                             'Schule, Buch, Wie üblich, übernehmen, ...',
-                        hintStyle:
-                            TextStyle(color: cs.onSurfaceVariant),
+                        hintStyle: TextStyle(color: cs.onSurfaceVariant),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.all(16),
                       ),
@@ -1234,7 +1337,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
             ),
           ),
         ] else ...[
-          // ── Top bar ───────────────────────────────────────────────────
           Padding(
             padding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -1249,7 +1351,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                 ),
                 const Spacer(),
                 if (!_processing && !_committed) ...[
-                  // Select all
                   TextButton(
                     onPressed: () => setState(() {
                       for (final i in _items) {
@@ -1263,7 +1364,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                     child:
                         const Text('All', style: TextStyle(fontSize: 12)),
                   ),
-                  // Deselect all
                   TextButton(
                     onPressed: () => setState(() {
                       for (final i in _items) i.selected = false;
@@ -1275,7 +1375,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                     child:
                         const Text('None', style: TextStyle(fontSize: 12)),
                   ),
-                  // ── Copy failed button — only visible when there are errors ──
                   if (failedItems.isNotEmpty)
                     TextButton.icon(
                       onPressed: _copyFailedWords,
@@ -1292,7 +1391,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                               horizontal: 8, vertical: 4)),
                     ),
                 ],
-                // Reset button
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   tooltip: 'Start over',
@@ -1303,7 +1401,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
               ],
             ),
           ),
-
           Expanded(
             child: ListView.separated(
               padding:
@@ -1313,8 +1410,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
               itemBuilder: (_, i) => _buildItemCard(_items[i], i),
             ),
           ),
-
-          // ── Bottom action bar ─────────────────────────────────────────
           if (!_processing)
             Container(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
@@ -1394,7 +1489,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Checkbox / loader / status icon
             SizedBox(
               width: 28,
               child: isLoading
@@ -1425,13 +1519,10 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                             ),
             ),
             const SizedBox(width: 8),
-
-            // Content
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Word + article row
                   Row(children: [
                     if (isDone && item.article.isNotEmpty)
                       Text('${item.article} ',
@@ -1447,7 +1538,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                               color: cs.onSurface)),
                     ),
                   ]),
-
                   if (isLoading)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -1455,7 +1545,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                           style: TextStyle(
                               fontSize: 12, color: cs.onSurfaceVariant)),
                     ),
-
                   if (isPending)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -1463,7 +1552,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                           style: TextStyle(
                               fontSize: 12, color: cs.onSurfaceVariant)),
                     ),
-
                   if (isError) ...[
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -1473,7 +1561,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                             fontSize: 11, color: Colors.red),
                       ),
                     ),
-                    // Per-card copy button for individual retry
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: GestureDetector(
@@ -1506,10 +1593,8 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       ),
                     ),
                   ],
-
                   if (isDone) ...[
                     const SizedBox(height: 4),
-                    // Arabic translation
                     Directionality(
                       textDirection: TextDirection.rtl,
                       child: Text(
@@ -1521,7 +1606,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    // German example
                     Text(
                       item.exampleDe,
                       style: TextStyle(
@@ -1529,7 +1613,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                           color: cs.onSurfaceVariant,
                           fontStyle: FontStyle.italic),
                     ),
-                    // Arabic example
                     Directionality(
                       textDirection: TextDirection.rtl,
                       child: Text(
@@ -1542,8 +1625,6 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                 ],
               ),
             ),
-
-            // Edit button (done items only)
             if (isDone && !_committed)
               IconButton(
                 icon: Icon(Icons.edit_outlined,

@@ -1784,9 +1784,18 @@ class _PhraseCard extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            child: Text(lesson.phrase,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600,
-                    color: AppTokens.textPrimary, height: 1.75)),
+            child: TappableWordText(
+  text: lesson.phrase,
+  // Using start alignment for phrases, but change to center if your UI requires it
+  alignment: WrapAlignment.start, 
+  style: const TextStyle(
+    fontSize: 16, 
+    fontWeight: FontWeight.w600,
+    color: AppTokens.textPrimary, 
+    // This height (1.75) is perfect for preventing line overlap
+    height: 1.75, 
+  ),
+),
           ),
           Container(height: 1, color: AppTokens.border),
           Padding(
@@ -1866,9 +1875,15 @@ class _WordCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(7),
                         border: Border.all(color: AppTokens.border),
                       ),
-                      child: Text(word.example,
-                          style: const TextStyle(fontSize: 12, color: AppTokens.textSecondary,
-                              fontStyle: FontStyle.italic, height: 1.4)),
+                      child: TappableWordText(
+  text: word.example,
+  style: const TextStyle(
+    fontSize: 12,
+    color: AppTokens.textSecondary,
+    fontStyle: FontStyle.italic, // Keeps the classic "example sentence" look
+    height: 1.4,
+  ),
+),
                     ),
                   ],
                 ],

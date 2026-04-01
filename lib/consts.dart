@@ -57,7 +57,7 @@ class AppTokens {
 
 class AppConfig {
   AppConfig._();
-  static String baseUrl = 'http://192.168.1.10:8080';
+  static String baseUrl = 'http://192.168.1.8:8080';
   static const String modelName = 'gemini-pro';
   static const _kUrlKey = 'server_base_url';
 

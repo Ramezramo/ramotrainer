@@ -8,12 +8,6 @@ import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:ramotrainer/mainpagewidgetssection2.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// this is the third part of the main page mainpagesection3.dart contains some widgets i moved into it from the main file
-// ─────────────────────────────────────────────────────────────────────────────
-
-
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Shared widgets
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -25,6 +19,7 @@ class AppButton extends StatelessWidget {
     this.filled = false,
     this.borderColor,
     this.foregroundColor,
+    this.flexible = true,
   });
 
   final String label;
@@ -33,47 +28,64 @@ class AppButton extends StatelessWidget {
   final bool filled;
   final Color? borderColor;
   final Color? foregroundColor;
+  final bool flexible;
 
   static final _shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(14),
   );
-  static const _padding = EdgeInsets.symmetric(vertical: 18);
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     final child = Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 22),
+        Icon(icon, size: 20),
         const SizedBox(width: 8),
         Text(
           label,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ],
     );
 
+    final width = flexible ? double.infinity : null;
+
     return SizedBox(
-      width: double.infinity,
+      width: width,
+      height: 48,
       child: filled
           ? FilledButton(
               onPressed: onPressed,
-              style: FilledButton.styleFrom(padding: _padding, shape: _shape),
+              style: FilledButton.styleFrom(
+                shape: _shape,
+                elevation: 1,
+                backgroundColor: cs.primary,
+                foregroundColor: cs.onPrimary,
+              ),
               child: child,
             )
           : OutlinedButton(
               onPressed: onPressed,
               style: OutlinedButton.styleFrom(
-                padding: _padding,
                 shape: _shape,
-                side: BorderSide(color: borderColor ?? Colors.grey, width: 2),
+                side: BorderSide(
+                  color: borderColor ?? cs.primary,
+                  width: 1.5,
+                ),
                 foregroundColor: foregroundColor,
+                elevation: 0,
               ),
               child: child,
             ),
     );
   }
 }
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Result Screen
 // ─────────────────────────────────────────────────────────────────────────────
@@ -96,48 +108,68 @@ class _ResultScreen extends StatelessWidget {
   int get _pct => total > 0 ? (score / total * 100).round() : 0;
 
   String get _emoji {
-    if (_pct == 100) return '🌟';
-    if (_pct >= 70) return '👍';
-    if (_pct >= 40) return '📈';
+    if (_pct == 100) return '🏆';
+    if (_pct >= 70) return '👏';
+    if (_pct >= 40) return '🚀';
     return '💪';
   }
 
   String get _label {
-    if (_pct == 100) return 'Perfect!';
-    if (_pct >= 70) return 'Good job!';
-    if (_pct >= 40) return 'Getting there!';
-    return 'Keep going!';
+    if (_pct == 100) return 'Perfect run!';
+    if (_pct >= 70) return 'Great job!';
+    if (_pct >= 40) return 'Almost there!';
+    return 'Keep training!';
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+
     return Scaffold(
-      backgroundColor: cs.surface,
+      backgroundColor: cs.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(_emoji, style: const TextStyle(fontSize: 72)),
-              const SizedBox(height: 16),
-              Text(
-                'Session Complete!',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: cs.onSurface,
-                ),
+              // Emoji + header
+              Column(
+                children: [
+                  Text(
+                    _emoji,
+                    style: const TextStyle(
+                      fontSize: 80,
+                      height: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Session Complete!',
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      color: cs.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _label,
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: cs.onSurface.withOpacity(0.8),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(_label, style: TextStyle(fontSize: 18, color: cs.primary)),
+              const SizedBox(height: 24),
+              // Score ring
+              _ScoreRing(pct: _pct, score: score, total: total),
               const SizedBox(height: 32),
-              _ScoreCircle(pct: _pct, score: score, total: total),
-              const SizedBox(height: 32),
+              // Buttons
               AppButton(
                 label: 'Train Again',
-                icon: Icons.replay_rounded,
+                icon: Icons.refresh_rounded,
                 onPressed: onRestart,
                 filled: true,
               ),
@@ -152,12 +184,15 @@ class _ResultScreen extends StatelessWidget {
                   ),
                 ),
                 borderColor: cs.primary,
+                foregroundColor: cs.primary,
               ),
               const SizedBox(height: 12),
               AppButton(
                 label: 'Home',
                 icon: Icons.home_rounded,
                 onPressed: onHome,
+                borderColor: cs.secondary,
+                foregroundColor: cs.secondary,
               ),
             ],
           ),
@@ -167,12 +202,13 @@ class _ResultScreen extends StatelessWidget {
   }
 }
 
-class _ScoreCircle extends StatelessWidget {
-  const _ScoreCircle({
+class _ScoreRing extends StatelessWidget {
+  const _ScoreRing({
     required this.pct,
     required this.score,
     required this.total,
   });
+
   final int pct;
   final int score;
   final int total;
@@ -180,31 +216,44 @@ class _ScoreCircle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+
     return Container(
-      width: 160,
-      height: 160,
+      width: 150,
+      height: 150,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: cs.primaryContainer,
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '$pct%',
-              style: TextStyle(
-                fontSize: 42,
-                fontWeight: FontWeight.bold,
-                color: cs.primary,
-              ),
-            ),
-            Text(
-              '$score / $total',
-              style: TextStyle(fontSize: 16, color: cs.onPrimaryContainer),
-            ),
+        gradient: LinearGradient(
+          colors: [
+            cs.primary.withOpacity(0.1),
+            cs.primary.withOpacity(0.05),
           ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
+        border: Border.all(
+          color: cs.primary.withOpacity(0.4),
+          width: 2,
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '$pct%',
+            style: TextStyle(
+              fontSize: 36,
+              fontWeight: FontWeight.w800,
+              color: cs.primary,
+            ),
+          ),
+          Text(
+            '$score / $total',
+            style: TextStyle(
+              fontSize: 14,
+              color: cs.onSurface.withOpacity(0.7),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -216,6 +265,7 @@ class _ScoreCircle extends StatelessWidget {
 
 class _ConversationPracticeCard extends StatefulWidget {
   const _ConversationPracticeCard({required this.phrase});
+
   final String phrase;
 
   @override
@@ -223,7 +273,8 @@ class _ConversationPracticeCard extends StatefulWidget {
       _ConversationPracticeCardState();
 }
 
-class _ConversationPracticeCardState extends State<_ConversationPracticeCard> {
+class _ConversationPracticeCardState
+    extends State<_ConversationPracticeCard> {
   bool _loading = false;
   String? _error;
 
@@ -233,9 +284,8 @@ class _ConversationPracticeCardState extends State<_ConversationPracticeCard> {
       _error = null;
     });
     try {
-      final script = await ConversationAiService.generateScriptFromText(
-        widget.phrase,
-      );
+      final script =
+          await ConversationAiService.generateScriptFromText(widget.phrase);
       if (!mounted) return;
       Navigator.push(
         context,
@@ -256,82 +306,81 @@ class _ConversationPracticeCardState extends State<_ConversationPracticeCard> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cs.tertiaryContainer.withOpacity(0.3),
+
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cs.tertiary.withOpacity(0.4), width: 1.5),
+        side: BorderSide(color: cs.primary.withOpacity(0.15)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.forum_rounded, color: cs.tertiary, size: 20),
-              const SizedBox(width: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header row
+            Row(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: cs.primary.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: cs.primary,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Keep practicing?',
+                  style: TextStyle(
+                    color: cs.primary,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Turn this text into a live conversation — the AI '
+              'will generate a dialogue and practice it with you.',
+              style: TextStyle(
+                color: cs.onSurface.withOpacity(0.75),
+                fontSize: 13.5,
+                height: 1.5,
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
               Text(
-                'Want to keep practicing?',
+                _error!,
                 style: TextStyle(
-                  color: cs.tertiary,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                  color: Colors.red.shade700,
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Turn this text into a live conversation — the AI will generate '
-            'a dialogue from your phrase and practice it with you.',
-            style: TextStyle(
-              color: cs.onSurface.withOpacity(0.75),
-              fontSize: 13,
-              height: 1.5,
-            ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: const TextStyle(color: Colors.red, fontSize: 12),
+            const SizedBox(height: 12),
+            AppButton(
+              label: _loading
+                  ? 'Generating conversation...'
+                  : 'Practice as Conversation',
+              icon: _loading
+                  ? Icons.hourglass_empty_rounded
+                  : Icons.auto_awesome_rounded,
+              onPressed: _loading ? null : _generateAndStart,
+              filled: true,
+              borderColor: cs.primary,
+              foregroundColor: cs.onPrimary,
+              flexible: true,
             ),
           ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _loading ? null : _generateAndStart,
-              style: FilledButton.styleFrom(
-                backgroundColor: cs.tertiary,
-                foregroundColor: cs.onTertiary,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              icon: _loading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: Text(
-                _loading
-                    ? 'Generating conversation...'
-                    : 'Practice as Conversation',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

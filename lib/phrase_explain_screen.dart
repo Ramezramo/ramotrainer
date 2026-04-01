@@ -1,13 +1,13 @@
-import 'dart:convert';
+// import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+// import 'package:http/http.dart' as http;
+import 'package:ramotrainer/dictionary_service.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PhraseExplainScreen
 // ─────────────────────────────────────────────────────────────────────────────
-
 class PhraseExplainScreen extends StatefulWidget {
   const PhraseExplainScreen({super.key, required this.phrase, required this.url});
 
@@ -22,7 +22,6 @@ class _PhraseExplainScreenState extends State<PhraseExplainScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
 
-  // ── state ────────────────────────────────────────────────────────────────
   _LoadState _meaningState = _LoadState.idle;
   _LoadState _grammarState = _LoadState.idle;
 
@@ -32,22 +31,15 @@ class _PhraseExplainScreenState extends State<PhraseExplainScreen>
   String _meaningError = '';
   String _grammarError = '';
 
-  // ── lifecycle ─────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
-
-    // Load meaning immediately
     _fetchMeaning();
-
-    // Load grammar lazily: fires on both tap AND swipe to tab 1
     _tabs.addListener(_onTabChanged);
   }
 
   void _onTabChanged() {
-    // addListener fires repeatedly during swipe animation;
-    // !_tabs.indexIsChanging means the tab has fully settled
     if (_tabs.index == 1 && !_tabs.indexIsChanging && _grammarState == _LoadState.idle) {
       _fetchGrammar();
     }
@@ -60,13 +52,8 @@ class _PhraseExplainScreenState extends State<PhraseExplainScreen>
     super.dispose();
   }
 
-  // ── AI calls ──────────────────────────────────────────────────────────────
-
   Future<void> _fetchMeaning() async {
-    setState(() {
-      _meaningState = _LoadState.loading;
-      _meaningError = '';
-    });
+    setState(() { _meaningState = _LoadState.loading; _meaningError = ''; });
     try {
       final result = await _ExplainService.explainMeaning(widget.phrase, widget.url);
       if (mounted) setState(() { _meaningText = result; _meaningState = _LoadState.done; });
@@ -76,10 +63,7 @@ class _PhraseExplainScreenState extends State<PhraseExplainScreen>
   }
 
   Future<void> _fetchGrammar() async {
-    setState(() {
-      _grammarState = _LoadState.loading;
-      _grammarError = '';
-    });
+    setState(() { _grammarState = _LoadState.loading; _grammarError = ''; });
     try {
       final result = await _ExplainService.explainGrammar(widget.phrase, widget.url);
       if (mounted) setState(() { _grammarText = result; _grammarState = _LoadState.done; });
@@ -87,8 +71,6 @@ class _PhraseExplainScreenState extends State<PhraseExplainScreen>
       if (mounted) setState(() { _grammarError = e.toString(); _grammarState = _LoadState.error; });
     }
   }
-
-  // ── build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -122,23 +104,21 @@ class _PhraseExplainScreenState extends State<PhraseExplainScreen>
       ),
       body: Column(
         children: [
-          // ── phrase preview ──────────────────────────────────────────────
           _PhraseBanner(phrase: widget.phrase),
-          // ── tab views ───────────────────────────────────────────────────
           Expanded(
             child: TabBarView(
               controller: _tabs,
               children: [
-                // Tab 0 — Meaning & vocabulary
                 _ExplainTab(
+                  phrase: widget.phrase,
                   state: _meaningState,
                   text: _meaningText,
                   error: _meaningError,
                   onRetry: _fetchMeaning,
                   emptyMessage: 'لا يوجد شرح بعد',
                 ),
-                // Tab 1 — Grammar
                 _ExplainTab(
+                  phrase: widget.phrase,
                   state: _grammarState,
                   text: _grammarText,
                   error: _grammarError,
@@ -155,14 +135,18 @@ class _PhraseExplainScreenState extends State<PhraseExplainScreen>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Sub-widgets
-// ─────────────────────────────────────────────────────────────────────────────
 
-/// Shows the original phrase at the top of the screen.
-class _PhraseBanner extends StatelessWidget {
+class _PhraseBanner extends StatefulWidget {
   const _PhraseBanner({required this.phrase});
 
   final String phrase;
+
+  @override
+  State<_PhraseBanner> createState() => _PhraseBannerState();
+}
+
+class _PhraseBannerState extends State<_PhraseBanner> {
+  bool _isExpanded = true;
 
   @override
   Widget build(BuildContext context) {
@@ -171,31 +155,76 @@ class _PhraseBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cs.primaryContainer.withOpacity(0.45),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.primary.withOpacity(0.3)),
       ),
-      child: Text(
-        phrase,
-        style: TextStyle(
-          fontSize: 15,
-          color: cs.onSurface,
-          height: 1.55,
-          fontStyle: FontStyle.italic,
-        ),
-        textAlign: TextAlign.start,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _isExpanded = !_isExpanded),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      "Original Phrase",
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: cs.primary.withOpacity(0.8),
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                    color: cs.primary,
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeInOut,
+            child: SizedBox(
+              width: double.infinity,
+              child: !_isExpanded
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: TappableWordText(
+                        text: widget.phrase,
+                        alignment: WrapAlignment.start,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: cs.onSurface,
+                          height: 1.55,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// A single tab: shows loading, error, or the AI-generated Arabic text.
+// ─────────────────────────────────────────────────────────────────────────────
+
 class _ExplainTab extends StatelessWidget {
   const _ExplainTab({
     required this.state,
     required this.text,
+    required this.phrase,
     required this.error,
     required this.onRetry,
     required this.emptyMessage,
@@ -205,6 +234,7 @@ class _ExplainTab extends StatelessWidget {
   final String text;
   final String error;
   final VoidCallback onRetry;
+  final String phrase;
   final String emptyMessage;
 
   @override
@@ -266,6 +296,8 @@ class _ExplainTab extends StatelessWidget {
 
       case _LoadState.done:
         if (text.trim().isEmpty) return _centeredMessage(emptyMessage, cs);
+        // ✅ Fix: no Column wrapper — SingleChildScrollView fills the
+        //    Expanded slot provided by TabBarView and scrolls vertically.
         return Directionality(
           textDirection: TextDirection.rtl,
           child: SingleChildScrollView(
@@ -281,7 +313,6 @@ class _ExplainTab extends StatelessWidget {
             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 15)),
       );
 }
-
 /// Renders the Arabic explanation text with a styled card.
 class _ArabicTextCard extends StatelessWidget {
   const _ArabicTextCard({required this.text});
