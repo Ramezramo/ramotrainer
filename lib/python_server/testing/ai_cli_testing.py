@@ -21,9 +21,16 @@ class ProjectContextManager:
         }
         # Expanded list of file extensions to include
         self.include_extensions = (
-            '.py', '.js', '.jsx', '.ts', '.tsx', '.html', '.css', '.scss', 
-            '.json', '.md', '.txt', '.yaml', '.yml', '.xml', '.java', '.c', 
-            '.cpp', '.h', '.hpp', '.cs', '.go', '.rb', '.php', '.rs', '.swift'
+            '.py', '.js', '.jsx', '.ts', '.tsx', '.html', '.css', '.scss',
+            '.json', '.md', '.txt', '.yaml', '.yml', '.xml', '.java', '.c',
+            '.cpp', '.h', '.hpp', '.cs', '.go', '.rb', '.php', '.rs', '.swift',
+            '.kt', '.kts', '.gradle', '.sh', '.bash', '.dockerfile', '.env.example',
+            '.gitignore', '.prettierrc', '.eslintrc', '.editorconfig', '.travis.yml',
+            '.gitlab-ci.yml', 'Dockerfile', 'Makefile', 'docker-compose.yml',
+            'Jenkinsfile', 'LICENSE', 'README.md', 'CONTRIBUTING.md', 'setup.py',
+            'requirements.txt', 'pom.xml', 'build.gradle', 'package.json', 'tsconfig.json',
+            'webpack.config.js', 'babel.config.js', 'nginx.conf', 'apache2.conf',
+            '.htaccess', '.env.prod', '.env.dev', '.env.local', '.env.test'
         )
 
     def get_project_context(self):
@@ -32,7 +39,7 @@ class ProjectContextManager:
         for root, dirs, files in os.walk("."):
             # Modify dirs in-place to prevent descending into ignored directories
             dirs[:] = [d for d in dirs if d not in self.ignore_list]
-            
+
             for file in files:
                 if file.endswith(self.include_extensions) and file not in self.ignore_list:
                     file_path = os.path.join(root, file)
@@ -52,8 +59,8 @@ class AIManager:
     def __init__(self, api_url):
         self.api_url = api_url
         # Consider making model and max_tokens configurable, perhaps via environment variables or arguments
-        self.model = "claude-3-opus" 
-        self.max_tokens = 8000
+        self.model = os.getenv("AI_MODEL", "claude-3-opus")
+        self.max_tokens = int(os.getenv("AI_MAX_TOKENS", 8000))
 
     async def call_ai(self, prompt, context):
         """Sends a prompt and project context to the AI API and returns the response."""
@@ -112,18 +119,18 @@ class AIManager:
                 {"role": "user", "content": f"Project Context:\n{context}\n\nTask: {prompt}"}
             ]
         }
-        
+
         # Use a more descriptive timeout value, e.g., 180 seconds
-        timeout_seconds = 180.0
+        timeout_seconds = float(os.getenv("AI_REQUEST_TIMEOUT", 180.0))
         async with httpx.AsyncClient() as client:
             try:
                 response = await client.post(self.api_url, json=payload, timeout=timeout_seconds)
                 response.raise_for_status() # Raise an exception for HTTP errors
                 result = response.json()
-                
+
                 # Improved content extraction logic to handle various API response formats
                 content = self._extract_content_from_response(result)
-                
+
                 return str(content)
 
             except httpx.RequestError as e:
@@ -174,7 +181,7 @@ class AIManager:
         elif isinstance(result, str):
             # If the response is already a string
             return result
-        
+
         # Fallback: attempt to serialize the entire result if no specific pattern matches
         try:
             return json.dumps(result)
@@ -184,7 +191,7 @@ class AIManager:
 
 class FileOperationsManager:
     """Handles the execution of file creation, update, and deletion operations."""
-    
+
     def _try_repair_json(self, json_str):
         """
         Attempts basic repairs on potentially truncated or malformed JSON strings.
@@ -205,7 +212,7 @@ class FileOperationsManager:
                 in_escape = not in_escape
             elif char != '\\': # Reset in_escape if the character is not a backslash
                 in_escape = False
-        
+
         if last_unescaped_quote != -1 and (last_unescaped_quote == len(json_str) - 1 or json_str[last_unescaped_quote + 1] != '"'):
              # Check if the last quote is actually the end of the string or followed by non-quote
              # If it's an unclosed string at the end, append a closing quote
@@ -226,7 +233,7 @@ class FileOperationsManager:
                 balance['{'] -= 1
             elif char == ']' and balance['"'] == 0:
                 balance['['] -= 1
-        
+
         # Add missing closing characters
         if balance['['] > 0:
             json_str += ']' * balance['[']
@@ -252,7 +259,7 @@ class FileOperationsManager:
         json_str = json_str.strip()
         if not json_str:
             return "{}"
-        
+
         # Remove trailing commas before closing braces/brackets (common issue)
         json_str = re.sub(r',\s*([\}\]])', r'\1', json_str)
 
@@ -266,7 +273,7 @@ class FileOperationsManager:
             if json_match and json_match.group(1).strip():
                 extracted_json = json_match.group(1)
                 ai_response_json = extracted_json
-            
+
             # Try to parse the JSON response
             try:
                 response_data = json.loads(ai_response_json)
@@ -329,12 +336,12 @@ class FileOperationsManager:
                     if not isinstance(edits, list):
                         console.print(f"[red]❌ Error: 'update_file' action for '{path}' has missing or invalid 'edits' array.[/red]")
                         continue
-                    
+
                     try:
                         # Read the original file content
                         with open(path, 'r', encoding='utf-8') as f:
                             lines = f.readlines()
-                        
+
                         modified = False
                         new_lines = list(lines) # Work on a mutable copy
                         line_offset = 0 # Adjust line numbers based on insertions/deletions
@@ -345,7 +352,7 @@ class FileOperationsManager:
                                 find_str = edit['find']
                                 replace_str = edit['replace']
                                 all_occurrences = edit.get('all', False)
-                                
+
                                 temp_lines = []
                                 change_made_in_edit = False
                                 for i, line in enumerate(new_lines):
@@ -356,7 +363,7 @@ class FileOperationsManager:
                                             new_line = line.replace(find_str, replace_str)
                                         else:
                                             new_line = line.replace(find_str, replace_str, 1) # Replace only first occurrence
-                                        
+
                                         if new_line != line:
                                             temp_lines.append(new_line)
                                             change_made_in_edit = True
@@ -364,7 +371,7 @@ class FileOperationsManager:
                                             temp_lines.append(line) # Line unchanged
                                     else:
                                         temp_lines.append(line) # Line doesn't contain find_str
-                                
+
                                 new_lines = temp_lines
                                 if change_made_in_edit:
                                     modified = True
@@ -376,21 +383,21 @@ class FileOperationsManager:
                             elif 'insert_at_line' in edit and 'content' in edit:
                                 insert_line_num = edit['insert_at_line']
                                 content_to_insert = edit['content']
-                                
+
                                 # Calculate the actual index considering previous edits
                                 target_line_index = insert_line_num - 1 + line_offset
-                                
+
                                 # Validate the target line index
                                 if 0 <= target_line_index <= len(new_lines):
                                     # Ensure content ends with a newline for proper insertion
                                     if content_to_insert and not content_to_insert.endswith('\n'):
                                         content_to_insert += '\n'
-                                    
+
                                     lines_to_insert = content_to_insert.splitlines(keepends=True)
-                                    
+
                                     # Insert the lines at the calculated index
                                     new_lines[target_line_index:target_line_index] = lines_to_insert
-                                    
+
                                     line_offset += len(lines_to_insert) # Update line offset
                                     modified = True
                                     console.print(f"  - Inserted content at line {insert_line_num} in {path}")
@@ -425,7 +432,7 @@ class FileOperationsManager:
                         console.print(f"[red]❌ OS Error deleting file {path}: {str(e)}[/red]")
                     except Exception as e:
                         console.print(f"[red]❌ Error deleting file {path}: {str(e)}[/red]")
-                
+
                 else:
                     console.print(f"[red]❌ Error: Unknown action type '{action_type}' for path '{path}'.[/red]")
 
@@ -439,7 +446,7 @@ class FileOperationsManager:
 async def main():
     """Main function to run the AI Developer Agent."""
     console.print("[bold magenta]Welcome to the AI Developer Agent![/bold magenta]")
-    
+
     project_context_manager = ProjectContextManager()
     ai_manager = AIManager(API_URL)
     file_operations_manager = FileOperationsManager()
@@ -452,7 +459,7 @@ async def main():
 
             console.print("[bold yellow]Gathering project context...[/bold yellow]")
             context = project_context_manager.get_project_context()
-            
+
             console.print("[bold yellow]Calling AI...[/bold yellow]")
             ai_response = await ai_manager.call_ai(prompt, context)
 
@@ -465,7 +472,7 @@ async def main():
             if not ai_response.strip():
                 console.print("[yellow]⚠️ AI did not provide a valid response.[/yellow]")
                 continue
-                
+
             console.print("[bold yellow]Applying changes based on AI response...[/bold yellow]")
             file_operations_manager.apply_changes(ai_response)
 
