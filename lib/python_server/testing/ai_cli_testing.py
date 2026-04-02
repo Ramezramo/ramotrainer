@@ -221,18 +221,21 @@ class FileOperationsManager:
 
 
         # Balance braces and brackets
-        balance = {'{': 0, '[': 0, '"': 0}
+        balance = {'{': 0, '[': 0}
+        in_string = False
+        escaped = False
         for char in json_str:
-            if char == '"' and (len(balance) == 0 or list(balance.keys())[-1] != '\\'): # Basic check for escaped quotes
-                balance['"'] = 1 - balance['"']
-            elif char == '{' and balance['"'] == 0:
+            if char == '"' and not escaped:
+                in_string = not in_string
+            elif char == '{' and not in_string:
                 balance['{'] += 1
-            elif char == '[' and balance['"'] == 0:
+            elif char == '[' and not in_string:
                 balance['['] += 1
-            elif char == '}' and balance['"'] == 0:
+            elif char == '}' and not in_string:
                 balance['{'] -= 1
-            elif char == ']' and balance['"'] == 0:
+            elif char == ']' and not in_string:
                 balance['['] -= 1
+            escaped = char == '\\' and not escaped
 
         # Add missing closing characters
         if balance['['] > 0:
@@ -243,17 +246,22 @@ class FileOperationsManager:
         # Ensure the JSON is wrapped in braces or brackets if it's a valid fragment
         if not (json_str.startswith('{') or json_str.startswith('[')):
              # If it looks like a key-value pair or a simple value, wrap it
-            if ':' in json_str or '=' in json_str or '"' in json_str or re.match(r"^-?\d+(\.\d+)?$", json_str):
-                 # Attempt to wrap as an object, assuming it might be a single value or key-value
-                 # This is a very basic heuristic
-                 if '"' in json_str or ':' in json_str: # Likely a key-value or string
-                     # Try to make it a JSON object. This is highly speculative.
-                     if not json_str.startswith('"'): # If not a simple string value
-                         json_str = f'{{ "{json_str.split(":", 1)[0].strip()}": {json_str.split(":", 1)[1].strip() if ":" in json_str else json_str} }}'
-                     else: # If it's just a string
-                         json_str = f'{{ "value": {json_str} }}'
-                 else: # Might be a number or boolean
-                     json_str = f'{{ "value": {json_str} }}'
+            if ':' in json_str or '=' in json_str or '"' in json_str or re.match(r"^-?\d+(\.\d+)?$", json_str) or json_str.lower() in ('true', 'false', 'null'):
+                 # Try to make it a JSON object. This is highly speculative.
+                 parts = json_str.split(':', 1)
+                 if len(parts) == 2:
+                     key = parts[0].strip()
+                     value = parts[1].strip()
+                     # Ensure key is a valid string
+                     if not (key.startswith('"') and key.endswith('"')):
+                         key = f'"{key}"'
+                     json_str = f'{{ {key}: {value} }}'
+                 elif '"' in json_str or json_str.lower() in ('true', 'false', 'null') or re.match(r"^-?\d+(\.\d+)?$", json_str):
+                     # It's likely a single value (string, number, boolean, null)
+                     json_str = f'{{"value": {json_str}}}'
+                 else:
+                     # If it's not clearly a key-value or simple value, wrap it as a string value
+                     json_str = f'{{"value": "{json_str}"}}'
 
         # Final check and cleanup
         json_str = json_str.strip()
@@ -272,6 +280,7 @@ class FileOperationsManager:
             json_match = re.search(r"```json\n(.*?)\n```", ai_response_json, re.DOTALL)
             if json_match and json_match.group(1).strip():
                 extracted_json = json_match.group(1)
+                console.print("[yellow]ℹ️ Extracted JSON from markdown block.[/yellow]")
                 ai_response_json = extracted_json
 
             # Try to parse the JSON response

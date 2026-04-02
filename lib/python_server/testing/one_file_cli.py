@@ -63,26 +63,18 @@ class CodeAssistant:
         for line in lines:
             if line.strip().startswith("```"):
                 inside_fence = not inside_fence
-                continue  # skip the fence line itself
+                continue
             cleaned.append(line)
         return "\n".join(cleaned).strip()
 
     # ──────────────────────── explicit paste mode ─────────────────────────
 
     def _collect_paste(self):
-        """
-        Burst-read paste: the user types /paste, pastes freely, presses Enter.
-        We read the first line with input(), then drain any remaining lines that
-        arrive in the same burst (buffered in stdin) with a short timeout.
-        When the buffer goes quiet the paste is complete – no END sentinel needed.
-        """
         print("\n╔══════════════════════════════════════════╗")
         print("║  📋  PASTE MODE  –  paste freely + Enter  ║")
         print("╚══════════════════════════════════════════╝")
 
         lines = []
-
-        # Read the first line (blocks until user pastes)
         try:
             first = sys.stdin.readline()
             if first:
@@ -90,11 +82,9 @@ class CodeAssistant:
         except EOFError:
             return ""
 
-        # Drain the rest of the burst: keep reading while data arrives within 80 ms
         deadline = time.time() + 0.08
         while True:
-            remaining = deadline - time.time()
-            if remaining <= 0:
+            if time.time() > deadline:
                 break
             if _stdin_has_data():
                 try:
@@ -102,7 +92,7 @@ class CodeAssistant:
                     if not line:
                         break
                     lines.append(line.rstrip("\n"))
-                    deadline = time.time() + 0.08  # reset window on each new line
+                    deadline = time.time() + 0.08
                 except EOFError:
                     break
             else:
@@ -111,14 +101,12 @@ class CodeAssistant:
         return "\n".join(lines)
 
     def handle_paste(self, text: str):
-        """Show a one-line summary, ask for a note, offer discard, then store it."""
         if not text.strip():
             print("  (empty paste – nothing saved)")
             return
 
         count = len(self.pasted_contexts) + 1
         lines = text.splitlines()
-
         print(f"\n  📋 Paste {count} captured — {len(lines)} lines, {len(text)} chars")
 
         action = input("  [s]ave / [d]iscard  (Enter = save): ").strip().lower()
@@ -133,28 +121,19 @@ class CodeAssistant:
     # ──────────────────────── context manager ────────────────────────────
 
     def _manage_contexts(self, args: str = ""):
-        """
-        /ctx          – list all pastes with index + note
-        /ctx <N>      – show full content of paste N
-        /ctx del <N>  – delete paste N
-        /ctx note <N> – edit the note of paste N
-        """
         if not self.pasted_contexts:
             print("  No pasted contexts stored.")
             return
 
-        # /ctx del <N>
         if args.startswith("del "):
             try:
                 n = int(args.split()[1]) - 1
                 removed = self.pasted_contexts.pop(n)
-                lines_count = len(removed["content"].splitlines())
-                print(f"  🗑  Paste {n+1} deleted ({lines_count} lines, note: {removed['note']})")
+                print(f"  🗑  Paste {n+1} deleted ({len(removed['content'].splitlines())} lines, note: {removed['note']})")
             except (IndexError, ValueError):
                 print("  Usage: /ctx del <number>")
             return
 
-        # /ctx note <N>
         if args.startswith("note "):
             try:
                 n = int(args.split()[1]) - 1
@@ -163,31 +142,28 @@ class CodeAssistant:
                 new_note = input("  New note (or Enter to keep): ").strip()
                 if new_note:
                     ctx["note"] = new_note
-                    print(f"  ✅ Note updated.")
+                    print("  ✅ Note updated.")
             except (IndexError, ValueError):
                 print("  Usage: /ctx note <number>")
             return
 
-        # /ctx <N>  – show full content
         if args.strip().isdigit():
             n = int(args.strip()) - 1
             if 0 <= n < len(self.pasted_contexts):
                 ctx = self.pasted_contexts[n]
                 lines = ctx["content"].splitlines()
                 print(f"\n  ┌─ Paste {n+1}  Note: {ctx['note']}  ({len(lines)} lines) ─┐")
-                for ln in ctx["content"].splitlines():
+                for ln in lines:
                     print(f"  │ {ln}")
                 print(f"  └{'─'*44}┘")
             else:
                 print(f"  No paste #{int(args.strip())}.")
             return
 
-        # /ctx  – list all
         print(f"\n  {'#':<4} {'Lines':<7} {'Chars':<7} Note")
         print(f"  {'─'*4} {'─'*7} {'─'*7} {'─'*20}")
         for i, ctx in enumerate(self.pasted_contexts, 1):
-            lines = ctx["content"].splitlines()
-            print(f"  {i:<4} {len(lines):<7} {len(ctx['content']):<7} {ctx['note']}")
+            print(f"  {i:<4} {len(ctx['content'].splitlines()):<7} {len(ctx['content']):<7} {ctx['note']}")
         print(f"\n  /ctx <N> to view  │  /ctx del <N> to delete  │  /ctx note <N> to rename")
 
     # ──────────────────────── context block builder ───────────────────────
@@ -204,7 +180,6 @@ class CodeAssistant:
     # ─────────────────────── AI clarifying questions ─────────────────────
 
     def ask_clarifying_questions(self, instructions: str, file_content: str) -> str:
-        """Send instructions + pasted contexts + file to AI; let it decide if it needs more info."""
         print("\n⏳ Thinking if I need more info...")
         context_block = self._build_context_block()
         payload = {
@@ -216,11 +191,11 @@ class CodeAssistant:
                 "Read everything carefully, then decide:\n\n"
                 "Return exactly NO_QUESTIONS only when ALL of these are true:\n"
                 "  - The instruction targets a specific, named thing (a function, line, variable, error message)\n"
-                "  - The desired outcome is unambiguous (e.g. \'rename X to Y\', \'fix the KeyError on line 42\')\n"
+                "  - The desired outcome is unambiguous (e.g. 'rename X to Y', 'fix the KeyError on line 42')\n"
                 "  - No reasonable interpretation would lead to a different edit\n\n"
                 "Otherwise ask 1 to 3 SHORT, specific questions. You MUST ask questions when:\n"
-                "  - The instruction is general or vague (e.g. \'improve\', \'fix\', \'refactor\', \'clean up\')\n"
-                "  - Multiple functions or areas could be the target and the user hasn\'t specified\n"
+                "  - The instruction is general or vague (e.g. 'improve', 'fix', 'refactor', 'clean up')\n"
+                "  - Multiple functions or areas could be the target and the user hasn't specified\n"
                 "  - The desired style, approach, or scope is not stated\n\n"
                 "IMPORTANT: If pasted context is present, it is the PRIMARY focus — "
                 "base your questions on THAT code, not the rest of the file.\n"
@@ -234,19 +209,16 @@ class CodeAssistant:
             )}],
         }
         try:
-            response = requests.post(
-                self.api_url, headers=self.headers, data=json.dumps(payload), timeout=30
-            )
+            response = requests.post(self.api_url, headers=self.headers,
+                                     data=json.dumps(payload), timeout=30)
             response.raise_for_status()
             result = response.json()
-            questions_text = ""
+            text = ""
             if "content" in result and isinstance(result["content"], list):
-                questions_text = "".join(
-                    p.get("text", "") for p in result["content"] if "text" in p
-                )
+                text = "".join(p.get("text", "") for p in result["content"] if "text" in p)
             elif "choices" in result:
-                questions_text = result["choices"][0]["message"]["content"]
-            text = questions_text.strip()
+                text = result["choices"][0]["message"]["content"]
+            text = text.strip()
             if text.startswith("NO_QUESTIONS"):
                 print("  ✅ Instructions are clear, proceeding directly.")
                 return ""
@@ -256,8 +228,6 @@ class CodeAssistant:
             return ""
 
     def collect_answers(self, questions_text: str) -> str:
-        """Print each question and collect answers; Enter = skip.
-        Returns Q+A pairs so the edit prompt always has full context."""
         if not questions_text:
             return ""
         lines = [ln.strip() for ln in questions_text.splitlines() if ln.strip()]
@@ -267,6 +237,43 @@ class CodeAssistant:
             ans = input(f"  {line}\n  ➜ ").strip()
             pairs.append(f"Q: {line}\nA: {ans if ans else '(skipped)'}")
         return "\n\nCLARIFICATIONS (Q&A):\n" + "\n\n".join(pairs)
+
+    # ────────────────────────────── plan ─────────────────────────────────
+
+    def _get_plan(self, instructions: str, file_content: str,
+                  clarifications: str, context_block: str) -> str:
+        """Ask the AI to describe what it will change and why — before touching anything."""
+        print("\n⏳ Analysing changes...")
+        payload = {
+            "model": "claude-3-opus",
+            "max_tokens": 1024,
+            "system": (
+                "You are a coding assistant. Given an edit request and a file, "
+                "write a short plan of exactly what you will change and why.\n"
+                "Format every change as a bullet:  • [what] – [why]\n"
+                "Be specific: name the function, class, or line pattern you will touch.\n"
+                "Do NOT write any code. Do NOT write an intro sentence. Just the bullets."
+            ),
+            "messages": [{"role": "user", "content": (
+                f"INSTRUCTIONS:\n{instructions}"
+                f"{clarifications}"
+                f"{context_block}"
+                f"\n\nFILE ({self.current_file}):\n{file_content}"
+            )}],
+        }
+        try:
+            response = requests.post(self.api_url, headers=self.headers,
+                                     data=json.dumps(payload), timeout=30)
+            response.raise_for_status()
+            result = response.json()
+            text = ""
+            if "content" in result and isinstance(result["content"], list):
+                text = "".join(p.get("text", "") for p in result["content"] if "text" in p)
+            elif "choices" in result:
+                text = result["choices"][0]["message"]["content"]
+            return text.strip()
+        except Exception as e:
+            return f"(could not generate plan: {e})"
 
     # ──────────────────────────── diff preview ───────────────────────────
 
@@ -301,12 +308,27 @@ class CodeAssistant:
             print("No file selected. Use '/file <path>' to set one.")
             return
 
-        # Step 1 – clarifying questions (AI sees file + instructions)
+        # Step 1 – clarifying questions
         questions      = self.ask_clarifying_questions(instructions, file_content)
         clarifications = self.collect_answers(questions)
 
-        # Step 2 – build full prompt
+        # Step 2 – show plan and ask for confirmation
         context_block = self._build_context_block()
+        plan = self._get_plan(instructions, file_content, clarifications, context_block)
+
+        print(f"\n{'─'*40}")
+        print("  📝 PLAN")
+        print(f"{'─'*40}")
+        for line in plan.splitlines():
+            print(f"  {line}")
+        print(f"{'─'*40}")
+
+        go = input("\n  Proceed with this plan? [Y/n]: ").strip().lower()
+        if go in ("n", "no"):
+            print("  ✗ Cancelled.")
+            return
+
+        # Step 3 – run the actual edit
         system_prompt = (
             "You are a precise coding assistant. Your task is to edit the provided code "
             "based on the user's instructions. You MUST return the ENTIRE updated file "
@@ -319,7 +341,6 @@ class CodeAssistant:
             f"\n\nFILE TO EDIT ({self.current_file}):\n{file_content}"
             f"{context_block}"
         )
-
         payload = {
             "model": "claude-3-opus",
             "max_tokens": 8192,
@@ -327,12 +348,11 @@ class CodeAssistant:
             "messages": [{"role": "user", "content": user_content}],
         }
 
-        print(f"\n⏳ Sending edit request to AI for: {self.current_file} ...")
+        print(f"\n⏳ Applying changes to: {self.current_file} ...")
 
         try:
-            response = requests.post(
-                self.api_url, headers=self.headers, data=json.dumps(payload), timeout=120
-            )
+            response = requests.post(self.api_url, headers=self.headers,
+                                     data=json.dumps(payload), timeout=120)
             response.raise_for_status()
             result = response.json()
 
@@ -357,7 +377,7 @@ class CodeAssistant:
 
             final_code = self.clean_markdown(updated_code)
 
-            # Step 3 – show diff then confirm
+            # Step 4 – diff then confirm
             self.show_diff(file_content, final_code)
             confirm = input("  Apply these changes? [Y/n]: ").strip().lower()
             if confirm in ("", "y", "yes"):
@@ -380,14 +400,14 @@ class CodeAssistant:
         print("   🚀  INTERACTIVE AI CODE EDITOR" + ctx_label)
         print("=" * 46)
         print("Commands:")
-        print("  /file <path>   – Set/change the working file")
-        print("  /paste         – Paste freely then press Enter")
-        print("  /show          – Preview current file content")
-        print("  /ctx [N/del N/note N] – View/delete/rename pastes")
-        print("  /clear         – Clear pasted contexts")
-        print("  /help          – Show these commands")
-        print("  /exit          – Close the editor")
-        print("  [prompt]       – Edit the current file with AI")
+        print("  /file <path>              – Set/change the working file")
+        print("  /paste                    – Paste freely then press Enter")
+        print("  /show                     – Preview current file content")
+        print("  /ctx [N / del N / note N] – View/delete/rename pastes")
+        print("  /clear                    – Clear pasted contexts")
+        print("  /help                     – Show these commands")
+        print("  /exit                     – Close the editor")
+        print("  [prompt]                  – Edit the current file with AI")
         print("=" * 46)
 
     def run(self):
@@ -408,17 +428,14 @@ class CodeAssistant:
                     if cmd in ("exit", "quit"):
                         print("Exiting. Happy coding!")
                         break
-
                     elif cmd == "file":
                         if args:
                             self.set_file(args)
                         else:
                             print(f"Current file: {self.current_file}")
-
                     elif cmd == "paste":
                         text = self._collect_paste()
                         self.handle_paste(text)
-
                     elif cmd == "show":
                         content = self.read_current_file()
                         if content:
@@ -427,18 +444,13 @@ class CodeAssistant:
                             print("--- END OF FILE ---")
                         else:
                             print("No file selected or file is empty.")
-
                     elif cmd == "ctx":
                         self._manage_contexts(args)
-
-
                     elif cmd == "clear":
                         self.pasted_contexts.clear()
                         print("Pasted contexts cleared.")
-
                     elif cmd == "help":
                         self._print_header()
-
                     else:
                         print(f"Unknown command: '/{cmd}'. Type '/help' for options.")
 
