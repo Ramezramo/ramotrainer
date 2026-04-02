@@ -8,9 +8,9 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
 
-console = Console( )
+console = Console()
 
-API_URL = os.getenv("AI_API_URL", "http://localhost:8080/v1/messages" )
+API_URL = os.getenv("AI_API_URL", "http://localhost:8080/v1/messages")
 
 class ProjectContextManager:
     def __init__(self, ignore_list=None):
@@ -96,7 +96,7 @@ class AIManager:
                 {"role": "user", "content": f"Project Context:\n{context}\n\nTask: {prompt}"}
             ]
         }
-        async with httpx.AsyncClient( ) as client:
+        async with httpx.AsyncClient() as client:
             try:
                 response = await client.post(self.api_url, json=payload, timeout=120.0)
                 response.raise_for_status() # Raise an exception for HTTP errors
@@ -109,7 +109,12 @@ class AIManager:
                         # Handle list of messages (e.g., Anthropic/OpenAI style)
                         last_msg = result["messages"][-1]
                         if isinstance(last_msg, dict) and "content" in last_msg:
-                            content = last_msg["content"]
+                            content_blocks = last_msg["content"]
+                            if isinstance(content_blocks, list):
+                                # Concatenate text from content blocks
+                                content = "".join([block.get("text", "") for block in content_blocks if block.get("type") == "text"])
+                            else:
+                                content = str(content_blocks)
                         else:
                             content = str(last_msg)
                     elif "choices" in result and isinstance(result["choices"], list) and result["choices"]:
@@ -142,7 +147,7 @@ class AIManager:
             except httpx.HTTPStatusError as e:
                 return f"Error: HTTP Status Error {e.response.status_code} for {e.request.url!r}: {e.response.text}"
             except Exception as e:
-                return f"Error: {str(e )}"
+                return f"Error: {str(e)}"
 
 class FileOperationsManager:
     def _try_repair_json(self, json_str):
@@ -183,8 +188,13 @@ class FileOperationsManager:
             except json.JSONDecodeError:
                 # Attempt repair if initial parse fails
                 repaired_json = self._try_repair_json(ai_response_json)
-                response_data = json.loads(repaired_json)
-                console.print("[yellow]⚠️ AI response was truncated; attempted to repair JSON.[/yellow]")
+                try:
+                    response_data = json.loads(repaired_json)
+                    console.print("[yellow]⚠️ AI response was truncated; attempted to repair JSON.[/yellow]")
+                except json.JSONDecodeError:
+                    console.print("[red]❌ Error: AI response is not valid JSON and could not be repaired.[/red]")
+                    console.print(Panel(Syntax(ai_response_json, "json", theme="monokai", line_numbers=True), title="[bold red]Invalid AI Response[/bold red]"))
+                    return
 
             actions = response_data.get('actions', [])
             plan = response_data.get('plan', 'No plan provided.')
@@ -214,9 +224,6 @@ class FileOperationsManager:
                 else:
                     console.print(f"[red]❌ Unknown action type: {action_type}. Skipping.[/red]")
 
-        except json.JSONDecodeError:
-            console.print("[red]❌ Error: AI response is not valid JSON and could not be repaired.[/red]")
-            console.print(Panel(Syntax(ai_response_json, "json", theme="monokai", line_numbers=True), title="[bold red]Invalid AI Response[/bold red]"))
         except Exception as e:
             console.print(f"[red]❌ An unexpected error occurred while applying changes: {e}[/red]")
 
@@ -344,52 +351,106 @@ class CLIHandler:
             if not user_input.strip():
                 continue
 
-            with console.status("[bold green]🔍 Scanning project...[/bold green]", spinner="dots"):
-                context = self.context_manager.get_project_context()
+            with console.status("[bold green]🔍 Scanning project...[/bold green]"):
+                project_context = self.context_manager.get_project_context()
+
+            console.print("[bold green]✅ Project scanned.[/bold green]")
             
-            with console.status("[bold green]🧠 Thinking...[/bold green]", spinner="bouncingBar"):
-                response = await self.ai_manager.call_ai(user_input, context)
-            
-            if isinstance(response, str) and response.startswith("Error:"):
-                console.print(f"[red]❌ {response}[/red]")
-            else:
-                console.print("[bold green]📝 Applying changes...[/bold green]")
-                self.file_manager.apply_changes(response)
+            with console.status(f"[bold green]🧠 Thinking about: '{user_input}'...[/bold green]"):
+                ai_response = await self.ai_manager.call_ai(user_input, project_context)
+
+            if ai_response.startswith("Error:"):
+                console.print(f"[red]{ai_response}[/red]")
+                continue
+
+            console.print(Panel(Syntax(ai_response, "json", theme="monokai", line_numbers=True), title="[bold yellow]AI Raw Response[/bold yellow]"))
+            self.file_manager.apply_changes(ai_response)
 
     def _view_file(self, file_path):
         try:
             if not os.path.exists(file_path):
-                console.print(f"[red]❌ File not found: {file_path}[/red]")
+                console.print(f"[red]❌ Error: File not found: {file_path}[/red]")
                 return
+            
             with open(file_path, 'r', encoding='utf-8') as f:
                 content = f.read()
-            syntax = Syntax(content, "python", theme="monokai", line_numbers=True, word_wrap=True)
-            console.print(Panel(syntax, title=f"[bold yellow]Viewing: {file_path}[/bold yellow]"))
+            
+            console.print(Panel(Syntax(content, self._get_lexer_from_filename(file_path), theme="monokai", line_numbers=True), title=f"[bold cyan]Content of: {file_path}[/bold cyan]"))
+
         except Exception as e:
-            console.print(f"[red]❌ Failed to view {file_path}: {e}[/red]")
+            console.print(f"[red]❌ Error viewing file {file_path}: {e}[/red]")
 
     def _view_function(self, file_path, function_name):
         try:
             if not os.path.exists(file_path):
-                console.print(f"[red]❌ File not found: {file_path}[/red]")
+                console.print(f"[red]❌ Error: File not found: {file_path}[/red]")
                 return
-            with open(file_path, 'r', encoding='utf-8') as f:
-                content = f.read()
             
-            # Simple regex to find function definition.
-            function_pattern = r"(def\s+{}\(.*?\):.*?)(?=\n\s*def\s+|\Z)".format(re.escape(function_name))
-            match = re.search(function_pattern, content, re.DOTALL)
+            with open(file_path, 'r', encoding='utf-8') as f:
+                lines = f.readlines()
+            
+            function_content = ""
+            in_function = False
+            indentation = ""
+            start_line = 0
+            
+            # Regex to find function definitions (handles async def and regular def)
+            function_regex = re.compile(r"^\s*(async\s+)?def\s+" + re.escape(function_name) + r"\s*\(")
 
-            if match:
-                function_code = match.group(1).strip()
-                syntax = Syntax(function_code, "python", theme="monokai", line_numbers=True, word_wrap=True)
-                console.print(Panel(syntax, title=f"[bold yellow]Viewing function '{function_name}' in {file_path}[/bold yellow]"))
+            for i, line in enumerate(lines):
+                match = function_regex.match(line)
+                if match:
+                    in_function = True
+                    start_line = i
+                    # Determine the indentation level of the function definition
+                    indentation = re.match(r"^(\s*)", line).group(1)
+                    function_content += line[len(indentation):] # Add the line, removing leading whitespace for consistency
+                    continue
+                
+                if in_function:
+                    # Check if the line is less indented than the function definition's indentation, indicating the end of the function
+                    current_indentation = re.match(r"^(\s*)", line).group(1)
+                    if current_indentation and len(current_indentation) < len(indentation):
+                        in_function = False
+                        break
+                    function_content += line[len(indentation):] # Add the line, removing leading whitespace
+            
+            if function_content:
+                 console.print(Panel(Syntax(function_content, self._get_lexer_from_filename(file_path), theme="monokai", line_numbers=True), title=f"[bold cyan]Function '{function_name}' in: {file_path}[/bold cyan]"))
             else:
-                console.print(f"[red]❌ Function '{function_name}' not found in {file_path}[/red]")
-        except Exception as e:
-            console.print(f"[red]❌ Failed to view function in {file_path}: {e}[/red]")
+                console.print(f"[yellow]⚠️ Function '{function_name}' not found in {file_path}.[/yellow]")
 
+        except Exception as e:
+            console.print(f"[red]❌ Error viewing function {function_name} in {file_path}: {e}[/red]")
+
+    def _get_lexer_from_filename(self, filename):
+        """Determine the lexer for Syntax highlighting based on file extension."""
+        ext = os.path.splitext(filename)[1].lower()
+        if ext == '.py':
+            return 'python'
+        elif ext == '.js':
+            return 'javascript'
+        elif ext == '.ts':
+            return 'typescript'
+        elif ext == '.html':
+            return 'html'
+        elif ext == '.css':
+            return 'css'
+        elif ext == '.json':
+            return 'json'
+        elif ext == '.md':
+            return 'markdown'
+        elif ext == '.yaml' or ext == '.yml':
+            return 'yaml'
+        else:
+            return 'text' # Default to plain text
+
+async def main():
+    cli = CLIHandler()
+    await cli.run()
 
 if __name__ == "__main__":
-    cli = CLIHandler()
-    asyncio.run(cli.run())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        console.print("\n[bold red]Exiting AI Developer Agent. Goodbye![/bold red]")
