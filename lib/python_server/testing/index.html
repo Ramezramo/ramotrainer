@@ -5,37 +5,46 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Product Preview</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary-color: #007bff;
-            --secondary-color: #6c757d;
-            --accent-color: #ffc107;
-            --background-color: #f8f9fa;
-            --text-color: #343a40;
-            --white: #ffffff;
-            --light-gray: #e9ecef;
-            --dark-gray: #495057;
+            --primary-color: #4A90E2; /* Modern blue */
+            --secondary-color: #505050; /* Darker gray for text */
+            --accent-color: #F5A623; /* Warm orange accent */
+            --background-color: #F4F7F6; /* Light, clean background */
+            --text-color: #333333; /* Primary text color */
+            --white: #FFFFFF;
+            --light-gray: #E0E0E0; /* Lighter gray for borders/dividers */
+            --dark-gray: #4A4A4A; /* Slightly lighter than text for secondary elements */
+            --hover-primary: #357ABD; /* Darker shade for hover effects */
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --input-background: #fdfdfd; /* Slightly off-white for inputs */
+            --border-radius-large: 16px;
+            --border-radius-medium: 12px;
+            --border-radius-small: 8px;
         }
 
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
             margin: 0;
             padding: 0;
             background-color: var(--background-color);
             color: var(--text-color);
-            line-height: 1.6;
+            line-height: 1.7;
+            font-size: 16px;
         }
 
         .container {
-            max-width: 1200px;
-            margin: 40px auto;
-            padding: 30px;
+            max-width: 1300px;
+            margin: 50px auto;
+            padding: 40px;
             background-color: var(--white);
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
-            border-radius: 12px;
+            box-shadow: 0 10px 30px var(--shadow-color);
+            border-radius: var(--border-radius-large);
             display: flex;
             flex-wrap: wrap;
-            gap: 40px;
+            gap: 50px;
+            transition: all 0.3s ease-in-out;
         }
 
         .product-gallery {
@@ -43,105 +52,125 @@
             min-width: 320px;
             display: flex;
             flex-direction: column;
+            align-items: center; /* Center images */
+            padding-right: 20px; /* Add padding to the right of the gallery */
         }
 
         .main-image {
             width: 100%;
+            max-width: 500px; /* Limit max width for aesthetic */
             position: relative;
             overflow: hidden;
-            border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-            margin-bottom: 20px;
+            border-radius: var(--border-radius-medium);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+            margin-bottom: 25px;
+            background-color: var(--light-gray); /* Placeholder background */
+            display: flex; /* Use flex to center the image */
+            justify-content: center;
+            align-items: center;
+            aspect-ratio: 1 / 1; /* Force a square aspect ratio */
         }
 
         .main-image img {
             width: 100%;
-            height: auto;
+            height: 100%; /* Make image fill the container */
             display: block;
             transition: transform 0.5s ease-in-out, opacity 0.5s ease-in-out;
+            border-radius: var(--border-radius-medium); /* Match container */
+            object-fit: contain; /* Ensure the entire image is visible, scaled to fit */
         }
 
         .thumbnail-gallery {
             display: flex;
-            gap: 12px;
+            gap: 15px;
             overflow-x: auto;
-            padding-bottom: 15px;
+            padding-bottom: 20px;
             scroll-behavior: smooth;
+            justify-content: center; /* Center thumbnails */
+            width: 100%; /* Take full width of parent */
+            max-width: 500px; /* Match main image max-width */
         }
 
         .thumbnail-gallery img {
-            width: 90px;
-            height: 90px;
+            width: 80px;
+            height: 80px;
             object-fit: cover;
             border: 3px solid transparent;
-            border-radius: 6px;
+            border-radius: var(--border-radius-small);
             cursor: pointer;
-            transition: border-color 0.3s ease, transform 0.2s ease;
-            opacity: 0.8;
+            transition: border-color 0.3s ease, transform 0.2s ease, opacity 0.3s ease;
+            opacity: 0.7;
+            flex-shrink: 0; /* Prevent shrinking */
         }
 
         .thumbnail-gallery img:hover,
         .thumbnail-gallery img.active {
             border-color: var(--primary-color);
-            transform: scale(1.05);
+            transform: scale(1.1);
             opacity: 1;
         }
 
         .product-info {
-            flex: 1.5;
-            min-width: 350px;
-            padding-left: 20px; /* Add some spacing */
+            flex: 2; /* Takes more space */
+            min-width: 380px;
+            padding-left: 30px; /* More padding */
         }
 
         .product-title {
-            font-size: 2.8em;
-            margin-bottom: 15px;
+            font-size: 3em; /* Larger title */
+            margin-bottom: 18px;
             color: var(--dark-gray);
-            font-weight: 700;
-            letter-spacing: 0.5px;
+            font-weight: 800; /* Bolder */
+            letter-spacing: 0.8px;
+            line-height: 1.2;
         }
 
         .product-price {
-            font-size: 2.2em;
+            font-size: 2.5em; /* Larger price */
             font-weight: bold;
             color: var(--primary-color);
-            margin-bottom: 20px;
+            margin-bottom: 25px;
             animation: fadeIn 1s ease-out;
+            letter-spacing: 0.5px;
         }
 
         .product-description {
-            margin-bottom: 30px;
+            margin-bottom: 35px;
             color: var(--secondary-color);
-            font-size: 1.1em;
-            opacity: 0; /* Initially hidden for animation */
-            transform: translateY(20px); /* Start below */
-            animation: fadeInUp 0.8s ease-out forwards 0.3s; /* Delay */
+            font-size: 1.15em; /* Slightly larger font */
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeInUp 0.8s ease-out forwards 0.3s;
+            letter-spacing: 0.3px;
         }
 
         .product-options label {
             display: block;
-            margin-bottom: 10px;
-            font-weight: bold;
+            margin-bottom: 12px;
+            font-weight: 600; /* Semi-bold */
             color: var(--dark-gray);
             font-size: 1.1em;
         }
 
         .product-options select,
-        .product-options input[type="number"] {
+        .product-options input[type="number"],
+        .product-options input[type="text"] { /* Added input[type="text"] for storage */
             width: 100%;
-            padding: 12px 15px;
-            margin-bottom: 20px;
+            padding: 14px 18px; /* More padding */
+            margin-bottom: 22px;
             border: 1px solid var(--light-gray);
-            border-radius: 6px;
-            font-size: 1em;
+            border-radius: var(--border-radius-small); /* Rounded corners */
+            font-size: 1.05em;
             box-sizing: border-box;
-            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+            transition: border-color 0.3s ease, box-shadow 0.3s ease, background-color 0.2s ease;
+            background-color: var(--input-background); /* Slightly off-white */
         }
 
         .product-options select:focus,
-        .product-options input[type="number"]:focus {
+        .product-options input[type="number"]:focus,
+        .product-options input[type="text"]:focus { /* Added input[type="text"]:focus */
             border-color: var(--primary-color);
-            box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.2);
+            box-shadow: 0 0 0 4px rgba(74, 144, 226, 0.25); /* Softer glow */
             outline: none;
         }
 
@@ -149,93 +178,96 @@
             display: inline-block;
             background-color: var(--primary-color);
             color: var(--white);
-            padding: 14px 30px;
-            font-size: 1.2em;
+            padding: 16px 35px; /* Larger button */
+            font-size: 1.25em; /* Larger text */
             font-weight: bold;
             border: none;
-            border-radius: 8px;
+            border-radius: var(--border-radius-small); /* More rounded */
             cursor: pointer;
             transition: background-color 0.3s ease, transform 0.2s ease, box-shadow 0.3s ease;
             text-decoration: none;
             text-align: center;
-            box-shadow: 0 4px 10px rgba(0, 123, 255, 0.3);
+            box-shadow: 0 6px 15px rgba(74, 144, 226, 0.4); /* Stronger shadow */
+            letter-spacing: 0.5px;
         }
 
         .add-to-cart-button:hover {
-            background-color: #0056b3;
-            transform: translateY(-3px);
-            box-shadow: 0 6px 15px rgba(0, 123, 255, 0.4);
+            background-color: var(--hover-primary);
+            transform: translateY(-4px); /* More pronounced hover effect */
+            box-shadow: 0 10px 25px rgba(74, 144, 226, 0.5);
         }
 
         .add-to-cart-button i {
-            margin-right: 10px;
+            margin-right: 12px;
         }
 
         .product-video {
             width: 100%;
-            margin-top: 40px;
-            border-radius: 10px;
+            margin-top: 50px;
+            border-radius: var(--border-radius-medium); /* Rounded corners */
             overflow: hidden;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
-            background-color: var(--light-gray); /* Placeholder background */
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+            background-color: var(--light-gray);
         }
 
         .product-video h2 {
             text-align: center;
             color: var(--dark-gray);
-            padding-top: 20px;
-            font-size: 1.6em;
+            padding: 25px 0 15px 0; /* Adjusted padding */
+            font-size: 1.8em;
+            font-weight: 700;
         }
 
         .product-video video {
             width: 100%;
             display: block;
-            border-radius: 0 0 10px 10px; /* Match container rounding */
+            border-radius: 0 0 var(--border-radius-medium) var(--border-radius-medium); /* Match container rounding */
         }
 
         .customer-reviews {
             width: 100%;
-            margin-top: 50px;
+            margin-top: 60px; /* More space */
         }
 
         .customer-reviews h2 {
             text-align: center;
-            margin-bottom: 35px;
+            margin-bottom: 40px;
             color: var(--dark-gray);
-            font-size: 2em;
+            font-size: 2.2em; /* Larger heading */
+            font-weight: 700;
         }
 
         .reviews-list {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 30px;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 35px; /* More spacing */
         }
 
         .review-item {
             background-color: var(--white);
-            padding: 25px;
-            border-radius: 10px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07);
-            border-left: 6px solid var(--accent-color);
+            padding: 30px; /* More padding */
+            border-radius: var(--border-radius-medium);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+            border-left: 8px solid var(--accent-color); /* Thicker accent */
             transition: transform 0.3s ease, box-shadow 0.3s ease;
         }
 
         .review-item:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+            transform: translateY(-7px); /* More pronounced hover */
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.12);
         }
 
         .review-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 15px;
+            margin-bottom: 18px; /* More space */
         }
 
         .reviewer-name {
-            font-weight: bold;
+            font-weight: 600; /* Semi-bold */
             color: var(--dark-gray);
-            font-size: 1.1em;
+            font-size: 1.15em;
         }
 
         .review-rating {
@@ -244,15 +276,16 @@
         }
 
         .review-rating i {
-            margin-left: 3px;
+            margin-left: 4px;
         }
 
         .review-content {
             color: var(--secondary-color);
-            font-size: 1em;
+            font-size: 1.05em;
             opacity: 0;
-            transform: translateY(10px);
-            animation: fadeInUp 0.6s ease-out forwards 0.5s; /* Staggered delay */
+            transform: translateY(15px);
+            animation: fadeInUp 0.6s ease-out forwards 0.5s;
+            letter-spacing: 0.2px;
         }
 
         /* Animations */
@@ -267,11 +300,12 @@
         }
 
         /* Responsive adjustments */
-        @media (max-width: 768px) {
+        @media (max-width: 992px) { /* Adjusted breakpoint */
             .container {
                 flex-direction: column;
-                margin: 20px auto;
-                padding: 20px;
+                margin: 30px auto;
+                padding: 30px;
+                gap: 40px; /* Reduced gap for smaller screens */
             }
 
             .product-gallery,
@@ -281,22 +315,84 @@
                 padding-left: 0; /* Reset padding */
             }
 
+            .product-gallery {
+                align-items: center; /* Ensure gallery content is centered */
+                padding-right: 0; /* Remove right padding */
+            }
+
+            .main-image, .thumbnail-gallery {
+                max-width: 100%; /* Allow them to take full width on smaller screens */
+            }
+
             .product-title {
-                font-size: 2em;
+                font-size: 2.5em;
+                text-align: center; /* Center title */
             }
 
             .product-price {
-                font-size: 1.8em;
+                font-size: 2.2em;
+                text-align: center; /* Center price */
+            }
+
+            .product-description {
+                text-align: center; /* Center description */
+                font-size: 1.1em;
+            }
+
+            .product-options {
+                text-align: center; /* Center options */
+            }
+
+            .product-options label,
+            .product-options select,
+            .product-options input[type="number"],
+            .product-options input[type="text"] { /* Adjusted for text input */
+                display: inline-block; /* Adjust display for centering */
+                width: auto; /* Adjust width for centering */
+                margin-right: 10px; /* Add some spacing between elements */
             }
 
             .add-to-cart-button {
                 width: 100%;
-                padding: 15px;
-                font-size: 1.1em;
+                padding: 16px;
+                font-size: 1.2em;
             }
 
             .reviews-list {
-                grid-template-columns: 1fr; /* Stack reviews on smaller screens */
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 20px; /* Further reduce padding on very small screens */
+                gap: 30px;
+            }
+
+            .product-title {
+                font-size: 2.2em;
+            }
+
+            .product-price {
+                font-size: 2em;
+            }
+
+            .product-description {
+                font-size: 1.05em;
+            }
+
+            .review-item {
+                padding: 20px;
+            }
+
+            .review-header {
+                flex-direction: column; /* Stack header elements */
+                align-items: flex-start; /* Align left */
+                margin-bottom: 15px;
+            }
+
+            .review-rating {
+                margin-top: 8px; /* Add space between name and rating */
             }
         }
     </style>
@@ -306,36 +402,27 @@
     <div class="container">
         <div class="product-gallery">
             <div class="main-image">
-                <img id="mainProductImage" src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Main Product Image">
+                <img id="mainProductImage" src="" alt="">
             </div>
             <div class="thumbnail-gallery">
-                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Sony Mirrorless Camera" onclick="changeImage('https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp', this)">
-                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Camera Detail 1" onclick="changeImage('https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp', this)">
-                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Camera Detail 2" onclick="changeImage('https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp', this)">
-                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Camera Detail 3" onclick="changeImage('https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp', this)">
-                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/6075185986d092000b192d0a/files/best-free-travel-images-main-image-op.webp" alt="Beautiful Travel Scenery" onclick="changeImage('https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/6075185986d092000b192d0a/files/best-free-travel-images-main-image-op.webp', this)">
+                <!-- Thumbnails will be populated by JavaScript -->
             </div>
         </div>
 
         <div class="product-info">
-            <h1 class="product-title">Premium Gadget Pro</h1>
-            <div class="product-price">$299.99</div>
-            <p class="product-description">
-                Experience the next level of innovation with the Premium Gadget Pro.
-                Engineered for performance, designed for life. This device seamlessly
-                integrates into your daily routine, offering unparalleled functionality
-                and a sleek, modern aesthetic.
-            </p>
+            <h1 id="productTitle" class="product-title"></h1>
+            <div id="productPrice" class="product-price"></div>
+            <p id="productDescription" class="product-description"></p>
             <div class="product-options">
                 <label for="color">Color:</label>
                 <select id="color" name="color">
-                    <option value="black">Midnight Black</option>
-                    <option value="silver">Sterling Silver</option>
-                    <option value="blue">Ocean Blue</option>
+                    <!-- Options populated by JS -->
                 </select>
 
-                <label for="quantity">Quantity:</label>
-                <input type="number" id="quantity" name="quantity" value="1" min="1">
+                <label for="storage">Storage:</label>
+                <select id="storage" name="storage">
+                    <!-- Options populated by JS -->
+                </select>
             </div>
             <button class="add-to-cart-button">
                 <i class="fas fa-shopping-cart"></i> Add to Cart
@@ -406,6 +493,24 @@
     </div>
 
     <script>
+        const productData = {
+            "id": "prod123",
+            "title": "Premium Gadget Pro X",
+            "price": "$349.99",
+            "description": "Experience the pinnacle of portable technology with the Premium Gadget Pro X. Engineered for peak performance and designed with a minimalist aesthetic, this device is your ultimate companion for productivity and creativity. Its advanced features and seamless user experience redefine what a gadget can be.",
+            "images": [
+                { "url": "https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp", "alt": "Premium Gadget Pro X - Main View" },
+                { "url": "https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp", "alt": "Premium Gadget Pro X - Front Angle" },
+                { "url": "https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp", "alt": "Premium Gadget Pro X - Side Profile" },
+                { "url": "https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp", "alt": "Premium Gadget Pro X - With Accessories" },
+                { "url": "https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/6075185986d092000b192d0a/files/best-free-travel-images-main-image-op.webp", "alt": "Premium Gadget Pro X - Abstract Blue and Gold Swirls" }
+            ],
+            "options": {
+                "color": ["Midnight Black", "Sterling Silver", "Ocean Blue"],
+                "storage": ["128GB", "256GB", "512GB"]
+            }
+        };
+
         function changeImage(imageUrl, element) {
             const mainImage = document.getElementById('mainProductImage');
 
@@ -432,18 +537,80 @@
             element.classList.add('active');
         }
 
-        // Set initial active thumbnail if needed
+        // Populate product information and thumbnails dynamically
         document.addEventListener('DOMContentLoaded', () => {
-            const firstThumb = document.querySelector('.thumbnail-gallery img');
-            if (firstThumb) {
-                firstThumb.classList.add('active');
+            const mainImageElement = document.getElementById('mainProductImage');
+            const thumbnailGallery = document.querySelector('.thumbnail-gallery');
+            const productTitleElement = document.getElementById('productTitle');
+            const productPriceElement = document.getElementById('productPrice');
+            const productDescriptionElement = document.getElementById('productDescription');
+            const colorSelect = document.getElementById('color');
+            const storageSelect = document.getElementById('storage'); // Get the storage select element
+
+            // Set main image
+            if (productData.images && productData.images.length > 0) {
+                mainImageElement.src = productData.images[0].url;
+                mainImageElement.alt = productData.images[0].alt;
             }
 
-            // Apply fadeInUp animation to review contents
+            // Populate thumbnails
+            if (productData.images) {
+                productData.images.forEach((image, index) => {
+                    const img = document.createElement('img');
+                    img.src = image.url;
+                    img.alt = image.alt;
+                    img.onclick = () => changeImage(image.url, img);
+                    thumbnailGallery.appendChild(img);
+
+                    // Set the first thumbnail as active initially
+                    if (index === 0) {
+                        img.classList.add('active');
+                    }
+                });
+            }
+
+            // Populate product info
+            productTitleElement.textContent = productData.title;
+            productPriceElement.textContent = productData.price;
+            productDescriptionElement.textContent = productData.description;
+
+            // Populate options
+            if (productData.options) {
+                // Color options
+                if (productData.options.color && productData.options.color.length > 0) {
+                    colorSelect.innerHTML = ''; // Clear existing options
+                    productData.options.color.forEach(optionText => {
+                        const option = document.createElement('option');
+                        option.value = optionText.toLowerCase().replace(/[^a-z0-9]/g, ''); // Sanitize value for JS compatibility
+                        option.textContent = optionText;
+                        colorSelect.appendChild(option);
+                    });
+                }
+
+                // Storage options
+                if (productData.options.storage && productData.options.storage.length > 0) {
+                    storageSelect.innerHTML = ''; // Clear existing options
+                    productData.options.storage.forEach(optionText => {
+                        const option = document.createElement('option');
+                        // Value should be usable, e.g., "128gb"
+                        option.value = optionText.toLowerCase();
+                        option.textContent = optionText;
+                        storageSelect.appendChild(option);
+                    });
+                }
+            }
+
+            // Apply fadeInUp animation to review contents if they exist
             const reviewContents = document.querySelectorAll('.review-content');
             reviewContents.forEach((content, index) => {
                 content.style.animationDelay = `${0.5 + index * 0.1}s`; // Stagger animation
             });
+
+            // Add smooth scrolling to thumbnail gallery if there are many thumbnails
+            const thumbnailScrollContainer = document.querySelector('.thumbnail-gallery');
+            if (thumbnailScrollContainer && thumbnailScrollContainer.scrollWidth > thumbnailScrollContainer.clientWidth) {
+                // Optional: Add scroll buttons or visual cues if needed
+            }
         });
     </script>
 
