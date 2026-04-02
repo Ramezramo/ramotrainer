@@ -1,75 +1,292 @@
 """
-Anthropic API Emulator using Google Gemini API
-- Loads multiple API keys from gemini_keys.json
-- Automatic key rotation on quota errors (429 / RESOURCE_EXHAUSTED)
+Integrated Anthropic Emulator
+- Primary: Google Gemini API (with multi-key rotation)
+- Fallback: Browser-based Scraping (Duck.ai / ChatGPT)
 """
 
 import json
 import time
 import random
+import threading
+import queue
+import socket
 from itertools import cycle
 from pathlib import Path
+from typing import Optional, List, Union, Dict, Any
+
+import uvicorn
+import psutil
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from typing import Optional, List, Union, Dict, Any
 
 # Gemini SDK
 from google import genai
 from google.genai import types
-import uvicorn
 import google.genai.errors as genai_errors
 
 # ========================= CONFIG =========================
 
 PORT = 8080
+# Note: Update this path to your actual keys file location
 KEYS_FILE = r"D:\programming\flutter\ramotrainer\lib\python_server\gemini_keys.json"
 
-GEMINI_MODEL = "gemini-2.5-flash-lite"   # Change if you want (e.g. gemini-2.5-flash)
+GEMINI_MODEL = "gemini-2.5-flash-lite"
+USE_SCRAPING_FALLBACK = False  # Set to False to disable browser fallback
+SCRAPING_BACKEND = "duckai"   # "chatgpt" or "duckai"
+HEADLESS = False              # Set to True for background operation
+
+# Duck.ai session reset triggers
+DUCKAI_RESET_THRESHOLD = 70
+DUCKAI_MAX_MESSAGES = 12
+
+# URLs
+CHATGPT_URL = "https://chatgpt.com"
+DUCKAI_URL  = "https://duck.ai"
+
+# Selectors
+DUCK_RESPONSE_SELECTOR = ".VrBPSncUavA1d7C9kAc5"
+DUCK_MODEL_SELECTOR    = "span.C2Yw4Cux1FcFGObGPRc2"
+DUCK_LIMIT_SELECTOR    = "text=/Conversation limit/"
 
 # =========================================================
 
-# Load keys from JSON file
+# ─────────────────────────── Browser Worker ───────────────────────────
+
+class BrowserWorker:
+    def __init__(self, backend: str):
+        assert backend in ("chatgpt", "duckai"), "backend must be 'chatgpt' or 'duckai'"
+        self.backend    = backend
+        self._job_queue = queue.Queue()
+        self._ready     = threading.Event()
+        self._thread    = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+        if not self._ready.wait(timeout=60):
+            print("⚠️ Browser failed to start within 60 seconds. Scraping fallback will be unavailable.")
+
+    def _make_context(self, browser):
+        return browser.new_context(
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/563.0.0.0 Safari/537.36"
+            ),
+            viewport={"width": 1240, "height": 750},
+            locale="en-US",
+            timezone_id="Africa/Cairo",
+        )
+
+    def _duck_limit_pct(self, page) -> int:
+        try:
+            el   = page.locator(DUCK_LIMIT_SELECTOR).first
+            text = el.inner_text(timeout=600)
+            digits = "".join(c for c in text if c.isdigit())
+            return int(digits[-3:]) if digits else 0
+        except Exception:
+            return 0
+
+    def _should_reset(self, page, msg_count: int) -> tuple[bool, str]:
+        if msg_count >= DUCKAI_MAX_MESSAGES:
+            return True, f"message count reached {msg_count}/{DUCKAI_MAX_MESSAGES}"
+        pct = self._duck_limit_pct(page)
+        if pct >= DUCKAI_RESET_THRESHOLD:
+            return True, f"conversation limit label at {pct}%"
+        return False, ""
+
+    def _run(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            print("❌ Playwright not installed. Scraping fallback disabled.")
+            self._ready.set()
+            return
+
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(headless=HEADLESS)
+            except Exception as e:
+                print(f"❌ Failed to launch browser: {e}")
+                self._ready.set()
+                return
+
+            if self.backend == "chatgpt":
+                context = self._make_context(browser)
+                page    = context.new_page()
+                self._init_chatgpt(page)
+                self._ready.set()
+
+                while True:
+                    job = self._job_queue.get()
+                    if job is None: break
+                    message, done_event, result_box = job
+                    try:
+                        result_box["result"] = self._chat_chatgpt(page, message)
+                        result_box["error"]  = None
+                    except Exception as e:
+                        result_box["result"] = None
+                        result_box["error"]  = str(e)
+                    finally:
+                        done_event.set()
+            else:  # duckai
+                context, page = self._fresh_duckai_session(browser)
+                msg_count = 0
+                self._ready.set()
+
+                while True:
+                    job = self._job_queue.get()
+                    if job is None: break
+                    message, done_event, result_box = job
+                    try:
+                        reset, reason = self._should_reset(page, msg_count)
+                        if reset:
+                            print(f"   [Duck.ai] Resetting session — {reason}.")
+                            try: context.close()
+                            except: pass
+                            context, page = self._fresh_duckai_session(browser)
+                            msg_count = 0
+
+                        result_box["result"] = self._chat_duckai(page, message)
+                        result_box["error"]  = None
+                        msg_count += 1
+                    except Exception as e:
+                        result_box["result"] = None
+                        result_box["error"]  = str(e)
+                        print(f"   [Duck.ai] Error: {e}. Resetting session...")
+                        try: context.close()
+                        except: pass
+                        try:
+                            context, page = self._fresh_duckai_session(browser)
+                            msg_count = 0
+                        except Exception as re:
+                            print(f"   [Duck.ai] Session recovery failed: {re}")
+                    finally:
+                        done_event.set()
+            browser.close()
+
+    def _fresh_duckai_session(self, browser):
+        context = self._make_context(browser)
+        page    = context.new_page()
+        self._init_duckai(page)
+        return context, page
+
+    def _init_duckai(self, page):
+        print("Navigating to duck.ai...")
+        page.goto(DUCKAI_URL, wait_until="networkidle", timeout=45000)
+        try:
+            btn = page.locator("button:has-text('Agree and Continue')")
+            btn.wait_for(timeout=8000)
+            btn.click()
+            page.wait_for_selector("textarea", timeout=10000)
+        except:
+            pass
+        print("Duck.ai browser ready!")
+
+    def _duck_wait_stable(self, page, expected_index: int) -> str:
+        start = time.time()
+        while time.time() - start < 30:
+            blocks = page.locator(DUCK_RESPONSE_SELECTOR).all()
+            if len(blocks) > expected_index: break
+            time.sleep(0.2)
+        else: raise RuntimeError("Timed out waiting for Duck.ai response")
+
+        previous_text = ""
+        stable_count  = 0
+        start = time.time()
+        while time.time() - start < 120:
+            blocks = page.locator(DUCK_RESPONSE_SELECTOR).all()
+            current_text = blocks[expected_index].inner_text().strip() if len(blocks) > expected_index else ""
+            if current_text and current_text == previous_text:
+                stable_count += 1
+                if stable_count >= 3: break
+            else:
+                stable_count  = 0
+                previous_text = current_text
+            time.sleep(0.3)
+        return previous_text
+
+    def _chat_duckai(self, page, message: str) -> str:
+        textarea = page.locator("textarea").first
+        textarea.wait_for(timeout=10000)
+        textarea.click()
+        textarea.fill(message)
+        existing_count = len(page.locator(DUCK_RESPONSE_SELECTOR).all())
+        textarea.press("Enter")
+        return self._duck_wait_stable(page, existing_count)
+
+    def _init_chatgpt(self, page):
+        print("Navigating to ChatGPT...")
+        page.goto(CHATGPT_URL, wait_until="networkidle")
+        self._chatgpt_dismiss_popups(page)
+        page.wait_for_selector("#prompt-textarea", timeout=20000)
+        print("ChatGPT browser ready!")
+
+    def _chatgpt_dismiss_popups(self, page):
+        for selector in ["button:has-text('OK')", "button:has-text('Got it')", "button[data-testid='close-button']"]:
+            try:
+                btn = page.locator(selector).first
+                btn.click(timeout=2000)
+            except: pass
+
+    def _chatgpt_last_reply(self, page) -> str:
+        for selector in ["[data-message-author-role='assistant'] .markdown.prose", "[data-message-author-role='assistant']"]:
+            try:
+                blocks = page.locator(selector).all()
+                if blocks: return blocks[-1].inner_text().strip()
+            except: continue
+        return ""
+
+    def _chat_chatgpt(self, page, message: str) -> str:
+        input_box = page.locator("#prompt-textarea").first
+        input_box.wait_for(timeout=10000)
+        input_box.click()
+        input_box.fill(message)
+        try:
+            page.locator("button[data-testid='send-button']").first.click()
+        except:
+            page.keyboard.press("Enter")
+        page.wait_for_selector("[data-message-author-role='assistant']", timeout=30000)
+        
+        # Wait for completion (simple version)
+        time.sleep(2)
+        previous_text = ""
+        for _ in range(60):
+            current_text = self._chatgpt_last_reply(page)
+            if current_text and current_text == previous_text: break
+            previous_text = current_text
+            time.sleep(1)
+        return previous_text
+
+    def chat(self, message: str) -> str:
+        if not self._ready.is_set():
+            raise RuntimeError("Browser worker not ready")
+        result_box = {"result": None, "error": None}
+        done_event = threading.Event()
+        self._job_queue.put((message, done_event, result_box))
+        if not done_event.wait(timeout=180):
+            raise RuntimeError("Scraping request timed out")
+        if result_box["error"]:
+            raise RuntimeError(result_box["error"])
+        return result_box["result"] or ""
+
+# ─────────────────────────── Gemini Logic ───────────────────────────
+
 def load_api_keys() -> list:
     keys_path = Path(KEYS_FILE)
     if not keys_path.exists():
-        print(f"❌ ERROR: File '{KEYS_FILE}' not found!")
-        print("Please create gemini_keys.json with your Gemini API keys.")
-        exit(1)
-    
+        print(f"⚠️ WARNING: File '{KEYS_FILE}' not found. Using scraping only.")
+        return []
     try:
         with open(keys_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        
-        keys = data.get("keys", [])
-        
-        if not keys:
-            print("❌ ERROR: No keys found in gemini_keys.json")
-            exit(1)
-        
-        # Basic validation
-        valid_keys = [k.strip() for k in keys if len(k.strip()) > 30]
-        
-        if not valid_keys:
-            print("❌ ERROR: No valid API keys found in gemini_keys.json")
-            exit(1)
-        
-        print(f"✅ Loaded {len(valid_keys)} Gemini API key(s) from {KEYS_FILE}")
-        return valid_keys
-        
-    except json.JSONDecodeError:
-        print(f"❌ ERROR: Invalid JSON format in {KEYS_FILE}")
-        exit(1)
+        keys = [k.strip() for k in data.get("keys", []) if len(k.strip()) > 30]
+        return keys
     except Exception as e:
         print(f"❌ ERROR loading keys: {e}")
-        exit(1)
-
+        return []
 
 GEMINI_API_KEYS = load_api_keys()
-
-# Create cycle and client cache
-key_cycle = cycle(GEMINI_API_KEYS)
+key_cycle = cycle(GEMINI_API_KEYS) if GEMINI_API_KEYS else None
 clients: Dict[str, genai.Client] = {}
 
 def get_client(api_key: str) -> genai.Client:
@@ -77,9 +294,9 @@ def get_client(api_key: str) -> genai.Client:
         clients[api_key] = genai.Client(api_key=api_key)
     return clients[api_key]
 
-current_key = next(key_cycle)
+current_key = next(key_cycle) if key_cycle else None
 
-# ─────────────────────────── Pydantic Models (same as before) ───────────────────────────
+# ─────────────────────────── Pydantic Models ───────────────────────────
 
 class AnthropicMessage(BaseModel):
     role: str
@@ -88,131 +305,19 @@ class AnthropicMessage(BaseModel):
 class AnthropicRequest(BaseModel):
     model: str
     messages: List[AnthropicMessage]
-    max_tokens: int = Field(..., gt=0)
+    max_tokens: int = Field(4096, gt=0)
     temperature: Optional[float] = 0.7
     stream: bool = False
     system: Optional[Union[str, List[Dict[str, Any]]]] = None
     model_config = {"extra": "allow"}
 
-
 class AnthropicContentBlock(BaseModel):
     type: str = "text"
     text: str
 
-class AnthropicResponse(BaseModel):
-    id: str
-    type: str = "message"
-    role: str = "assistant"
-    model: str
-    content: List[AnthropicContentBlock]
-    stop_reason: str = "end_turn"
-    stop_sequence: Optional[str] = None
-    usage: Dict[str, int]
-
-
-# ─────────────────────────── Handler with Key Rotation ───────────────────────────
-
-async def handle_anthropic_messages(req: AnthropicRequest, request: Request) -> JSONResponse:
-    global current_key
-
-    # Build system instruction
-    system_instruction = None
-    if req.system:
-        if isinstance(req.system, str):
-            system_instruction = req.system
-        elif isinstance(req.system, list):
-            texts = []
-            for block in req.system:
-                if isinstance(block, dict):
-                    text = block.get("text", "").strip()
-                    if text and "x-anthropic-billing-header" not in text:
-                        texts.append(text)
-            if texts:
-                system_instruction = "\n".join(texts)
-
-    # Extract last user message
-    last_user_text = ""
-    for msg in reversed(req.messages):
-        if msg.role == "user":
-            if isinstance(msg.content, str):
-                last_user_text = msg.content
-            elif isinstance(msg.content, list):
-                for block in msg.content:
-                    if isinstance(block, dict) and block.get("type") == "text":
-                        last_user_text = block.get("text", "")
-                        break
-            break
-
-    if not last_user_text:
-        return JSONResponse(status_code=400, content={"error": "No user message found"})
-
-    # Try each key once
-    attempted = []
-    for _ in range(len(GEMINI_API_KEYS)):
-        api_key = current_key
-        attempted.append(api_key[:15] + "...")
-
-        try:
-            client = get_client(api_key)
-
-            config = types.GenerateContentConfig(
-                temperature=req.temperature,
-                max_output_tokens=req.max_tokens,
-                system_instruction=system_instruction
-            )
-
-            contents = [types.Content(role="user", parts=[types.Part.from_text(text=last_user_text)])]
-
-            response = client.models.generate_content(
-                model=GEMINI_MODEL,
-                contents=contents,
-                config=config
-            )
-
-            response_text = response.text or "Sorry, I couldn't generate a response."
-
-            input_tokens = len((system_instruction or "").split()) + len(last_user_text.split())
-            output_tokens = len(response_text.split())
-
-            anthropic_resp = {
-                "id": f"msg_{int(time.time() * 1000)}",
-                "type": "message",
-                "role": "assistant",
-                "model": req.model or GEMINI_MODEL,
-                "content": [{"type": "text", "text": response_text}],
-                "stop_reason": "end_turn",
-                "stop_sequence": None,
-                "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens}
-            }
-
-            print(f"[Gemini OK] Key: {api_key[:15]}... | Model: {GEMINI_MODEL} | Output: {len(response_text)} chars")
-            return JSONResponse(content=anthropic_resp)
-
-        except genai_errors.ClientError as e:
-            error_str = str(e).lower()
-            if e.code == 429 or "429" in error_str or "resource_exhausted" in error_str:
-                print(f"[429 Quota] Key {api_key[:15]}... exhausted → Switching key")
-                current_key = next(key_cycle)
-                continue
-            else:
-                print(f"[ClientError] {e}")
-                return JSONResponse(status_code=500, content={"error": {"message": str(e)}})
-
-        except Exception as e:
-            print(f"[Unexpected Error] {type(e).__name__}: {e}")
-            return JSONResponse(status_code=500, content={"error": {"message": str(e)}})
-
-    # All keys failed
-    print(f"[FAIL] All {len(GEMINI_API_KEYS)} keys exhausted. Attempted: {attempted}")
-    return JSONResponse(
-        status_code=429,
-        content={"error": {"message": "All Gemini API keys have reached quota limit. Try again later or add more keys."}}
-    )
-
-
 # ─────────────────────────── FastAPI App ───────────────────────────
 
-app = FastAPI(title=f"Anthropic Emulator (Gemini + Multi-Key from JSON)")
+app = FastAPI(title="Integrated Anthropic Emulator (Gemini + Scraping)")
 
 app.add_middleware(
     CORSMiddleware,
@@ -222,31 +327,105 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+browser_worker = None
+if USE_SCRAPING_FALLBACK:
+    print(f"Starting browser worker (backend={SCRAPING_BACKEND})...")
+    browser_worker = BrowserWorker(backend=SCRAPING_BACKEND)
 
 @app.get("/health")
 def health():
     return {
         "status": "ok",
-        "backend": "gemini",
-        "model": GEMINI_MODEL,
-        "keys_loaded": len(GEMINI_API_KEYS)
+        "gemini_keys": len(GEMINI_API_KEYS),
+        "scraping_enabled": USE_SCRAPING_FALLBACK,
+        "scraping_backend": SCRAPING_BACKEND
     }
 
+async def handle_anthropic_messages(req: AnthropicRequest) -> JSONResponse:
+    global current_key
+
+    # 1. Prepare Content
+    system_instruction = ""
+    if req.system:
+        if isinstance(req.system, str): system_instruction = req.system
+        elif isinstance(req.system, list):
+            system_instruction = "\n".join([b.get("text", "") for b in req.system if isinstance(b, dict) and "text" in b])
+
+    last_user_text = ""
+    for msg in reversed(req.messages):
+        if msg.role == "user":
+            if isinstance(msg.content, str): last_user_text = msg.content
+            elif isinstance(msg.content, list):
+                for b in msg.content:
+                    if isinstance(b, dict) and b.get("type") == "text":
+                        last_user_text = b.get("text", "")
+                        break
+            break
+
+    if not last_user_text:
+        return JSONResponse(status_code=400, content={"error": "No user message found"})
+
+    # 2. Strict Switch Logic
+    if USE_SCRAPING_FALLBACK:
+        # --- SCRAPING ONLY ---
+        if browser_worker:
+            print(f"[Scraping] Attempting request via {SCRAPING_BACKEND}...")
+            try:
+                prompt = f"{system_instruction}\n\n{last_user_text}" if system_instruction else last_user_text
+                response_text = browser_worker.chat(prompt)
+                if response_text:
+                    print(f"[Scraping OK] {SCRAPING_BACKEND} responded.")
+                    return format_anthropic_response(req.model, response_text)
+            except Exception as e:
+                print(f"[Scraping Error] {e}")
+        return JSONResponse(status_code=503, content={"error": "Scraping backend failed or unavailable."})
+    
+    else:
+        # --- GEMINI API ONLY ---
+        if GEMINI_API_KEYS:
+            for _ in range(len(GEMINI_API_KEYS)):
+                api_key = current_key
+                try:
+                    client = get_client(api_key)
+                    config = types.GenerateContentConfig(
+                        temperature=req.temperature,
+                        max_output_tokens=req.max_tokens,
+                        system_instruction=system_instruction if system_instruction else None
+                    )
+                    contents = [types.Content(role="user", parts=[types.Part.from_text(text=last_user_text)])]
+                    response = client.models.generate_content(model=GEMINI_MODEL, contents=contents, config=config)
+                    
+                    response_text = response.text or "Empty response from Gemini."
+                    print(f"[Gemini OK] Key: {api_key[:10]}...")
+                    return format_anthropic_response(req.model, response_text)
+
+                except genai_errors.ClientError as e:
+                    if "429" in str(e) or "resource_exhausted" in str(e).lower():
+                        print(f"[Gemini 429] Key {api_key[:10]}... exhausted.")
+                        current_key = next(key_cycle)
+                        continue
+                    print(f"[Gemini Error] {e}")
+                    break 
+            return JSONResponse(status_code=503, content={"error": "All Gemini API keys exhausted or failed."})
+        else:
+            return JSONResponse(status_code=400, content={"error": "No Gemini API keys found in configuration."})
+
+def format_anthropic_response(model: str, text: str) -> JSONResponse:
+    resp = {
+        "id": f"msg_{int(time.time() * 1000)}",
+        "type": "message",
+        "role": "assistant",
+        "model": model,
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 0, "output_tokens": 0}
+    }
+    return JSONResponse(content=resp)
 
 @app.post("/v1/messages")
-async def anthropic_messages(req: AnthropicRequest, request: Request):
-    return await handle_anthropic_messages(req, request)
-
-
-# ─────────────────────────── Run ───────────────────────────
+async def anthropic_messages(req: AnthropicRequest):
+    return await handle_anthropic_messages(req)
 
 if __name__ == "__main__":
-    print(f"""
-+--------------------------------------------------+
-|  Anthropic Emulator → Gemini {GEMINI_MODEL}       |
-|  Keys loaded from: {KEYS_FILE} ({len(GEMINI_API_KEYS)} keys) |
-+--------------------------------------------------+
-|  URL     : http://localhost:{PORT}                  |
-+--------------------------------------------------+
-""")
+    print(f"Starting Integrated Emulator on port {PORT}...")
     uvicorn.run(app, host="0.0.0.0", port=PORT)
