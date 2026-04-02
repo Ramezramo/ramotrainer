@@ -33,7 +33,7 @@ PORT = 8080
 KEYS_FILE = r"D:\programming\flutter\ramotrainer\lib\python_server\gemini_keys.json"
 
 GEMINI_MODEL = "gemini-2.5-flash-lite"
-USE_SCRAPING_FALLBACK = True  # Set to False to disable browser fallback
+USE_SCRAPING_FALLBACK = False  # Set to False to disable browser fallback
 SCRAPING_BACKEND = "duckai"   # "chatgpt" or "duckai"
 HEADLESS = False              # Set to True for background operation
 
