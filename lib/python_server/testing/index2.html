@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amazon Clone</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f3f3f3;
+        }
+        .header {
+            background-color: #131921;
+            color: white;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            margin-right: 20px;
+        }
+        .search-bar {
+            flex-grow: 1;
+            display: flex;
+            border-radius: 5px;
+            overflow: hidden;
+            margin: 0 10px;
+        }
+        .search-bar input {
+            flex-grow: 1;
+            padding: 8px;
+            border: none;
+            font-size: 16px;
+        }
+        .search-bar button {
+            padding: 8px 15px;
+            background-color: #febd69;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .nav-links a {
+            color: white;
+            text-decoration: none;
+            margin-left: 15px;
+            font-size: 14px;
+        }
+        .hero-section {
+            background-image: url('https://via.placeholder.com/1500x300?text=Amazon+Main+Banner');
+            background-size: cover;
+            background-position: center;
+            height: 300px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 36px;
+            text-shadow: 2px 2px 4px #000000;
+        }
+        .categories {
+            padding: 20px;
+            background-color: white;
+            margin: 20px;
+            border-radius: 8px;
+        }
+        .categories h2 {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .category-list {
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+        }
+        .category-item {
+            text-align: center;
+            margin: 10px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            width: 150px;
+        }
+        .category-item img {
+            width: 100%;
+            height: 100px;
+            object-fit: cover;
+            margin-bottom: 10px;
+        }
+        .featured-products {
+            padding: 20px;
+            background-color: white;
+            margin: 20px;
+            border-radius: 8px;
+        }
+        .featured-products h2 {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .product-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+        .product-item {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            background-color: #fff;
+        }
+        .product-item img {
+            width: 100%;
+            height: 200px;
+            object-fit: contain;
+            margin-bottom: 10px;
+        }
+        .product-item h3 {
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+        .product-item .price {
+            font-weight: bold;
+            color: #b12704;
+            margin-bottom: 10px;
+        }
+        .product-item button {
+            background-color: #ffd700;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .promotions {
+            padding: 20px;
+            background-color: #fff;
+            margin: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .promotions img {
+            width: 100%;
+            max-width: 600px;
+            height: auto;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+        .footer {
+            background-color: #131921;
+            color: white;
+            text-align: center;
+            padding: 20px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="logo">Amazon</div>
+        <div class="search-bar">
+            <input type="text" placeholder="Search Amazon...">
+            <button>Search</button>
+        </div>
+        <nav class="nav-links">
+            <a href="#">Account</a>
+            <a href="#">Orders</a>
+            <a href="#">Cart</a>
+        </nav>
+    </header>
+
+    <section class="hero-section">
+        <h1>Welcome to Amazon!</h1>
+    </section>
+
+    <section class="categories">
+        <h2>Shop by Category</h2>
+        <div class="category-list">
+            <div class="category-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Electronics">
+                <p>Electronics</p>
+            </div>
+            <div class="category-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Books">
+                <p>Books</p>
+            </div>
+            <div class="category-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Home Goods">
+                <p>Home Goods</p>
+            </div>
+            <div class="category-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Fashion">
+                <p>Fashion</p>
+            </div>
+            <div class="category-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Toys">
+                <p>Toys</p>
+            </div>
+            <div class="category-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Sports">
+                <p>Sports</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="featured-products">
+        <h2>Featured Products</h2>
+        <div class="product-grid">
+            <div class="product-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Product 1">
+                <h3>Awesome Gadget</h3>
+                <p class="price">$99.99</p>
+                <button>Add to Cart</button>
+            </div>
+            <div class="product-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Product 2">
+                <h3>Comfortable Chair</h3>
+                <p class="price">$149.50</p>
+                <button>Add to Cart</button>
+            </div>
+            <div class="product-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Product 3">
+                <h3>Latest Novel</h3>
+                <p class="price">$19.95</p>
+                <button>Add to Cart</button>
+            </div>
+            <div class="product-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Product 4">
+                <h3>Durable Backpack</h3>
+                <p class="price">$55.00</p>
+                <button>Add to Cart</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="promotions">
+        <h2>Special Promotions</h2>
+        <p>Get amazing deals on selected items!</p>
+        <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Promotion Banner">
+    </section>
+
+    <footer class="footer">
+        <p>&copy; 2023 Amazon Clone. All rights reserved.</p>
+    </footer>
+</body>
+</html>

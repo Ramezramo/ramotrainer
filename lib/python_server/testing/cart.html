@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amazon Cart</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f3f3f3;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            gap: 20px;
+        }
+        .cart-items {
+            flex: 3;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .cart-summary {
+            flex: 1;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            height: fit-content;
+        }
+        .cart-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #eee;
+        }
+        .cart-item:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .cart-item img {
+            width: 100px;
+            height: 100px;
+            object-fit: cover;
+            margin-right: 20px;
+            border-radius: 4px;
+        }
+        .item-details {
+            flex-grow: 1;
+        }
+        .item-details h3 {
+            margin: 0 0 5px 0;
+            font-size: 1.1em;
+            color: #007185;
+        }
+        .item-details p {
+            margin: 0;
+            font-size: 0.9em;
+            color: #555;
+        }
+        .item-price {
+            font-weight: bold;
+            margin-left: 20px;
+            font-size: 1.1em;
+        }
+        .quantity-selector {
+            display: flex;
+            align-items: center;
+            margin-top: 10px;
+        }
+        .quantity-selector button {
+            background-color: #f0f0f0;
+            border: 1px solid #ccc;
+            padding: 5px 10px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 1em;
+        }
+        .quantity-selector input {
+            width: 40px;
+            text-align: center;
+            border: 1px solid #ccc;
+            padding: 5px 0;
+            margin: 0 5px;
+            border-radius: 4px;
+            font-size: 1em;
+        }
+        .remove-button {
+            background-color: #f0f0f0;
+            border: 1px solid #ccc;
+            padding: 5px 10px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 0.9em;
+            margin-top: 10px;
+        }
+        .summary-section {
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #eee;
+        }
+        .summary-section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .summary-section h4 {
+            margin: 0 0 10px 0;
+            font-size: 1.1em;
+            color: #333;
+        }
+        .summary-section p {
+            margin: 0;
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.95em;
+            color: #555;
+        }
+        .summary-section p span:first-child {
+            font-weight: normal;
+        }
+        .summary-section p span:last-child {
+            font-weight: bold;
+        }
+        .subtotal span:last-child,
+        .tax span:last-child,
+        .total span:last-child {
+            font-size: 1.2em;
+            color: #c40000;
+        }
+        .checkout-button {
+            width: 100%;
+            padding: 12px;
+            background-color: #FFD700; /* Amazon gold */
+            color: #000;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: background-color 0.3s ease;
+        }
+        .checkout-button:hover {
+            background-color: #e4c400;
+        }
+        .empty-cart {
+            text-align: center;
+            padding: 50px;
+            font-size: 1.2em;
+            color: #555;
+        }
+        .empty-cart a {
+            color: #007185;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        .empty-cart a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="cart-items">
+            <h2>Shopping Cart</h2>
+            <!-- Cart items will be dynamically loaded here -->
+            <div class="cart-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Product Image">
+                <div class="item-details">
+                    <h3>Example Product Title</h3>
+                    <p>Seller: Example Seller</p>
+                    <p>In Stock</p>
+                    <div class="quantity-selector">
+                        <button class="decrease-count">-</button>
+                        <input type="number" value="1" min="1">
+                        <button class="increase-count">+</button>
+                    </div>
+                    <button class="remove-button">Delete</button>
+                </div>
+                <div class="item-price">$19.99</div>
+            </div>
+
+            <div class="cart-item">
+                <img src="https://assets.bucketlistly.blog/sites/5adf778b6eabcc00190b75b1/content_entry5adf77af6eabcc00190b75b6/5d94affe7556d1000dfd36b4/files/best-sony-mirrorless-cameras-main-image-op-main-image.webp" alt="Product Image">
+                <div class="item-details">
+                    <h3>Another Awesome Gadget</h3>
+                    <p>Seller: Gadget Co.</p>
+                    <p>In Stock</p>
+                    <div class="quantity-selector">
+                        <button class="decrease-count">-</button>
+                        <input type="number" value="2" min="1">
+                        <button class="increase-count">+</button>
+                    </div>
+                    <button class="remove-button">Delete</button>
+                </div>
+                <div class="item-price">$49.50</div>
+            </div>
+
+            <!-- Example of an empty cart state -->
+            <!--
+            <div class="empty-cart">
+                Your Amazon Cart is empty.
+                <p>Continue shopping on the <a href="#">homepage</a>.</p>
+            </div>
+            -->
+        </div>
+
+        <div class="cart-summary">
+            <div class="summary-section">
+                <h4>Order Summary</h4>
+                <p class="subtotal"><span>Subtotal:</span> <span>$69.49</span></p>
+                <p class="tax"><span>Estimated tax to:</span> <span>$0.00</span></p>
+            </div>
+            <div class="summary-section">
+                <p class="total"><span>Total:</span> <span>$69.49</span></p>
+            </div>
+            <button class="checkout-button">Proceed to Checkout</button>
+        </div>
+    </div>
+</body>
+</html>
