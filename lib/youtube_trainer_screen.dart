@@ -68,12 +68,12 @@ class SubtitleHistory {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class VideoHistoryEntry {
-  final String videoPath;   // file path or URL
-  final String videoName;   // display name
-  final Duration position;  // last watched position
-  final Duration duration;  // total duration (0 if unknown)
-  final String? srtPath;    // last SRT file path (nullable)
-  final String? srtName;    // last SRT display name
+  final String videoPath;
+  final String videoName;
+  final Duration position;
+  final Duration duration;
+  final String? srtPath;
+  final String? srtName;
   final DateTime watchedAt;
 
   VideoHistoryEntry({
@@ -107,7 +107,6 @@ class VideoHistoryEntry {
         watchedAt: DateTime.parse(j['watchedAt']),
       );
 
-  /// Progress 0.0–1.0; returns 0 if duration unknown
   double get progress => duration.inMilliseconds > 0
       ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
       : 0.0;
@@ -125,7 +124,6 @@ class VideoHistoryService {
     return list.map((e) => VideoHistoryEntry.fromJson(e)).toList();
   }
 
-  /// Upsert: updates existing entry for this path or inserts at front.
   static Future<void> save(VideoHistoryEntry entry) async {
     final items = await load();
     items.removeWhere((e) => e.videoPath == entry.videoPath);
@@ -370,17 +368,14 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
     );
   }
 
-  /// Called when user taps a video history entry.
   Future<void> _resumeFromHistory(VideoHistoryEntry entry) async {
     setState(() => _loadingVideo = true);
 
-    // Restore video source
     _videoPath = entry.videoPath.startsWith('file://')
         ? entry.videoPath.replaceFirst('file://', '')
         : (entry.videoPath.startsWith('/') ? entry.videoPath : null);
     _videoUrl = _videoPath == null ? entry.videoPath : null;
 
-    // Restore SRT if the file still exists
     _subtitles = [];
     _srtName = null;
     _srtPath = null;
@@ -416,7 +411,7 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
           subtitles: _subtitles,
           srtPath: _srtPath,
           srtName: _srtName,
-          resumePosition: entry.position, // ← resume from saved position
+          resumePosition: entry.position,
         ),
       ),
     );
@@ -457,7 +452,6 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
           ],
         ),
         actions: [
-          // Video watch history
           IconButton(
             icon: const Icon(Icons.video_library_rounded, size: 20),
             color: AppTokens.accent,
@@ -465,12 +459,10 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
-                  builder: (_) => _VideoHistoryScreen(
-                        onResume: _resumeFromHistory,
-                      )),
+                  builder: (_) =>
+                      _VideoHistoryScreen(onResume: _resumeFromHistory)),
             ),
           ),
-          // Word translation history
           IconButton(
             icon: const Icon(Icons.history_rounded, size: 20),
             color: AppTokens.textSecondary,
@@ -518,13 +510,11 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
               ),
             ),
             const SizedBox(height: 28),
-
             _SectionHeader(
                 icon: Icons.videocam_rounded,
                 label: 'VIDEO SOURCE',
                 color: AppTokens.accent),
             const SizedBox(height: 12),
-
             _PickTile(
               icon: Icons.video_library_rounded,
               label: _videoPath != null
@@ -537,7 +527,6 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
               onTap: _pickVideo,
             ),
             const SizedBox(height: 12),
-
             Container(
               decoration: BoxDecoration(
                 color: AppTokens.bgCard,
@@ -578,7 +567,6 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
                 ],
               ),
             ),
-
             if (_videoUrl != null) ...[
               const SizedBox(height: 6),
               Row(children: [
@@ -586,13 +574,11 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
                     color: AppTokens.teal, size: 14),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    _videoUrl!,
-                    style: const TextStyle(
-                        fontSize: 12, color: AppTokens.textSecondary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: Text(_videoUrl!,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppTokens.textSecondary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                 ),
                 GestureDetector(
                   onTap: () => setState(() => _videoUrl = null),
@@ -601,15 +587,12 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
                 ),
               ]),
             ],
-
             const SizedBox(height: 28),
-
             _SectionHeader(
                 icon: Icons.subtitles_rounded,
                 label: 'SUBTITLE FILE (.srt)',
                 color: AppTokens.gold),
             const SizedBox(height: 12),
-
             _PickTile(
               icon: Icons.file_present_rounded,
               label: _srtName ?? 'Pick .srt file',
@@ -621,9 +604,7 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
               selected: _subtitles.isNotEmpty,
               onTap: _pickSrt,
             ),
-
             const SizedBox(height: 36),
-
             SizedBox(
               width: double.infinity,
               height: 54,
@@ -644,7 +625,6 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
                 ),
               ),
             ),
-
             if (!_canStart) ...[
               const SizedBox(height: 10),
               Center(
@@ -843,23 +823,19 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Filename + date
                               Row(
                                 children: [
                                   const Icon(Icons.movie_outlined,
-                                      size: 14,
-                                      color: AppTokens.accent),
+                                      size: 14, color: AppTokens.accent),
                                   const SizedBox(width: 7),
                                   Expanded(
-                                    child: Text(
-                                      item.videoName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppTokens.textPrimary),
-                                    ),
+                                    child: Text(item.videoName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTokens.textPrimary)),
                                   ),
                                   const SizedBox(width: 8),
                                   Text(_fmtDate(item.watchedAt),
@@ -868,10 +844,7 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                           color: AppTokens.textMuted)),
                                 ],
                               ),
-
                               const SizedBox(height: 10),
-
-                              // Progress bar
                               if (hasDuration) ...[
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(3),
@@ -886,13 +859,10 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                 ),
                                 const SizedBox(height: 6),
                               ],
-
-                              // Position label + SRT indicator + resume hint
                               Row(
                                 children: [
                                   const Icon(Icons.access_time_rounded,
-                                      size: 12,
-                                      color: AppTokens.textMuted),
+                                      size: 12, color: AppTokens.textMuted),
                                   const SizedBox(width: 4),
                                   Text(
                                     hasDuration
@@ -904,8 +874,6 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                         fontFamily: 'monospace'),
                                   ),
                                   const Spacer(),
-
-                                  // ── FIX: constrain SRT name so it never overflows ──
                                   if (item.srtPath != null &&
                                       File(item.srtPath!).existsSync())
                                     ConstrainedBox(
@@ -914,8 +882,7 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const Icon(
-                                              Icons.subtitles_rounded,
+                                          const Icon(Icons.subtitles_rounded,
                                               size: 12,
                                               color: AppTokens.teal),
                                           const SizedBox(width: 4),
@@ -923,8 +890,7 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                             child: Text(
                                               item.srtName ?? 'SRT',
                                               maxLines: 1,
-                                              overflow:
-                                                  TextOverflow.ellipsis,
+                                              overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                   fontSize: 11,
                                                   color: AppTokens.teal),
@@ -938,16 +904,13 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                         style: TextStyle(
                                             fontSize: 11,
                                             color: AppTokens.textMuted)),
-
                                   const SizedBox(width: 10),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
-                                      color: AppTokens.accent
-                                          .withOpacity(0.1),
-                                      borderRadius:
-                                          BorderRadius.circular(6),
+                                      color: AppTokens.accent.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(6),
                                       border: Border.all(
                                           color: AppTokens.accent
                                               .withOpacity(0.3)),
@@ -956,15 +919,13 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(Icons.play_arrow_rounded,
-                                            size: 11,
-                                            color: AppTokens.accent),
+                                            size: 11, color: AppTokens.accent),
                                         SizedBox(width: 3),
                                         Text('Resume',
                                             style: TextStyle(
                                                 fontSize: 11,
                                                 color: AppTokens.accent,
-                                                fontWeight:
-                                                    FontWeight.w600)),
+                                                fontWeight: FontWeight.w600)),
                                       ],
                                     ),
                                   ),
@@ -1126,10 +1087,12 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
 
   bool _initialized = false;
   bool _showSubtitles = true;
+  int _pinnedSubIndex = -1;
   int _currentSubIndex = -1;
   bool _showControls = true;
   Timer? _hideTimer;
   Timer? _saveTimer;
+  int _subtitleOffsetMs = 0;
 
   final ScrollController _subtitleScrollCtrl = ScrollController();
   static const _itemHeight = 72.0;
@@ -1147,6 +1110,22 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   void initState() {
     super.initState();
     _initVideo();
+    _loadOffset();
+  }
+
+  // ── Offset persistence ──
+
+  Future<void> _loadOffset() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'subtitle_offset_${widget.videoPath ?? widget.videoUrl}';
+    final saved = prefs.getInt(key);
+    if (saved != null && mounted) setState(() => _subtitleOffsetMs = saved);
+  }
+
+  Future<void> _saveOffset() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'subtitle_offset_${widget.videoPath ?? widget.videoUrl}';
+    await prefs.setInt(key, _subtitleOffsetMs);
   }
 
   Future<void> _initVideo() async {
@@ -1167,6 +1146,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     _posSub = player.stream.position.listen((pos) {
       if (!mounted) return;
       _position = pos;
+      if (_isPlaying) _pinnedSubIndex = -1;
       final idx = _currentSubtitleIndex(pos);
       if (idx != _currentSubIndex) {
         setState(() => _currentSubIndex = idx);
@@ -1212,7 +1192,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
         _initialized = true;
       });
 
-      // ── FIX: delay slightly so media_kit finishes buffering before seek ──
       if (widget.resumePosition != null &&
           widget.resumePosition! > Duration.zero) {
         await Future.delayed(const Duration(milliseconds: 300));
@@ -1250,29 +1229,33 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   }
 
   int _currentSubtitleIndex(Duration pos) {
+    final adjusted = pos - Duration(milliseconds: _subtitleOffsetMs);
     for (int i = 0; i < widget.subtitles.length; i++) {
       final s = widget.subtitles[i];
-      if (pos >= s.start && pos <= s.end) return i;
+      if (adjusted >= s.start && adjusted <= s.end) return i;
     }
     return -1;
   }
 
-void _autoScrollToSubtitle(int idx) {
-  if (idx < 0 || !_subtitleScrollCtrl.hasClients) return;
-  final target = (idx * _itemHeight) - 
-      (_subtitleScrollCtrl.position.viewportDimension / 2) + 
-      (_itemHeight / 2);
-  _subtitleScrollCtrl.animateTo(
-    target.clamp(0.0, _subtitleScrollCtrl.position.maxScrollExtent),
-    duration: const Duration(milliseconds: 400),
-    curve: Curves.easeInOut,
-  );
-}
+  void _autoScrollToSubtitle(int idx) {
+    if (idx < 0 || !_subtitleScrollCtrl.hasClients) return;
+    final target = (idx * _itemHeight) -
+        (_subtitleScrollCtrl.position.viewportDimension / 2) +
+        (_itemHeight / 2);
+    _subtitleScrollCtrl.animateTo(
+      target.clamp(0.0, _subtitleScrollCtrl.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
+    );
+  }
 
   void _seekToSubtitle(int idx) {
     if (_player == null) return;
     _player!.seek(widget.subtitles[idx].start);
-    setState(() => _currentSubIndex = idx);
+    setState(() {
+      _currentSubIndex = idx;
+      _pinnedSubIndex = -1;
+    });
   }
 
   void _togglePlayPause() {
@@ -1295,27 +1278,37 @@ void _autoScrollToSubtitle(int idx) {
   }
 
   void _onSubtitleTap(int idx) {
-    _seekToSubtitle(idx);
+    if (_player == null) return;
+    _player!.seek(widget.subtitles[idx].start);
     if (_isPlaying) _player?.pause();
-    setState(() => _currentSubIndex = idx);
+    setState(() {
+      _pinnedSubIndex = idx;
+      _currentSubIndex = idx;
+    });
   }
 
-void _onSwipeSubtitle(DragEndDetails details) {
-  if (details.primaryVelocity == null) return;
-  // Use last known valid index, fallback to 0
-  final base = _currentSubIndex >= 0 ? _currentSubIndex : 0;
-  if (details.primaryVelocity! < -300) {
-    final next = (base + 1).clamp(0, widget.subtitles.length - 1);
-    _seekToSubtitle(next);
-  } else if (details.primaryVelocity! > 300) {
-    final prev = (base - 1).clamp(0, widget.subtitles.length - 1);
-    _seekToSubtitle(prev);
+  void _onSwipeSubtitle(DragEndDetails details) {
+    if (details.primaryVelocity == null) return;
+    final base = _pinnedSubIndex >= 0
+        ? _pinnedSubIndex
+        : (_currentSubIndex >= 0 ? _currentSubIndex : 0);
+    if (details.primaryVelocity! < -300) {
+      final next = (base + 1).clamp(0, widget.subtitles.length - 1);
+      _player?.pause();
+      _player?.seek(widget.subtitles[next].start);
+      setState(() => _pinnedSubIndex = next);
+    } else if (details.primaryVelocity! > 300) {
+      final prev = (base - 1).clamp(0, widget.subtitles.length - 1);
+      _player?.pause();
+      _player?.seek(widget.subtitles[prev].start);
+      setState(() => _pinnedSubIndex = prev);
+    }
   }
-}
 
   @override
   void dispose() {
     _saveProgress();
+    _saveOffset();
     _hideTimer?.cancel();
     _saveTimer?.cancel();
     _posSub?.cancel();
@@ -1334,6 +1327,269 @@ void _onSwipeSubtitle(DragEndDetails details) {
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
 
+  // ── Sync bar ──
+Widget _buildSyncBar() {
+  return Container(
+    margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+    height: 40,
+    decoration: BoxDecoration(
+      color: AppTokens.bgCard.withOpacity(0.94),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: AppTokens.border),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        const SizedBox(width: 10),
+        const Icon(Icons.sync_rounded, size: 15, color: AppTokens.textMuted),
+        const SizedBox(width: 4),
+        const Text(
+          'Sync',
+          style: TextStyle(
+            fontSize: 11,
+            color: AppTokens.textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(width: 6),
+
+        // Left buttons
+        _SyncButton(label: '-.5', onTap: () => _adjustOffset(-500)),
+        const SizedBox(width: 3),
+        _SyncButton(label: '-.1', onTap: () => _adjustOffset(-100)),
+        const SizedBox(width: 6),
+
+        // Center offset display — takes remaining space
+        Expanded(
+          child: GestureDetector(
+            onTap: () {
+              setState(() => _subtitleOffsetMs = 0);
+              _saveOffset();
+            },
+            onLongPress: _showOffsetPresetsSheet,
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: _subtitleOffsetMs != 0
+                    ? AppTokens.teal.withOpacity(0.2)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(
+                  color: _subtitleOffsetMs != 0
+                      ? AppTokens.teal.withOpacity(0.55)
+                      : AppTokens.border,
+                ),
+              ),
+              child: Text(
+                '${_subtitleOffsetMs >= 0 ? '+' : ''}${(_subtitleOffsetMs / 1000).toStringAsFixed(1)}s',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  fontFamily: 'monospace',
+                  color: _subtitleOffsetMs != 0
+                      ? AppTokens.teal
+                      : AppTokens.textMuted,
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(width: 6),
+        // Right buttons
+        _SyncButton(label: '+.1', onTap: () => _adjustOffset(100)),
+        const SizedBox(width: 3),
+        _SyncButton(label: '+.5', onTap: () => _adjustOffset(500)),
+        const SizedBox(width: 10),
+      ],
+    ),
+  );
+}
+// Helper method to reduce code duplication
+void _adjustOffset(int ms) {
+  setState(() => _subtitleOffsetMs += ms);
+  _saveOffset();
+}
+  // ── Named presets sheet ──
+
+  Future<void> _showOffsetPresetsSheet() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rawPresets = prefs.getString('subtitle_offset_presets') ?? '{}';
+    final Map<String, dynamic> presetsMap = jsonDecode(rawPresets);
+    final presets = presetsMap.map((k, v) => MapEntry(k, v as int));
+
+    if (!mounted) return;
+
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return Container(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+            decoration: BoxDecoration(
+              color: AppTokens.bgCard,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppTokens.border),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                        color: AppTokens.border,
+                        borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Icon(Icons.sync_rounded,
+                        size: 16, color: AppTokens.teal),
+                    const SizedBox(width: 8),
+                    const Text('Sync Presets',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppTokens.textPrimary)),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final nameCtrl = TextEditingController();
+                        final name = await showDialog<String>(
+                          context: ctx,
+                          builder: (dctx) => AlertDialog(
+                            backgroundColor: AppTokens.bgCard,
+                            title: const Text('Save preset',
+                                style: TextStyle(
+                                    color: AppTokens.textPrimary)),
+                            content: TextField(
+                              controller: nameCtrl,
+                              autofocus: true,
+                              style: const TextStyle(
+                                  color: AppTokens.textPrimary),
+                              decoration: InputDecoration(
+                                hintText: 'Preset name…',
+                                hintStyle: const TextStyle(
+                                    color: AppTokens.textMuted),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: const BorderSide(
+                                      color: AppTokens.border),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: const BorderSide(
+                                      color: AppTokens.teal),
+                                ),
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dctx),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(
+                                    dctx, nameCtrl.text.trim()),
+                                child: const Text('Save',
+                                    style:
+                                        TextStyle(color: AppTokens.teal)),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (name != null && name.isNotEmpty) {
+                          presets[name] = _subtitleOffsetMs;
+                          await prefs.setString(
+                            'subtitle_offset_presets',
+                            jsonEncode(presets),
+                          );
+                          setSheetState(() {});
+                        }
+                      },
+                      icon: const Icon(Icons.save_rounded,
+                          size: 14, color: AppTokens.teal),
+                      label: Text(
+                        'Save ${(_subtitleOffsetMs / 1000).toStringAsFixed(1)}s',
+                        style: const TextStyle(
+                            color: AppTokens.teal, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Divider(color: AppTokens.border),
+                const SizedBox(height: 4),
+                if (presets.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: Text('No presets saved yet.',
+                          style: TextStyle(
+                              color: AppTokens.textMuted, fontSize: 13)),
+                    ),
+                  )
+                else
+                  ...presets.entries.map((e) {
+                    final label =
+                        '${e.value >= 0 ? '+' : ''}${(e.value / 1000).toStringAsFixed(1)}s';
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppTokens.teal.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: AppTokens.teal.withOpacity(0.3)),
+                        ),
+                        child: Text(label,
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                fontFamily: 'monospace',
+                                color: AppTokens.teal)),
+                      ),
+                      title: Text(e.key,
+                          style: const TextStyle(
+                              fontSize: 14,
+                              color: AppTokens.textPrimary)),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline_rounded,
+                            size: 18, color: AppTokens.danger),
+                        onPressed: () async {
+                          presets.remove(e.key);
+                          await prefs.setString(
+                            'subtitle_offset_presets',
+                            jsonEncode(presets),
+                          );
+                          setSheetState(() {});
+                        },
+                      ),
+                      onTap: () {
+                        setState(() => _subtitleOffsetMs = e.value);
+                        _saveOffset();
+                        Navigator.pop(ctx);
+                      },
+                    );
+                  }),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1344,47 +1600,60 @@ void _onSwipeSubtitle(DragEndDetails details) {
             GestureDetector(
               onTap: _togglePlayPause,
               child: Stack(
-  children: [
-    AspectRatio(
-      aspectRatio: _initialized &&
-              _player!.state.width != null &&
-              _player!.state.height != null &&
-              _player!.state.height! > 0
-          ? _player!.state.width! / _player!.state.height!
-          : 16 / 9,
-      child: _initialized && _videoController != null
-          ? Video(
-              controller: _videoController!,
-              controls: NoVideoControls,
-            )
-          : Container(
-              color: Colors.black,
-              child: const Center(
-                child: CircularProgressIndicator(color: AppTokens.accent),
+                children: [
+                  AspectRatio(
+                    aspectRatio: _initialized &&
+                            _player!.state.width != null &&
+                            _player!.state.height != null &&
+                            _player!.state.height! > 0
+                        ? _player!.state.width! / _player!.state.height!
+                        : 16 / 9,
+                    child: _initialized && _videoController != null
+                        ? Video(
+                            controller: _videoController!,
+                            controls: NoVideoControls,
+                          )
+                        : Container(
+                            color: Colors.black,
+                            child: const Center(
+                              child: CircularProgressIndicator(
+                                  color: AppTokens.accent),
+                            ),
+                          ),
+                  ),
+                  if (_showSubtitles)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: GestureDetector(
+                        onHorizontalDragEnd: _onSwipeSubtitle,
+                        child: _CurrentSubtitleBar(
+                          entry: (_pinnedSubIndex >= 0
+                                      ? _pinnedSubIndex
+                                      : _currentSubIndex) >=
+                                  0
+                              ? widget.subtitles[_pinnedSubIndex >= 0
+                                  ? _pinnedSubIndex
+                                  : _currentSubIndex]
+                              : null,
+                          onWordTap: _showWordTranslation,
+                          isPaused: _initialized && !_isPlaying,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            ),
-    ),
-    
-  ],
-),
             ),
 
-            if (_showSubtitles)
-              GestureDetector(
-                onHorizontalDragEnd: _onSwipeSubtitle,
-                child: _CurrentSubtitleBar(
-                  entry: _currentSubIndex >= 0
-                      ? widget.subtitles[_currentSubIndex]
-                      : null,
-                  onWordTap: _showWordTranslation,
-                  isPaused: _initialized && !_isPlaying,
-                ),
-              ),
+            // ── Sync bar: shown only when paused ──
+            if (_initialized && !_isPlaying) _buildSyncBar(),
 
             Expanded(
               child: _SubtitleList(
                 subtitles: widget.subtitles,
-                currentIndex: _currentSubIndex,
+                currentIndex:
+                    _pinnedSubIndex >= 0 ? _pinnedSubIndex : _currentSubIndex,
                 scrollController: _subtitleScrollCtrl,
                 onTap: _onSubtitleTap,
                 onWordTap: _showWordTranslation,
@@ -1428,6 +1697,40 @@ void _onSwipeSubtitle(DragEndDetails details) {
             );
           }
         },
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sync button widget
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SyncButton extends StatelessWidget {
+  const _SyncButton({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppTokens.bgDeep,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTokens.border),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppTokens.textSecondary,
+            fontFamily: 'monospace',
+          ),
+        ),
       ),
     );
   }
@@ -1582,72 +1885,56 @@ class _CurrentSubtitleBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color:
-            entry != null ? AppTokens.teal.withOpacity(0.1) : AppTokens.bgCard,
-        border: Border(
-          top: BorderSide(color: AppTokens.border),
-          bottom: BorderSide(color: AppTokens.border),
-        ),
-      ),
-      child: entry == null
-          ? const Center(
-              child: Text('● ● ●',
-                  style:
-                      TextStyle(color: AppTokens.textMuted, letterSpacing: 4)))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppTokens.teal.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: const Text('NOW PLAYING',
-                          style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              color: AppTokens.teal,
-                              letterSpacing: 1.2)),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('← swipe → to navigate',
-                        style: TextStyle(
-                            fontSize: 10,
-                            color: AppTokens.textMuted.withOpacity(0.6))),
-                    if (isPaused) ...[
-                      const Spacer(),
-                      const Icon(Icons.touch_app_rounded,
-                          size: 12, color: AppTokens.textMuted),
-                      const SizedBox(width: 4),
-                      const Text('tap word to translate',
-                          style: TextStyle(
-                              fontSize: 10, color: AppTokens.textMuted)),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 8),
-                _TappableSubtitleText(
-                  text: entry!.text,
-                  subtitle: entry!.text,
-                  onWordTap: onWordTap,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    color: AppTokens.textPrimary,
-                    height: 1.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+    if (entry == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Text('← swipe →',
+                  style: TextStyle(
+                      fontSize: 9,
+                      color: Colors.white.withOpacity(0.5),
+                      shadows: const [
+                        Shadow(color: Colors.black, blurRadius: 4)
+                      ])),
+              if (isPaused) ...[
+                const Spacer(),
+                Text('tap word to translate',
+                    style: TextStyle(
+                        fontSize: 9,
+                        color: Colors.white.withOpacity(0.6),
+                        shadows: const [
+                          Shadow(color: Colors.black, blurRadius: 4)
+                        ])),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          _TappableSubtitleText(
+            text: entry!.text,
+            subtitle: entry!.text,
+            onWordTap: onWordTap,
+            style: const TextStyle(
+              fontSize: 15,
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+              shadows: [
+                Shadow(
+                    color: Colors.black,
+                    blurRadius: 6,
+                    offset: Offset(0, 1)),
+                Shadow(color: Colors.black, blurRadius: 12),
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1737,7 +2024,8 @@ class _SubtitleList extends StatelessWidget {
                       width: 1,
                       height: 36,
                       color: AppTokens.border,
-                      margin: const EdgeInsets.symmetric(horizontal: 12)),
+                      margin:
+                          const EdgeInsets.symmetric(horizontal: 12)),
                   Expanded(
                     child: isCurrent
                         ? _TappableSubtitleText(
@@ -1787,19 +2075,19 @@ class _TappableSubtitleText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rawWords = text.split(RegExp(r'(\s+)'));
+    final tokens =
+        text.split(RegExp(r'(?<=\S)(?=\s)|(?<=\s)(?=\S)'));
     final spans = <InlineSpan>[];
 
-    for (final raw in rawWords) {
-      final trimmed = raw.trim();
-      if (trimmed.isEmpty) {
-        spans.add(const TextSpan(text: ' '));
+    for (final token in tokens) {
+      if (token.trim().isEmpty) {
+        spans.add(TextSpan(text: token, style: style));
         continue;
       }
       final clean =
-          trimmed.replaceAll(RegExp(r'[.,!?;:"""()\[\]…]'), '').trim();
+          token.replaceAll(RegExp(r'[.,!?;:"""()\[\]…]'), '').trim();
       if (clean.isEmpty) {
-        spans.add(TextSpan(text: raw, style: style));
+        spans.add(TextSpan(text: token, style: style));
         continue;
       }
       spans.add(WidgetSpan(
@@ -1807,14 +2095,13 @@ class _TappableSubtitleText extends StatelessWidget {
         baseline: TextBaseline.alphabetic,
         child: GestureDetector(
           onTap: () => onWordTap(clean, subtitle),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 1),
-            child: Text(raw,
-                style: style.copyWith(
-                  decoration: TextDecoration.underline,
-                  decorationColor: AppTokens.teal.withOpacity(0.4),
-                  decorationStyle: TextDecorationStyle.dotted,
-                )),
+          child: Text(
+            token,
+            style: style.copyWith(
+              decoration: TextDecoration.underline,
+              decorationColor: AppTokens.teal.withOpacity(0.5),
+              decorationStyle: TextDecorationStyle.dotted,
+            ),
           ),
         ),
       ));
