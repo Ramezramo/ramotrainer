@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:ramotrainer/main_file_api_service.dart';
+import 'package:ramotrainer/youtube_trainer_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ramotrainer/consts.dart';
-import 'dictionary_service.dart';
+import 'dictionary_service.dart' hide TranslationHistoryService;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TRANSLATION HISTORY MODEL
@@ -1013,6 +1014,13 @@ class _TranslatorScreenState extends State<TranslatorScreen>
 // ─────────────────────────────────────────────────────────────────────────────
 // BULK ADD TAB  (unchanged)
 // ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Bulk Add Tab — with YouTube history import
+// Drop-in replacement for _BulkAddTab and its helpers.
+// Requires: SubtitleHistory, TranslationHistoryService, BulkWordItem,
+//           BulkItemState, TranslatorService, DictionaryService,
+//           TranslationResult  — all unchanged from your existing code.
+// ─────────────────────────────────────────────────────────────────────────────
 
 class _BulkAddTab extends StatefulWidget {
   final ColorScheme cs;
@@ -1046,6 +1054,52 @@ class _BulkAddTabState extends State<_BulkAddTab> {
         .toList();
   }
 
+  // ── Import from YouTube history ─────────────────────────────────────────
+
+  Future<void> _openHistoryPicker() async {
+    final history = await TranslationHistoryService.load();
+    if (!mounted) return;
+
+    if (history.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Row(children: [
+          Icon(Icons.info_outline_rounded, color: Colors.white, size: 16),
+          SizedBox(width: 8),
+          Text('No subtitle history found.'),
+        ]),
+        backgroundColor: cs.secondary,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 2),
+      ));
+      return;
+    }
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _HistoryPickerSheet(
+        history: history,
+        onImport: _importWords,
+      ),
+    );
+  }
+
+  void _importWords(List<String> words) {
+    final existing =
+        _parseWords(_inputCtrl.text).map((w) => w.toLowerCase()).toSet();
+    final toAdd =
+        words.where((w) => !existing.contains(w.toLowerCase())).toList();
+    if (toAdd.isEmpty) return;
+
+    final current = _inputCtrl.text.trim();
+    final joined = toAdd.join(', ');
+    _inputCtrl.text = current.isEmpty ? joined : '$current, $joined';
+  }
+
+  // ── AI processing ───────────────────────────────────────────────────────
+
   Future<void> _processWords() async {
     final words = _parseWords(_inputCtrl.text);
     if (words.isEmpty) return;
@@ -1068,9 +1122,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
       });
 
       try {
-        final results =
-            await TranslatorService.generateBulkEntries(batchWords);
-
+        final results = await TranslatorService.generateBulkEntries(batchWords);
         if (!mounted) return;
         setState(() {
           for (int j = 0; j < results.length; j++) {
@@ -1098,6 +1150,8 @@ class _BulkAddTabState extends State<_BulkAddTab> {
 
     if (mounted) setState(() => _processing = false);
   }
+
+  // ── Commit / reset / helpers ────────────────────────────────────────────
 
   Future<void> _commitSelected() async {
     final toSave =
@@ -1261,6 +1315,8 @@ class _BulkAddTabState extends State<_BulkAddTab> {
         ),
       );
 
+  // ── Build ───────────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     final hasItems = _items.isNotEmpty;
@@ -1278,16 +1334,52 @@ class _BulkAddTabState extends State<_BulkAddTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    Icon(Icons.playlist_add_rounded,
-                        color: cs.primary, size: 20),
-                    const SizedBox(width: 8),
-                    Text('Bulk Add Words',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: cs.onSurface)),
-                  ]),
+                  // ── Header row with YouTube import button ──────────
+                  Row(
+                    children: [
+                      Icon(Icons.playlist_add_rounded,
+                          color: cs.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Text('Bulk Add Words',
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: cs.onSurface)),
+                      const Spacer(),
+                      Tooltip(
+                        message: 'Import from subtitle history',
+                        child: InkWell(
+                          onTap: _openHistoryPicker,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF0000).withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                  color: const Color(0xFFFF0000)
+                                      .withOpacity(0.25)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.smart_display_rounded,
+                                    size: 16, color: Color(0xFFFF0000)),
+                                const SizedBox(width: 5),
+                                Text('From Videos',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: const Color(0xFFFF0000)
+                                            .withOpacity(0.9))),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     'Paste German words or phrases separated by commas.\nAI will translate each, generate an article and example sentence, then you review before saving.',
@@ -1310,7 +1402,8 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       decoration: InputDecoration(
                         hintText:
                             'Schule, Buch, Wie üblich, übernehmen, ...',
-                        hintStyle: TextStyle(color: cs.onSurfaceVariant),
+                        hintStyle:
+                            TextStyle(color: cs.onSurfaceVariant),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.all(16),
                       ),
@@ -1637,6 +1730,283 @@ class _BulkAddTabState extends State<_BulkAddTab> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// History Picker Bottom Sheet — flat word chip list
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _HistoryPickerSheet extends StatefulWidget {
+  final List<SubtitleHistory> history;
+  final void Function(List<String> words) onImport;
+
+  const _HistoryPickerSheet({
+    required this.history,
+    required this.onImport,
+  });
+
+  @override
+  State<_HistoryPickerSheet> createState() => _HistoryPickerSheetState();
+}
+
+class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
+  final _searchCtrl = TextEditingController();
+  late List<String> _allWords; // deduplicated, preserving insertion order
+  final Set<String> _selected = {};
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // Deduplicate while preserving the order they appear in history
+    final seen = <String>{};
+    _allWords = widget.history
+        .map((e) => e.word)
+        .where((w) => w.isNotEmpty && seen.add(w.toLowerCase()))
+        .toList();
+
+    _searchCtrl.addListener(
+      () => setState(() => _query = _searchCtrl.text.trim().toLowerCase()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  List<String> get _filtered {
+    if (_query.isEmpty) return _allWords;
+    return _allWords.where((w) => w.toLowerCase().contains(_query)).toList();
+  }
+
+  void _toggle(String word) => setState(() {
+        _selected.contains(word) ? _selected.remove(word) : _selected.add(word);
+      });
+
+  // "All" selects only currently visible (filtered) words
+  void _selectAll() => setState(() => _selected.addAll(_filtered));
+  void _clearAll() => setState(() => _selected.clear());
+
+  void _confirm() {
+    // Return words in their original _allWords order
+    final ordered = _allWords.where((w) => _selected.contains(w)).toList();
+    widget.onImport(ordered);
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final filtered = _filtered;
+    final total = _selected.length;
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      builder: (ctx, scrollCtrl) {
+        return Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            children: [
+              // ── Handle ────────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: cs.outline.withOpacity(0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+
+              // ── Header ────────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.smart_display_rounded,
+                        size: 20, color: Color(0xFFFF0000)),
+                    const SizedBox(width: 8),
+                    Text('Subtitle History',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: cs.onSurface)),
+                    const SizedBox(width: 6),
+                    // Total word count badge
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${_allWords.length}',
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant,
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: _selectAll,
+                      style: TextButton.styleFrom(
+                          minimumSize: Size.zero,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4)),
+                      child: const Text('All',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    TextButton(
+                      onPressed: _clearAll,
+                      style: TextButton.styleFrom(
+                          minimumSize: Size.zero,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4)),
+                      child: const Text('None',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── Search bar ────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 16, vertical: 4),
+                child: TextField(
+                  controller: _searchCtrl,
+                  style: TextStyle(fontSize: 14, color: cs.onSurface),
+                  decoration: InputDecoration(
+                    hintText: 'Search words…',
+                    hintStyle: TextStyle(
+                        fontSize: 14, color: cs.onSurfaceVariant),
+                    prefixIcon: Icon(Icons.search_rounded,
+                        size: 18, color: cs.onSurfaceVariant),
+                    suffixIcon: _query.isNotEmpty
+                        ? IconButton(
+                            icon: Icon(Icons.close_rounded,
+                                size: 16, color: cs.onSurfaceVariant),
+                            onPressed: _searchCtrl.clear,
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: cs.surfaceContainerHighest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              // ── Flat word chip Wrap ───────────────────────────────
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Text('No results',
+                            style: TextStyle(
+                                color: cs.onSurfaceVariant,
+                                fontSize: 14)),
+                      )
+                    : SingleChildScrollView(
+                        controller: scrollCtrl,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 4),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: filtered.map((word) {
+                            final isSelected = _selected.contains(word);
+                            return GestureDetector(
+                              onTap: () => _toggle(word),
+                              child: AnimatedContainer(
+                                duration:
+                                    const Duration(milliseconds: 150),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? cs.primaryContainer
+                                      : cs.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? cs.primary.withOpacity(0.5)
+                                        : Colors.transparent,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Text(
+                                  word,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                    color: isSelected
+                                        ? cs.onPrimaryContainer
+                                        : cs.onSurface,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+              ),
+
+              // ── Confirm button ────────────────────────────────────
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                decoration: BoxDecoration(
+                  color: cs.surface,
+                  border: Border(
+                      top: BorderSide(
+                          color: cs.outline.withOpacity(0.15))),
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: total == 0 ? null : _confirm,
+                    icon: const Icon(Icons.download_done_rounded, size: 18),
+                    label: Text(
+                      total == 0
+                          ? 'Select words to import'
+                          : 'Import $total word${total != 1 ? 's' : ''}',
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

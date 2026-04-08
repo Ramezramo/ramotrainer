@@ -710,12 +710,12 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
     MarkingResult result;
     if (_markingMode == MarkingMode.ai) {
-      result = await MarkingService.markWithAi(
-        correctAnswer: expected,
-        userAnswer: userText,
-        exerciseType: 'conversation',
-        sentenceContext: 'Conversation script line. Expected: "$expected"',
-      );
+    result = await MarkingService.markWithAi(
+  correctAnswer: expected,    
+  userAnswer: userText,
+  exerciseType: 'conversation',
+  sentenceContext: 'grammar_only',
+);
     } else {
       result = MarkingService.markLocal(
         correctAnswer: expected,
@@ -1147,7 +1147,7 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                     _RoleBadge(label: 'AI', role: 'B', color: AppTokens.teal),
                     const Spacer(),
                     if (accuracy != null) ...[
-                      _MiniPill(
+                      miniPill(
                         label: '$accuracy% acc',
                         color: accuracy >= 70
                             ? AppTokens.teal
@@ -1155,7 +1155,7 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                       ),
                       const SizedBox(width: 6),
                     ],
-                    _MiniPill(
+                    miniPill(
                       label: '$_lineIndex / $total',
                       color: AppTokens.textSecondary,
                     ),
@@ -1325,7 +1325,7 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                     child: TextField(
                       controller: _controller,
                       focusNode: _inputFocusNode,
-                     enabled: true,
+                      enabled: true,
                       style: const TextStyle(
                         color: AppTokens.textPrimary,
                         fontSize: 15,
@@ -2151,6 +2151,7 @@ class _ResultBubbleState extends State<_ResultBubble>
   Widget build(BuildContext context) {
     final result = widget.msg.markingResult!;
     final expected = widget.msg.expectedText!;
+    
     final isCorrect = result.correct;
     final color = isCorrect ? AppTokens.teal : AppTokens.danger;
     final hasArabic = !isCorrect && result.arabicExplanation.isNotEmpty;
@@ -2305,30 +2306,38 @@ class _ResultBubbleState extends State<_ResultBubble>
                 ),
               ),
 
-            // Correct answer
-            if (!isCorrect) ...[
-              const Divider(height: 1, color: AppTokens.border),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(12, 8, 12, 2),
-                child: Text(
-                  'Correct answer:',
-                  style: TextStyle(fontSize: 10, color: AppTokens.textMuted),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-                child: TappableWordText(
-                  text: expected,
-                  style: const TextStyle(
-                    color: AppTokens.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4,
-                  ),
-                ),
-              ),
-            ],
-
+          // Corrected sentence (grammar-only mode)
+if (!isCorrect && result.correctedSentence.isNotEmpty) ...[
+  const Divider(height: 1, color: AppTokens.border),
+  const Padding(
+    padding: EdgeInsets.fromLTRB(12, 8, 12, 2),
+    child: Text(
+      'Corrected:',
+      style: TextStyle(fontSize: 10, color: AppTokens.textMuted),
+    ),
+  ),
+  Padding(
+    padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppTokens.teal.withOpacity(0.07),
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+        border: Border.all(color: AppTokens.teal.withOpacity(0.25)),
+      ),
+      child: TappableWordText(
+        text: result.correctedSentence,
+        style: const TextStyle(
+          color: AppTokens.teal,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          height: 1.4,
+        ),
+      ),
+    ),
+  ),
+],
             // Arabic explanation
             if (hasArabic) ...[
               const Divider(height: 1, color: AppTokens.border),
@@ -2882,8 +2891,8 @@ class _RoleBadge extends StatelessWidget {
 // Mini pill (stats bar)
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _MiniPill extends StatelessWidget {
-  const _MiniPill({required this.label, required this.color});
+class miniPill extends StatelessWidget {
+  const miniPill({required this.label, required this.color});
   final String label;
   final Color color;
 

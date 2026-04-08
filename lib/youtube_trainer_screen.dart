@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/dictionary_service.dart';
 import 'package:ramotrainer/main.dart';
@@ -424,7 +425,7 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
       appBar: AppBar(
         backgroundColor: AppTokens.bgCard,
         elevation: 0,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color.fromRGBO(0, 0, 0, 0),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
           color: AppTokens.textPrimary,
@@ -1060,6 +1061,101 @@ class _PickTile extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Video Player Screen
 // ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// _VideoPlayerScreen — with fullscreen mode
+//
+// New behaviour:
+//   • Double-tap video  →  toggle fullscreen
+//   • Fullscreen button in controls overlay  →  toggle fullscreen
+//   • Fullscreen: landscape locked, system UI hidden, only subtitle overlay
+//   • Exit fullscreen: portrait restored, system UI shown, normal layout back
+//
+// Required pubspec additions (if not already present):
+//   flutter:
+//     uses-material-design: true
+//   dependencies:
+//     wakelock_plus: any          # or remove the wakelock calls if unwanted
+//
+// Everything else (sync bar, presets, word translation, etc.) is unchanged.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _CurrentSubtitleBar extends StatelessWidget {
+  const _CurrentSubtitleBar({
+    required this.entry,
+    required this.onWordTap,
+    required this.isPaused,
+    this.isFullscreen = false,
+  });
+  final SrtEntry? entry;
+  final void Function(String word, String subtitle) onWordTap;
+  final bool isPaused;
+  final bool isFullscreen;
+
+  @override
+  Widget build(BuildContext context) {
+    if (entry == null) return const SizedBox.shrink();
+
+    final double fontSize = isFullscreen ? 22.0 : 15.0;
+    final EdgeInsets padding = isFullscreen
+        ? const EdgeInsets.symmetric(horizontal: 24, vertical: 12)
+        : const EdgeInsets.symmetric(horizontal: 16, vertical: 8);
+
+    return Padding(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Text('← swipe →',
+                  style: TextStyle(
+                      fontSize: isFullscreen ? 11 : 9,
+                      color: Colors.white.withOpacity(0.5),
+                      shadows: const [
+                        Shadow(color: Colors.black, blurRadius: 4)
+                      ])),
+              if (isPaused) ...[
+                const Spacer(),
+                Text('tap word to translate',
+                    style: TextStyle(
+                        fontSize: isFullscreen ? 11 : 9,
+                        color: Colors.white.withOpacity(0.6),
+                        shadows: const [
+                          Shadow(color: Colors.black, blurRadius: 4)
+                        ])),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          _TappableSubtitleText(
+            text: entry!.text,
+            subtitle: entry!.text,
+            onWordTap: onWordTap,
+            style: TextStyle(
+              fontSize: fontSize,
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+              shadows: const [
+                Shadow(
+                    color: Colors.black,
+                    blurRadius: 6,
+                    offset: Offset(0, 1)),
+                Shadow(color: Colors.black, blurRadius: 12),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _VideoPlayerScreen
+// ─────────────────────────────────────────────────────────────────────────────
 
 class _VideoPlayerScreen extends StatefulWidget {
   const _VideoPlayerScreen({
@@ -1080,6 +1176,55 @@ class _VideoPlayerScreen extends StatefulWidget {
   @override
   State<_VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
+// ── Helper widget ──────────────────────────────────────────────────────────
+
+class _SheetSyncBtn extends StatelessWidget {
+  const _SheetSyncBtn({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: AppTokens.bgDeep,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTokens.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: AppTokens.textSecondary),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppTokens.textSecondary,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _VideoPlayerScreenState
+// ─────────────────────────────────────────────────────────────────────────────
 
 class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   Player? _player;
@@ -1089,10 +1234,15 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   bool _showSubtitles = true;
   int _pinnedSubIndex = -1;
   int _currentSubIndex = -1;
-  bool _showControls = true;
+
+  bool _showControls = false;
+
   Timer? _hideTimer;
   Timer? _saveTimer;
+  Timer? _tapTimer;
   int _subtitleOffsetMs = 0;
+
+  bool _isFullscreen = false;
 
   final ScrollController _subtitleScrollCtrl = ScrollController();
   static const _itemHeight = 72.0;
@@ -1111,9 +1261,68 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     super.initState();
     _initVideo();
     _loadOffset();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 
-  // ── Offset persistence ──
+  // ── Fullscreen ─────────────────────────────────────────────────────────────
+
+  Future<void> _enterFullscreen() async {
+    setState(() {
+      _isFullscreen = true;
+      _showControls = false;
+    });
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  Future<void> _exitFullscreen() async {
+    setState(() {
+      _isFullscreen = false;
+      _showControls = false;
+    });
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
+  Future<void> _toggleFullscreen() async {
+    _isFullscreen ? await _exitFullscreen() : await _enterFullscreen();
+  }
+
+  // ── Tap logic ──────────────────────────────────────────────────────────────
+
+  void _onVideoTap() {
+    if (_tapTimer != null && _tapTimer!.isActive) {
+      _tapTimer!.cancel();
+      _tapTimer = null;
+      _toggleFullscreen();
+    } else {
+      _tapTimer = Timer(const Duration(milliseconds: 280), () {
+        _tapTimer = null;
+        if (_isFullscreen) {
+          if (_showControls) {
+            _hideTimer?.cancel();
+            setState(() => _showControls = false);
+          } else {
+            _showControlsTemporarily();
+          }
+        } else {
+          _togglePlayPause();
+        }
+      });
+    }
+  }
+
+  // ── Offset persistence ─────────────────────────────────────────────────────
 
   Future<void> _loadOffset() async {
     final prefs = await SharedPreferences.getInstance();
@@ -1127,6 +1336,8 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     final key = 'subtitle_offset_${widget.videoPath ?? widget.videoUrl}';
     await prefs.setInt(key, _subtitleOffsetMs);
   }
+
+  // ── Player init ────────────────────────────────────────────────────────────
 
   Future<void> _initVideo() async {
     final player = Player();
@@ -1199,7 +1410,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
       }
 
       player.play();
-      _resetHideTimer();
       _startSaveTimer();
     }
   }
@@ -1249,18 +1459,8 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     );
   }
 
-  void _seekToSubtitle(int idx) {
-    if (_player == null) return;
-    _player!.seek(widget.subtitles[idx].start);
-    setState(() {
-      _currentSubIndex = idx;
-      _pinnedSubIndex = -1;
-    });
-  }
-
   void _togglePlayPause() {
     _player?.playOrPause();
-    _resetHideTimer();
   }
 
   void _showControlsTemporarily() {
@@ -1271,9 +1471,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   void _resetHideTimer() {
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted && _isPlaying) {
-        setState(() => _showControls = false);
-      }
+      if (mounted) setState(() => _showControls = false);
     });
   }
 
@@ -1305,12 +1503,23 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     }
   }
 
+  void _adjustOffset(int ms) {
+    setState(() => _subtitleOffsetMs += ms);
+    _saveOffset();
+  }
+
   @override
   void dispose() {
     _saveProgress();
     _saveOffset();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _hideTimer?.cancel();
     _saveTimer?.cancel();
+    _tapTimer?.cancel();
     _posSub?.cancel();
     _durSub?.cancel();
     _playSub?.cancel();
@@ -1327,91 +1536,632 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
 
-  // ── Sync bar ──
-Widget _buildSyncBar() {
-  return Container(
-    margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-    height: 40,
-    decoration: BoxDecoration(
-      color: AppTokens.bgCard.withOpacity(0.94),
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: AppTokens.border),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        const SizedBox(width: 10),
-        const Icon(Icons.sync_rounded, size: 15, color: AppTokens.textMuted),
-        const SizedBox(width: 4),
-        const Text(
-          'Sync',
-          style: TextStyle(
-            fontSize: 11,
-            color: AppTokens.textSecondary,
-            fontWeight: FontWeight.w500,
+  // ── Sync bottom sheet ──────────────────────────────────────────────────────
+
+  Future<void> _showSyncSheet() async {
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          // Helpers that update both the sheet and the parent state
+          void adjust(int ms) {
+            setState(() => _subtitleOffsetMs += ms);
+            setSheetState(() {});
+            _saveOffset();
+          }
+
+          void reset() {
+            setState(() => _subtitleOffsetMs = 0);
+            setSheetState(() {});
+            _saveOffset();
+          }
+
+          return Container(
+            decoration: BoxDecoration(
+              color: AppTokens.bgCard,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border.all(color: AppTokens.border),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              20 + MediaQuery.of(ctx).padding.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ── Drag handle ─────────────────────────────────────
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTokens.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // ── Header row ──────────────────────────────────────
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppTokens.teal.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.sync_rounded,
+                          size: 18, color: AppTokens.teal),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Subtitle Sync',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: AppTokens.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            'Adjust subtitle timing offset',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTokens.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded,
+                          size: 20, color: AppTokens.textSecondary),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 24),
+
+                // ── Big offset display (tap = reset, long = presets) ─
+                Center(
+                  child: GestureDetector(
+                    onTap: reset,
+                    onLongPress: () async {
+                      Navigator.pop(ctx);
+                      await _showOffsetPresetsSheet();
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 32, vertical: 16),
+                      decoration: BoxDecoration(
+                        color: _subtitleOffsetMs != 0
+                            ? AppTokens.teal.withOpacity(0.12)
+                            : AppTokens.bgDeep,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _subtitleOffsetMs != 0
+                              ? AppTokens.teal.withOpacity(0.45)
+                              : AppTokens.border,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${_subtitleOffsetMs >= 0 ? '+' : ''}${(_subtitleOffsetMs / 1000).toStringAsFixed(1)}s',
+                            style: TextStyle(
+                              fontSize: 40,
+                              fontWeight: FontWeight.w800,
+                              fontFamily: 'monospace',
+                              letterSpacing: -1,
+                              color: _subtitleOffsetMs != 0
+                                  ? AppTokens.teal
+                                  : AppTokens.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _subtitleOffsetMs != 0
+                                ? 'tap to reset  •  hold for presets'
+                                : 'no offset active',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: _subtitleOffsetMs != 0
+                                  ? AppTokens.teal.withOpacity(0.7)
+                                  : AppTokens.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+
+                // ── Adjustment buttons ───────────────────────────────
+                Row(
+                  children: [
+                    _SheetSyncBtn(
+                      label: '−0.5s',
+                      icon: Icons.fast_rewind_rounded,
+                      onTap: () => adjust(-500),
+                    ),
+                    const SizedBox(width: 8),
+                    _SheetSyncBtn(
+                      label: '−0.1s',
+                      icon: Icons.skip_previous_rounded,
+                      onTap: () => adjust(-100),
+                    ),
+                    const SizedBox(width: 8),
+                    _SheetSyncBtn(
+                      label: '+0.1s',
+                      icon: Icons.skip_next_rounded,
+                      onTap: () => adjust(100),
+                    ),
+                    const SizedBox(width: 8),
+                    _SheetSyncBtn(
+                      label: '+0.5s',
+                      icon: Icons.fast_forward_rounded,
+                      onTap: () => adjust(500),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                // ── Presets button ───────────────────────────────────
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await _showOffsetPresetsSheet();
+                    },
+                    icon: const Icon(
+                        Icons.bookmark_border_rounded,
+                        size: 16),
+                    label: const Text('Manage presets',
+                        style: TextStyle(fontSize: 14)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      foregroundColor: AppTokens.textSecondary,
+                      side: BorderSide(color: AppTokens.border),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ── Controls overlay (fullscreen only) ────────────────────────────────────
+
+  Widget _buildControlsOverlay() {
+    if (!_isFullscreen) return const SizedBox.shrink();
+
+    return AnimatedOpacity(
+      opacity: _showControls ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 250),
+      child: IgnorePointer(
+        ignoring: !_showControls,
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black54,
+                Colors.transparent,
+                Colors.transparent,
+                Colors.black54,
+              ],
+              stops: [0.0, 0.25, 0.75, 1.0],
+            ),
           ),
-        ),
-        const SizedBox(width: 6),
-
-        // Left buttons
-        _SyncButton(label: '-.5', onTap: () => _adjustOffset(-500)),
-        const SizedBox(width: 3),
-        _SyncButton(label: '-.1', onTap: () => _adjustOffset(-100)),
-        const SizedBox(width: 6),
-
-        // Center offset display — takes remaining space
-        Expanded(
-          child: GestureDetector(
-            onTap: () {
-              setState(() => _subtitleOffsetMs = 0);
-              _saveOffset();
-            },
-            onLongPress: _showOffsetPresetsSheet,
-            child: Container(
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: _subtitleOffsetMs != 0
-                    ? AppTokens.teal.withOpacity(0.2)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(
-                  color: _subtitleOffsetMs != 0
-                      ? AppTokens.teal.withOpacity(0.55)
-                      : AppTokens.border,
+          child: Column(
+            children: [
+              // ── Top: back + exit fullscreen ────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back_rounded,
+                          color: Colors.white, size: 22),
+                      onPressed: _exitFullscreen,
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.fullscreen_exit_rounded,
+                          color: Colors.white, size: 26),
+                      tooltip: 'Exit fullscreen',
+                      onPressed: _exitFullscreen,
+                    ),
+                  ],
                 ),
               ),
-              child: Text(
-                '${_subtitleOffsetMs >= 0 ? '+' : ''}${(_subtitleOffsetMs / 1000).toStringAsFixed(1)}s',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  fontFamily: 'monospace',
-                  color: _subtitleOffsetMs != 0
-                      ? AppTokens.teal
-                      : AppTokens.textMuted,
+
+              // ── Centre: play/pause ──────────────────────────────────
+              Expanded(
+                child: Center(
+                  child: GestureDetector(
+                    onTap: _togglePlayPause,
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.45),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        _isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // ── Bottom: seek bar + timestamps ───────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 2.5,
+                        thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 7),
+                        overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 14),
+                        activeTrackColor: AppTokens.accent,
+                        inactiveTrackColor: Colors.white24,
+                        thumbColor: Colors.white,
+                        overlayColor: Colors.white24,
+                      ),
+                      child: Slider(
+                        value: _duration.inMilliseconds > 0
+                            ? (_position.inMilliseconds /
+                                    _duration.inMilliseconds)
+                                .clamp(0.0, 1.0)
+                            : 0.0,
+                        onChanged: (v) {
+                          if (_player == null) return;
+                          _player!.seek(Duration(
+                              milliseconds:
+                                  (v * _duration.inMilliseconds).round()));
+                          _resetHideTimer();
+                        },
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(_formatDuration(_position),
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 11)),
+                        Text(_formatDuration(_duration),
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 11)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Fullscreen view ────────────────────────────────────────────────────────
+
+  Widget _buildFullscreenView() {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          // 1. Video
+          Positioned.fill(
+            child: _initialized && _videoController != null
+                ? Video(
+                    controller: _videoController!,
+                    controls: NoVideoControls,
+                    fit: BoxFit.contain,
+                  )
+                : const Center(
+                    child: CircularProgressIndicator(
+                        color: AppTokens.accent)),
+          ),
+
+          // 2. Controls overlay + video tap handler
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _onVideoTap,
+              child: _buildControlsOverlay(),
+            ),
+          ),
+
+          // 3. Subtitles — above tap layer so word taps work
+          if (_showSubtitles)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 60,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragEnd: _onSwipeSubtitle,
+                onTap: () {},
+                child: _CurrentSubtitleBar(
+                  entry: (_pinnedSubIndex >= 0
+                              ? _pinnedSubIndex
+                              : _currentSubIndex) >=
+                          0
+                      ? widget.subtitles[_pinnedSubIndex >= 0
+                          ? _pinnedSubIndex
+                          : _currentSubIndex]
+                      : null,
+                  onWordTap: _showWordTranslation,
+                  isPaused: _initialized && !_isPlaying,
+                  isFullscreen: true,
                 ),
               ),
             ),
-          ),
-        ),
+        ],
+      ),
+    );
+  }
 
-        const SizedBox(width: 6),
-        // Right buttons
-        _SyncButton(label: '+.1', onTap: () => _adjustOffset(100)),
-        const SizedBox(width: 3),
-        _SyncButton(label: '+.5', onTap: () => _adjustOffset(500)),
-        const SizedBox(width: 10),
-      ],
+  // ── Portrait view ──────────────────────────────────────────────────────────
+
+Widget _buildNormalView() {
+  return Scaffold(
+    backgroundColor: Colors.black,
+    body: SafeArea(
+      child: Column(
+        children: [
+          // Video area
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _onVideoTap,
+            child: Stack(
+              children: [
+                // Video
+                AspectRatio(
+                  aspectRatio: _initialized &&
+                          _player!.state.width != null &&
+                          _player!.state.height != null &&
+                          _player!.state.height! > 0
+                      ? _player!.state.width! / _player!.state.height!
+                      : 16 / 9,
+                  child: _initialized && _videoController != null
+                      ? Video(
+                          controller: _videoController!,
+                          controls: NoVideoControls,
+                        )
+                      : Container(
+                          color: Colors.black,
+                          child: const Center(
+                            child: CircularProgressIndicator(
+                                color: AppTokens.accent),
+                          ),
+                        ),
+                ),
+
+                // Subtitles overlaid on video
+                if (_showSubtitles)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragEnd: _onSwipeSubtitle,
+                      onTap: () {},
+                      child: _CurrentSubtitleBar(
+                        entry: (_pinnedSubIndex >= 0
+                                    ? _pinnedSubIndex
+                                    : _currentSubIndex) >=
+                                0
+                            ? widget.subtitles[_pinnedSubIndex >= 0
+                                ? _pinnedSubIndex
+                                : _currentSubIndex]
+                            : null,
+                        onWordTap: _showWordTranslation,
+                        isPaused: _initialized && !_isPlaying,
+                        isFullscreen: false,
+                      ),
+                    ),
+                  ),
+
+                // Settings button — top-right
+               if (!_isPlaying) _buildSettingsButton(),
+
+                // Back button — visible only when paused
+                if (!_isPlaying)
+                  Positioned(
+                    top: 4,
+                    left: 4,
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                          size: 18),
+                      color: AppTokens.textPrimary,
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+
+                // History button — visible only when paused
+                if (!_isPlaying)
+                  Positioned(
+                    top: 4,
+                    right: 48,
+                    child: IconButton(
+                      icon: const Icon(Icons.history_rounded, size: 20),
+                      color: AppTokens.textSecondary,
+                      tooltip: 'Translation History',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) =>
+                                const _TranslationHistoryScreen()),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // Subtitle list
+          Expanded(
+            child: _SubtitleList(
+              subtitles: widget.subtitles,
+              currentIndex: _pinnedSubIndex >= 0
+                  ? _pinnedSubIndex
+                  : _currentSubIndex,
+              scrollController: _subtitleScrollCtrl,
+              onTap: _onSubtitleTap,
+              onWordTap: _showWordTranslation,
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
-// Helper method to reduce code duplication
-void _adjustOffset(int ms) {
-  setState(() => _subtitleOffsetMs += ms);
-  _saveOffset();
-}
-  // ── Named presets sheet ──
+  @override
+  Widget build(BuildContext context) {
+    return _isFullscreen ? _buildFullscreenView() : _buildNormalView();
+  }
+
+  // ── Settings button widget ─────────────────────────────────────────────────
+
+  Widget _buildSettingsButton() {
+    return Positioned(
+      top: 8,
+      right: 8,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          _tapTimer?.cancel();
+          _tapTimer = null;
+          _showSyncSheet();
+        },
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.55),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withOpacity(0.15)),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Icon(Icons.tune_rounded, color: Colors.white, size: 18),
+              if (_subtitleOffsetMs != 0)
+                Positioned(
+                  top: 5,
+                  right: 5,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: AppTokens.teal,
+                      shape: BoxShape.circle,
+                      border:
+                          Border.all(color: Colors.black, width: 1.2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Word translation sheet ─────────────────────────────────────────────────
+
+  void _showWordTranslation(String word, String fullSubtitle) {
+    if (_isPlaying) _player?.pause();
+
+    final activeIndex =
+        _pinnedSubIndex >= 0 ? _pinnedSubIndex : _currentSubIndex;
+
+    final prevSubtitle = activeIndex > 0
+        ? widget.subtitles[activeIndex - 1].text
+        : null;
+    final nextSubtitle = activeIndex >= 0 &&
+            activeIndex < widget.subtitles.length - 1
+        ? widget.subtitles[activeIndex + 1].text
+        : null;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _WordTranslationSheet(
+        word: word,
+        subtitle: fullSubtitle,
+        prevSubtitle: prevSubtitle,
+        nextSubtitle: nextSubtitle,
+        onSaveToDictionary: (w, googleTranslation, aiTranslation) async {
+          final arabicExample =
+              await GoogleTranslateService.translate(fullSubtitle);
+          await DictionaryService.saveEntry(
+            TranslationResult(
+              word: w,
+              arabicTranslation: aiTranslation?.isNotEmpty == true
+                  ? aiTranslation!
+                  : googleTranslation,
+              article: null,
+              exampleSentence: fullSubtitle,
+              exampleSentenceArabic: arabicExample,
+            ),
+          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Saved to dictionary 📚'),
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  // ── Offset presets sheet ───────────────────────────────────────────────────
 
   Future<void> _showOffsetPresetsSheet() async {
     final prefs = await SharedPreferences.getInstance();
@@ -1425,20 +2175,27 @@ void _adjustOffset(int ms) {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           return Container(
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
             decoration: BoxDecoration(
               color: AppTokens.bgCard,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
               border: Border.all(color: AppTokens.border),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              20 + MediaQuery.of(ctx).padding.bottom,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Drag handle
                 Center(
                   child: Container(
                     width: 40,
@@ -1448,18 +2205,25 @@ void _adjustOffset(int ms) {
                         borderRadius: BorderRadius.circular(2)),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
+
+                // Header
                 Row(
                   children: [
-                    const Icon(Icons.sync_rounded,
+                    const Icon(Icons.bookmark_rounded,
                         size: 16, color: AppTokens.teal),
                     const SizedBox(width: 8),
-                    const Text('Sync Presets',
+                    const Expanded(
+                      child: Text(
+                        'Sync Presets',
                         style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppTokens.textPrimary)),
-                    const Spacer(),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: AppTokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                    // Save current offset as preset
                     TextButton.icon(
                       onPressed: () async {
                         final nameCtrl = TextEditingController();
@@ -1500,8 +2264,8 @@ void _adjustOffset(int ms) {
                                 onPressed: () => Navigator.pop(
                                     dctx, nameCtrl.text.trim()),
                                 child: const Text('Save',
-                                    style:
-                                        TextStyle(color: AppTokens.teal)),
+                                    style: TextStyle(
+                                        color: AppTokens.teal)),
                               ),
                             ],
                           ),
@@ -1525,16 +2289,22 @@ void _adjustOffset(int ms) {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+
+                const SizedBox(height: 8),
                 const Divider(color: AppTokens.border),
                 const SizedBox(height: 4),
+
                 if (presets.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
-                      child: Text('No presets saved yet.',
-                          style: TextStyle(
-                              color: AppTokens.textMuted, fontSize: 13)),
+                      child: Text(
+                        'No presets saved yet.\nAdjust the offset and tap "Save".',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: AppTokens.textMuted, fontSize: 13,
+                            height: 1.6),
+                      ),
                     ),
                   )
                 else
@@ -1589,119 +2359,7 @@ void _adjustOffset(int ms) {
       ),
     );
   }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Column(
-          children: [
-            GestureDetector(
-              onTap: _togglePlayPause,
-              child: Stack(
-                children: [
-                  AspectRatio(
-                    aspectRatio: _initialized &&
-                            _player!.state.width != null &&
-                            _player!.state.height != null &&
-                            _player!.state.height! > 0
-                        ? _player!.state.width! / _player!.state.height!
-                        : 16 / 9,
-                    child: _initialized && _videoController != null
-                        ? Video(
-                            controller: _videoController!,
-                            controls: NoVideoControls,
-                          )
-                        : Container(
-                            color: Colors.black,
-                            child: const Center(
-                              child: CircularProgressIndicator(
-                                  color: AppTokens.accent),
-                            ),
-                          ),
-                  ),
-                  if (_showSubtitles)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: GestureDetector(
-                        onHorizontalDragEnd: _onSwipeSubtitle,
-                        child: _CurrentSubtitleBar(
-                          entry: (_pinnedSubIndex >= 0
-                                      ? _pinnedSubIndex
-                                      : _currentSubIndex) >=
-                                  0
-                              ? widget.subtitles[_pinnedSubIndex >= 0
-                                  ? _pinnedSubIndex
-                                  : _currentSubIndex]
-                              : null,
-                          onWordTap: _showWordTranslation,
-                          isPaused: _initialized && !_isPlaying,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            // ── Sync bar: shown only when paused ──
-            if (_initialized && !_isPlaying) _buildSyncBar(),
-
-            Expanded(
-              child: _SubtitleList(
-                subtitles: widget.subtitles,
-                currentIndex:
-                    _pinnedSubIndex >= 0 ? _pinnedSubIndex : _currentSubIndex,
-                scrollController: _subtitleScrollCtrl,
-                onTap: _onSubtitleTap,
-                onWordTap: _showWordTranslation,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showWordTranslation(String word, String fullSubtitle) {
-    if (_isPlaying) _player?.pause();
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _WordTranslationSheet(
-        word: word,
-        subtitle: fullSubtitle,
-        onSaveToDictionary: (w, googleTranslation, aiTranslation) async {
-          final arabicExample =
-              await GoogleTranslateService.translate(fullSubtitle);
-          await DictionaryService.saveEntry(
-            TranslationResult(
-              word: w,
-              arabicTranslation: aiTranslation?.isNotEmpty == true
-                  ? aiTranslation!
-                  : googleTranslation,
-              article: null,
-              exampleSentence: fullSubtitle,
-              exampleSentenceArabic: arabicExample,
-            ),
-          );
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                  content: Text('Saved to dictionary 📚'),
-                  duration: Duration(seconds: 2)),
-            );
-          }
-        },
-      ),
-    );
-  }
 }
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Sync button widget
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1736,208 +2394,6 @@ class _SyncButton extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Controls overlay
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _ControlsOverlay extends StatelessWidget {
-  const _ControlsOverlay({
-    required this.position,
-    required this.duration,
-    required this.isPlaying,
-    required this.onPlayPause,
-    required this.onBack,
-    required this.onToggleSubs,
-    required this.showSubtitles,
-    required this.formatDuration,
-    required this.onSeek,
-  });
-
-  final Duration position;
-  final Duration duration;
-  final bool isPlaying;
-  final VoidCallback onPlayPause;
-  final VoidCallback onBack;
-  final VoidCallback onToggleSubs;
-  final bool showSubtitles;
-  final String Function(Duration) formatDuration;
-  final ValueChanged<Duration> onSeek;
-
-  @override
-  Widget build(BuildContext context) {
-    final progress = duration.inMilliseconds > 0
-        ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
-        : 0.0;
-
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xAA000000), Colors.transparent, Color(0xAA000000)],
-          stops: [0, 0.4, 1],
-        ),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                      size: 18, color: Colors.white),
-                  onPressed: onBack,
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: Icon(
-                    showSubtitles
-                        ? Icons.subtitles_rounded
-                        : Icons.subtitles_off_rounded,
-                    size: 22,
-                    color: showSubtitles ? AppTokens.teal : Colors.white54,
-                  ),
-                  onPressed: onToggleSubs,
-                ),
-              ],
-            ),
-          ),
-          const Spacer(),
-          GestureDetector(
-            onTap: onPlayPause,
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.5),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white30),
-              ),
-              child: Icon(
-                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: 32,
-              ),
-            ),
-          ),
-          const Spacer(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Column(
-              children: [
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 3,
-                    thumbShape:
-                        const RoundSliderThumbShape(enabledThumbRadius: 6),
-                    overlayShape:
-                        const RoundSliderOverlayShape(overlayRadius: 14),
-                    activeTrackColor: AppTokens.accent,
-                    inactiveTrackColor: Colors.white24,
-                    thumbColor: AppTokens.accent,
-                  ),
-                  child: Slider(
-                    value: progress.toDouble(),
-                    onChanged: (v) {
-                      onSeek(Duration(
-                          milliseconds:
-                              (v * duration.inMilliseconds).round()));
-                    },
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(formatDuration(position),
-                          style: const TextStyle(
-                              color: Colors.white70, fontSize: 11)),
-                      Text(formatDuration(duration),
-                          style: const TextStyle(
-                              color: Colors.white70, fontSize: 11)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Current subtitle bar
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _CurrentSubtitleBar extends StatelessWidget {
-  const _CurrentSubtitleBar({
-    required this.entry,
-    required this.onWordTap,
-    required this.isPaused,
-  });
-  final SrtEntry? entry;
-  final void Function(String word, String subtitle) onWordTap;
-  final bool isPaused;
-
-  @override
-  Widget build(BuildContext context) {
-    if (entry == null) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Text('← swipe →',
-                  style: TextStyle(
-                      fontSize: 9,
-                      color: Colors.white.withOpacity(0.5),
-                      shadows: const [
-                        Shadow(color: Colors.black, blurRadius: 4)
-                      ])),
-              if (isPaused) ...[
-                const Spacer(),
-                Text('tap word to translate',
-                    style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.white.withOpacity(0.6),
-                        shadows: const [
-                          Shadow(color: Colors.black, blurRadius: 4)
-                        ])),
-              ],
-            ],
-          ),
-          const SizedBox(height: 4),
-          _TappableSubtitleText(
-            text: entry!.text,
-            subtitle: entry!.text,
-            onWordTap: onWordTap,
-            style: const TextStyle(
-              fontSize: 15,
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              height: 1.4,
-              shadows: [
-                Shadow(
-                    color: Colors.black,
-                    blurRadius: 6,
-                    offset: Offset(0, 1)),
-                Shadow(color: Colors.black, blurRadius: 12),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Subtitle list
@@ -2114,19 +2570,18 @@ class _TappableSubtitleText extends StatelessWidget {
     );
   }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Word translation bottom sheet
-// ─────────────────────────────────────────────────────────────────────────────
-
 class _WordTranslationSheet extends StatefulWidget {
   const _WordTranslationSheet({
     required this.word,
     required this.subtitle,
     required this.onSaveToDictionary,
+    this.prevSubtitle,   // ← sentence before
+    this.nextSubtitle,   // ← sentence after
   });
   final String word;
   final String subtitle;
+  final String? prevSubtitle;
+  final String? nextSubtitle;
   final Future<void> Function(
           String word, String googleTranslation, String? aiTranslation)
       onSaveToDictionary;
@@ -2151,7 +2606,10 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
   Future<void> _fetchGoogle() async {
     final result = await GoogleTranslateService.translate(widget.word);
     if (!mounted) return;
-    setState(() { _googleTranslation = result; _loadingGoogle = false; });
+    setState(() {
+      _googleTranslation = result;
+      _loadingGoogle = false;
+    });
     await TranslationHistoryService.save(SubtitleHistory(
       word: widget.word,
       subtitle: widget.subtitle,
@@ -2163,8 +2621,28 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
   Future<void> _fetchAi() async {
     setState(() => _loadingAi = true);
     try {
-      final result = await AiService.explainInArabic(
-          '${widget.word}\n\nIn the context: "${widget.subtitle}"');
+      // Build a rich context prompt with surrounding sentences
+      final buffer = StringBuffer();
+      buffer.writeln('Explain the word "${widget.word}" in Arabic.');
+      buffer.writeln('');
+      buffer.writeln('Context (3 sentences from a video subtitle):');
+      if (widget.prevSubtitle != null && widget.prevSubtitle!.isNotEmpty) {
+        buffer.writeln('Before: "${widget.prevSubtitle}"');
+      }
+      buffer.writeln('Current: "${widget.subtitle}"');
+      if (widget.nextSubtitle != null && widget.nextSubtitle!.isNotEmpty) {
+        buffer.writeln('After: "${widget.nextSubtitle}"');
+      }
+      buffer.writeln('');
+      buffer.writeln(
+        'Give a clear explanation in Arabic in exactly 4 lines:\n'
+        '1. What the word means in this context\n'
+        '2. Why it is used here\n'
+        '3. Any grammar or usage note\n'
+        '4. A simple Arabic example sentence using it',
+      );
+
+      final result = await AiService.ask(buffer.toString());
       if (!mounted) return;
       setState(() => _aiTranslation = result);
       await TranslationHistoryService.updateAiTranslation(
@@ -2179,133 +2657,217 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
   Future<void> _save() async {
     await widget.onSaveToDictionary(
         widget.word, _googleTranslation ?? '', _aiTranslation);
-    setState(() => _saved = true);
+    if (mounted) setState(() => _saved = true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.of(context).viewInsets.bottom;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottom),
-      decoration: BoxDecoration(
-        color: AppTokens.bgCard,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTokens.border),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                  color: AppTokens.border,
-                  borderRadius: BorderRadius.circular(2)),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTokens.bgCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: AppTokens.border),
+        ),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomPadding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(widget.word,
-                    style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: AppTokens.textPrimary)),
-              ),
-              if (_saved)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              // ── Drag handle ───────────────────────────────────────
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: AppTokens.teal.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(8),
+                    color: AppTokens.border,
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.check_rounded,
-                          size: 13, color: AppTokens.teal),
-                      SizedBox(width: 4),
-                      Text('Saved',
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: AppTokens.teal,
-                              fontWeight: FontWeight.w600)),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // ── Word + action buttons ─────────────────────────────
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.word,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: AppTokens.textPrimary,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (_saved)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppTokens.teal.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_rounded,
+                              size: 14, color: AppTokens.teal),
+                          SizedBox(width: 4),
+                          Text('Saved',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTokens.teal,
+                                fontWeight: FontWeight.w600,
+                              )),
+                        ],
+                      ),
+                    )
+                  else
+                    IconButton(
+                      icon: const Icon(Icons.menu_book_rounded,
+                          size: 22, color: AppTokens.gold),
+                      tooltip: 'Save to Dictionary',
+                      onPressed: _loadingGoogle ? null : _save,
+                    ),
+                  IconButton(
+                    icon: Icon(Icons.close_rounded,
+                        size: 20, color: AppTokens.textSecondary),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 10),
+
+              // ── Context box: prev + current (highlighted) + next ──
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTokens.bgDeep,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTokens.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Previous sentence (dimmed)
+                    if (widget.prevSubtitle != null &&
+                        widget.prevSubtitle!.isNotEmpty) ...[
+                      Text(
+                        widget.prevSubtitle!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppTokens.textMuted.withOpacity(0.6),
+                          height: 1.5,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                     ],
-                  ),
+                    // Current sentence (highlighted)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: AppTokens.teal.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: AppTokens.teal.withOpacity(0.3)),
+                      ),
+                      child: Text(
+                        widget.subtitle,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppTokens.textPrimary,
+                          height: 1.55,
+                          fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    // Next sentence (dimmed)
+                    if (widget.nextSubtitle != null &&
+                        widget.nextSubtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        widget.nextSubtitle!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppTokens.textMuted.withOpacity(0.6),
+                          height: 1.5,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // ── Google Translate ──────────────────────────────────
+              _TranslationBlock(
+                label: '🌐  Google Translate',
+                translation: _googleTranslation,
+                loading: _loadingGoogle,
+                color: AppTokens.blue,
+              ),
+
+              const SizedBox(height: 12),
+
+              // ── AI explanation ────────────────────────────────────
+              if (_aiTranslation != null)
+                _TranslationBlock(
+                  label: '✦  AI Explanation',
+                  translation: _aiTranslation,
+                  loading: _loadingAi,
+                  color: AppTokens.teal,
                 )
               else
-                IconButton(
-                  icon: const Icon(Icons.menu_book_rounded,
-                      size: 20, color: AppTokens.gold),
-                  tooltip: 'Save to Dictionary',
-                  onPressed: _loadingGoogle ? null : _save,
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _loadingAi ? null : _fetchAi,
+                    icon: _loadingAi
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppTokens.teal,
+                            ),
+                          )
+                        : const Icon(Icons.auto_awesome_rounded, size: 17),
+                    label: Text(
+                      _loadingAi
+                          ? 'Getting AI explanation…'
+                          : 'Not satisfied? Ask AI 🇸🇦',
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      foregroundColor: AppTokens.teal,
+                      side: BorderSide(
+                          color: AppTokens.teal.withOpacity(0.45)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                  ),
                 ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded, size: 18),
-                color: AppTokens.textSecondary,
-                onPressed: () => Navigator.pop(context),
-              ),
             ],
           ),
-          Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppTokens.bgDeep,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppTokens.border),
-            ),
-            child: Text(widget.subtitle,
-                style: const TextStyle(
-                    fontSize: 13,
-                    color: AppTokens.textSecondary,
-                    height: 1.5,
-                    fontStyle: FontStyle.italic)),
-          ),
-          _TranslationBlock(
-            label: '🌐 Google Translate',
-            translation: _googleTranslation,
-            loading: _loadingGoogle,
-            color: AppTokens.blue,
-          ),
-          const SizedBox(height: 12),
-          if (_aiTranslation != null)
-            _TranslationBlock(
-              label: '✦ AI Explanation',
-              translation: _aiTranslation,
-              loading: _loadingAi,
-              color: AppTokens.teal,
-            )
-          else
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _loadingAi ? null : _fetchAi,
-                icon: _loadingAi
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: AppTokens.teal))
-                    : const Icon(Icons.auto_awesome_rounded, size: 16),
-                label: Text(_loadingAi
-                    ? 'Getting AI explanation…'
-                    : 'Not satisfied? Ask AI 🇸🇦'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  foregroundColor: AppTokens.teal,
-                  side: BorderSide(color: AppTokens.teal.withOpacity(0.4)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

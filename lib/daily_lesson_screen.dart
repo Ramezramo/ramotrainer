@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:ramotrainer/daily_grammer_questions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'consts.dart';
@@ -17,46 +18,66 @@ enum GermanLevel { a1, a2, b1, b2 }
 extension GermanLevelX on GermanLevel {
   String get label {
     switch (this) {
-      case GermanLevel.a1: return 'A1';
-      case GermanLevel.a2: return 'A2';
-      case GermanLevel.b1: return 'B1';
-      case GermanLevel.b2: return 'B2';
+      case GermanLevel.a1:
+        return 'A1';
+      case GermanLevel.a2:
+        return 'A2';
+      case GermanLevel.b1:
+        return 'B1';
+      case GermanLevel.b2:
+        return 'B2';
     }
   }
 
   String get description {
     switch (this) {
-      case GermanLevel.a1: return 'Complete beginner';
-      case GermanLevel.a2: return 'Basic knowledge';
-      case GermanLevel.b1: return 'Intermediate';
-      case GermanLevel.b2: return 'Upper intermediate';
+      case GermanLevel.a1:
+        return 'Complete beginner';
+      case GermanLevel.a2:
+        return 'Basic knowledge';
+      case GermanLevel.b1:
+        return 'Intermediate';
+      case GermanLevel.b2:
+        return 'Upper intermediate';
     }
   }
 
   Color get color {
     switch (this) {
-      case GermanLevel.a1: return const Color(0xFF4CAF50);
-      case GermanLevel.a2: return const Color(0xFF2196F3);
-      case GermanLevel.b1: return AppTokens.gold;
-      case GermanLevel.b2: return AppTokens.accent;
+      case GermanLevel.a1:
+        return const Color(0xFF4CAF50);
+      case GermanLevel.a2:
+        return const Color(0xFF2196F3);
+      case GermanLevel.b1:
+        return AppTokens.gold;
+      case GermanLevel.b2:
+        return AppTokens.accent;
     }
   }
 
   String get promptHint {
     switch (this) {
-      case GermanLevel.a1: return 'A1 (complete beginner — very simple vocabulary, present tense only, short sentences)';
-      case GermanLevel.a2: return 'A2 (basic — simple past, common everyday vocabulary, short sentences)';
-      case GermanLevel.b1: return 'B1 (intermediate — varied tenses, richer vocabulary, natural sentence length)';
-      case GermanLevel.b2: return 'B2 (upper intermediate — complex grammar, nuanced vocabulary, longer sentences)';
+      case GermanLevel.a1:
+        return 'A1 (complete beginner — very simple vocabulary, present tense only, short sentences)';
+      case GermanLevel.a2:
+        return 'A2 (basic — simple past, common everyday vocabulary, short sentences)';
+      case GermanLevel.b1:
+        return 'B1 (intermediate — varied tenses, richer vocabulary, natural sentence length)';
+      case GermanLevel.b2:
+        return 'B2 (upper intermediate — complex grammar, nuanced vocabulary, longer sentences)';
     }
   }
 
   String get exampleTopics {
     switch (this) {
-      case GermanLevel.a1: return 'e.g. Artikel, sein/haben, basic sentences';
-      case GermanLevel.a2: return 'e.g. Perfekt, Possessivpronomen, simple past';
-      case GermanLevel.b1: return 'e.g. Konjunktiv II, Relativsätze, Passiv';
-      case GermanLevel.b2: return 'e.g. Konjunktiv I, advanced Passiv, Partizipialkonstruktionen';
+      case GermanLevel.a1:
+        return 'e.g. Artikel, sein/haben, basic sentences';
+      case GermanLevel.a2:
+        return 'e.g. Perfekt, Possessivpronomen, simple past';
+      case GermanLevel.b1:
+        return 'e.g. Konjunktiv II, Relativsätze, Passiv';
+      case GermanLevel.b2:
+        return 'e.g. Konjunktiv I, advanced Passiv, Partizipialkonstruktionen';
     }
   }
 }
@@ -75,10 +96,14 @@ class UserLevelService {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kKey);
     switch (raw) {
-      case 'a2': return GermanLevel.a2;
-      case 'b1': return GermanLevel.b1;
-      case 'b2': return GermanLevel.b2;
-      default:   return GermanLevel.a1;
+      case 'a2':
+        return GermanLevel.a2;
+      case 'b1':
+        return GermanLevel.b1;
+      case 'b2':
+        return GermanLevel.b2;
+      default:
+        return GermanLevel.a1;
     }
   }
 
@@ -108,17 +133,19 @@ class DailyWord {
     final article = j['article'] as String?;
     final german = j['german'] as String? ?? '';
     return DailyWord(
-      german: (article != null && article != 'null') ? '$article $german' : german,
+      german: (article != null && article != 'null')
+          ? '$article $german'
+          : german,
       arabic: j['arabic'] as String? ?? '',
       example: j['example'] as String? ?? '',
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'german': german,
-        'arabic': arabic,
-        'example': example,
-      };
+    'german': german,
+    'arabic': arabic,
+    'example': example,
+  };
 }
 
 class DailyLesson {
@@ -141,26 +168,26 @@ class DailyLesson {
   });
 
   factory DailyLesson.fromJson(Map<String, dynamic> j) => DailyLesson(
-        grammarTopic: j['grammarTopic'] as String? ?? '',
-        grammarExplanation: j['grammarExplanation'] as String? ?? '',
-        phrase: j['phrase'] as String? ?? '',
-        phraseTranslation: j['phraseTranslation'] as String? ?? '',
-        words: (j['words'] as List<dynamic>? ?? [])
-            .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        date: j['date'] as String? ?? '',
-        level: j['level'] as String? ?? 'a1',
-      );
+    grammarTopic: j['grammarTopic'] as String? ?? '',
+    grammarExplanation: j['grammarExplanation'] as String? ?? '',
+    phrase: j['phrase'] as String? ?? '',
+    phraseTranslation: j['phraseTranslation'] as String? ?? '',
+    words: (j['words'] as List<dynamic>? ?? [])
+        .map((e) => DailyWord.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    date: j['date'] as String? ?? '',
+    level: j['level'] as String? ?? 'a1',
+  );
 
   Map<String, dynamic> toJson() => {
-        'grammarTopic': grammarTopic,
-        'grammarExplanation': grammarExplanation,
-        'phrase': phrase,
-        'phraseTranslation': phraseTranslation,
-        'words': words.map((w) => w.toJson()).toList(),
-        'date': date,
-        'level': level,
-      };
+    'grammarTopic': grammarTopic,
+    'grammarExplanation': grammarExplanation,
+    'phrase': phrase,
+    'phraseTranslation': phraseTranslation,
+    'words': words.map((w) => w.toJson()).toList(),
+    'date': date,
+    'level': level,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -194,12 +221,12 @@ class GrammarHistoryEntry {
       );
 
   Map<String, dynamic> toJson() => {
-        'topic': topic,
-        'explanation': explanation,
-        'words': words.map((w) => w.toJson()).toList(),
-        'date': date,
-        'level': level,
-      };
+    'topic': topic,
+    'explanation': explanation,
+    'words': words.map((w) => w.toJson()).toList(),
+    'date': date,
+    'level': level,
+  };
 }
 
 class GrammarHistoryService {
@@ -225,17 +252,22 @@ class GrammarHistoryService {
     final history = await load();
     if (history.any(
       (e) => e.topic.toLowerCase() == lesson.grammarTopic.toLowerCase(),
-    )) return;
-    history.add(GrammarHistoryEntry(
-      topic: lesson.grammarTopic,
-      explanation: lesson.grammarExplanation,
-      words: lesson.words,
-      date: lesson.date,
-      level: lesson.level,
-    ));
+    ))
+      return;
+    history.add(
+      GrammarHistoryEntry(
+        topic: lesson.grammarTopic,
+        explanation: lesson.grammarExplanation,
+        words: lesson.words,
+        date: lesson.date,
+        level: lesson.level,
+      ),
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _kKey, jsonEncode(history.map((e) => e.toJson()).toList()));
+      _kKey,
+      jsonEncode(history.map((e) => e.toJson()).toList()),
+    );
   }
 
   static Future<void> clear() async {
@@ -262,8 +294,11 @@ class DailyLessonCache {
     final raw = prefs.getString(_kKey);
     if (raw == null) return null;
     try {
-      final lesson = DailyLesson.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-      if (lesson.date == _todayStr() && lesson.level == level.name) return lesson;
+      final lesson = DailyLesson.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+      if (lesson.date == _todayStr() && lesson.level == level.name)
+        return lesson;
       return null;
     } catch (_) {
       return null;
@@ -285,7 +320,7 @@ class DailyLessonCache {
 // AI fetch helper
 // ─────────────────────────────────────────────────────────────────────────────
 
-Map<String, dynamic> _parseJson(String raw) {
+Map<String, dynamic> parseJson(String raw) {
   final cleaned = raw
       .replaceAll(RegExp(r'```json\s*'), '')
       .replaceAll(RegExp(r'```\s*'), '')
@@ -328,7 +363,9 @@ class GrammarExplainData {
         topic: j['topic'] as String? ?? '',
         opening: j['opening'] as String? ?? '',
         sections: (j['sections'] as List<dynamic>? ?? [])
-            .map((e) => GrammarExplainSection.fromJson(e as Map<String, dynamic>))
+            .map(
+              (e) => GrammarExplainSection.fromJson(e as Map<String, dynamic>),
+            )
             .toList(),
         quickRecap: j['quickRecap'] as String? ?? '',
       );
@@ -365,15 +402,22 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
 
   GermanLevel get _level {
     switch (widget.level) {
-      case 'a2': return GermanLevel.a2;
-      case 'b1': return GermanLevel.b1;
-      case 'b2': return GermanLevel.b2;
-      default:   return GermanLevel.a1;
+      case 'a2':
+        return GermanLevel.a2;
+      case 'b1':
+        return GermanLevel.b1;
+      case 'b2':
+        return GermanLevel.b2;
+      default:
+        return GermanLevel.a1;
     }
   }
 
   Future<void> _fetchExplanation() async {
-    setState(() { _loading = true; _error = null; });
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final levelHint = _level.promptHint;
       final raw = await AiService.ask('''
@@ -417,7 +461,7 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
 }
 ''');
 
-      final json = _parseJson(raw);
+      final json = parseJson(raw);
       if (mounted) {
         setState(() {
           _data = GrammarExplainData.fromJson(json);
@@ -425,7 +469,11 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+      if (mounted)
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
     }
   }
 
@@ -437,7 +485,11 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
         backgroundColor: AppTokens.bgDeep,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_rounded, color: AppTokens.textPrimary, size: 18),
+          icon: const Icon(
+            Icons.arrow_back_ios_rounded,
+            color: AppTokens.textPrimary,
+            size: 18,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -445,18 +497,30 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
           children: [
             const Text(
               'Grammar Explained',
-              style: TextStyle(color: AppTokens.textPrimary, fontWeight: FontWeight.w700, fontSize: 16),
+              style: TextStyle(
+                color: AppTokens.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+              ),
             ),
             Text(
               widget.topic,
-              style: const TextStyle(color: AppTokens.teal, fontSize: 12, fontWeight: FontWeight.w500),
+              style: const TextStyle(
+                color: AppTokens.teal,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),
         actions: [
           if (!_loading)
             IconButton(
-              icon: const Icon(Icons.refresh_rounded, color: AppTokens.textSecondary, size: 20),
+              icon: const Icon(
+                Icons.refresh_rounded,
+                color: AppTokens.textSecondary,
+                size: 20,
+              ),
               tooltip: 'Regenerate explanation',
               onPressed: _fetchExplanation,
             ),
@@ -465,8 +529,8 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
       body: _loading
           ? _buildLoading()
           : _error != null
-              ? _buildError()
-              : _buildContent(),
+          ? _buildError()
+          : _buildContent(),
     );
   }
 
@@ -518,11 +582,19 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.wifi_off_rounded, color: AppTokens.danger, size: 48),
+            const Icon(
+              Icons.wifi_off_rounded,
+              color: AppTokens.danger,
+              size: 48,
+            ),
             const SizedBox(height: 16),
             const Text(
               'Could not load explanation',
-              style: TextStyle(color: AppTokens.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: AppTokens.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -560,7 +632,10 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: _level.color.withOpacity(0.12),
                   borderRadius: BorderRadius.circular(20),
@@ -573,14 +648,21 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
                     const SizedBox(width: 5),
                     Text(
                       _level.label,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _level.color),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: _level.color,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppTokens.teal.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(20),
@@ -589,11 +671,19 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.translate_rounded, size: 12, color: AppTokens.teal),
+                    Icon(
+                      Icons.translate_rounded,
+                      size: 12,
+                      color: AppTokens.teal,
+                    ),
                     SizedBox(width: 5),
                     Text(
                       'Egyptian Arabic',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.teal),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppTokens.teal,
+                      ),
                     ),
                   ],
                 ),
@@ -673,7 +763,10 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
               borderRadius: BorderRadius.circular(AppTokens.radiusLg),
               border: Border.all(color: AppTokens.gold.withOpacity(0.4)),
               boxShadow: [
-                BoxShadow(color: AppTokens.gold.withOpacity(0.07), blurRadius: 16),
+                BoxShadow(
+                  color: AppTokens.gold.withOpacity(0.07),
+                  blurRadius: 16,
+                ),
               ],
             ),
             child: Column(
@@ -687,7 +780,11 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
                         color: AppTokens.gold.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(Icons.flash_on_rounded, size: 16, color: AppTokens.gold),
+                      child: const Icon(
+                        Icons.flash_on_rounded,
+                        size: 16,
+                        color: AppTokens.gold,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     const Text(
@@ -793,7 +890,9 @@ class _SectionCardState extends State<_SectionCard> {
                       ),
                     ),
                     Icon(
-                      _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                      _expanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
                       size: 18,
                       color: _color,
                     ),
@@ -922,7 +1021,11 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
   Future<void> _init() async {
     final isSet = await UserLevelService.isLevelSet();
     if (!isSet) {
-      if (mounted) setState(() { _showOnboarding = true; _loading = false; });
+      if (mounted)
+        setState(() {
+          _showOnboarding = true;
+          _loading = false;
+        });
     } else {
       final level = await UserLevelService.load();
       if (mounted) setState(() => _level = level);
@@ -932,7 +1035,10 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
 
   // ── load ─────────────────────────────────────────────────────────────────
 
-  Future<void> _load({bool forceRefresh = false, bool showPicker = false}) async {
+  Future<void> _load({
+    bool forceRefresh = false,
+    bool showPicker = false,
+  }) async {
     final level = _level;
     if (level == null) return;
 
@@ -953,19 +1059,29 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
       _customTopic = null;
     }
 
-    setState(() { _loading = true; _error = null; _loadStep = 0; });
+    setState(() {
+      _loading = true;
+      _error = null;
+      _loadStep = 0;
+    });
 
     try {
       final lesson = await _fetchWithSteps(level);
-      if (mounted) setState(() {
-        _lesson = lesson;
-        _loading = false;
-        _loadStep = 0;
-        _addedIndexes.clear();
-        _allAdded = false;
-      });
+      if (mounted)
+        setState(() {
+          _lesson = lesson;
+          _loading = false;
+          _loadStep = 0;
+          _addedIndexes.clear();
+          _allAdded = false;
+        });
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _loading = false; _loadStep = 0; });
+      if (mounted)
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+          _loadStep = 0;
+        });
     }
   }
 
@@ -982,7 +1098,7 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
     final excludeBlock = history.isEmpty
         ? ''
         : 'Do NOT use any of these already-covered grammar topics:\n'
-            '${history.map((e) => '- ${e.topic}').join('\n')}\n';
+              '${history.map((e) => '- ${e.topic}').join('\n')}\n';
     final levelHint = level.promptHint;
 
     // ── Step 1: grammar topic + explanation ──────────────────────────────
@@ -1013,8 +1129,8 @@ Return JSON only, no markdown, no extra text:
 ''');
     }
 
-    final json1 = _parseJson(raw1);
-    final grammarTopic       = json1['grammarTopic']       as String? ?? '';
+    final json1 = parseJson(raw1);
+    final grammarTopic = json1['grammarTopic'] as String? ?? '';
     final grammarExplanation = json1['grammarExplanation'] as String? ?? '';
 
     // ── Step 2: story ────────────────────────────────────────────────────
@@ -1030,7 +1146,7 @@ Return JSON only, no markdown, no extra text:
   "phraseTranslation": "Full Arabic translation of the story"
 }
 ''');
-    final json2 = _parseJson(raw2);
+    final json2 = parseJson(raw2);
     final phrase = json2['phrase'] as String? ?? '';
 
     // ── Step 3: vocabulary from the story ────────────────────────────────
@@ -1065,7 +1181,7 @@ Return JSON only, no markdown, no extra text:
   ]
 }
 ''');
-    final json3 = _parseJson(raw3);
+    final json3 = parseJson(raw3);
 
     final now = DateTime.now();
     final today =
@@ -1097,7 +1213,8 @@ Return JSON only, no markdown, no extra text:
       backgroundColor: AppTokens.bgCard,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (_) => _GrammarPickerSheet(level: _level ?? GermanLevel.a1),
     );
   }
@@ -1106,7 +1223,11 @@ Return JSON only, no markdown, no extra text:
 
   Future<void> _onLevelSelected(GermanLevel level) async {
     await UserLevelService.save(level);
-    setState(() { _level = level; _showOnboarding = false; _loading = true; });
+    setState(() {
+      _level = level;
+      _showOnboarding = false;
+      _loading = true;
+    });
     await _load();
   }
 
@@ -1115,7 +1236,8 @@ Return JSON only, no markdown, no extra text:
       context: context,
       backgroundColor: AppTokens.bgCard,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (_) => _LevelPickerSheet(current: _level),
     );
     if (level != null && level != _level) {
@@ -1127,13 +1249,15 @@ Return JSON only, no markdown, no extra text:
 
   Future<void> _addWordToDictionary(int index) async {
     final word = _lesson!.words[index];
-    await DictionaryService.saveEntry(TranslationResult(
-      word: word.german,
-      arabicTranslation: word.arabic,
-      article: null,
-      exampleSentence: word.example,
-      exampleSentenceArabic: '',
-    ));
+    await DictionaryService.saveEntry(
+      TranslationResult(
+        word: word.german,
+        arabicTranslation: word.arabic,
+        article: null,
+        exampleSentence: word.example,
+        exampleSentenceArabic: '',
+      ),
+    );
     setState(() => _addedIndexes.add(index));
     _showSnack('Added "${word.german}" to Dictionary ✓');
   }
@@ -1143,13 +1267,15 @@ Return JSON only, no markdown, no extra text:
     for (int i = 0; i < _lesson!.words.length; i++) {
       if (!_addedIndexes.contains(i)) {
         final word = _lesson!.words[i];
-        await DictionaryService.saveEntry(TranslationResult(
-          word: word.german,
-          arabicTranslation: word.arabic,
-          article: null,
-          exampleSentence: word.example,
-          exampleSentenceArabic: '',
-        ));
+        await DictionaryService.saveEntry(
+          TranslationResult(
+            word: word.german,
+            arabicTranslation: word.arabic,
+            article: null,
+            exampleSentence: word.example,
+            exampleSentenceArabic: '',
+          ),
+        );
         _addedIndexes.add(i);
       }
     }
@@ -1190,7 +1316,8 @@ Return JSON only, no markdown, no extra text:
       backgroundColor: AppTokens.bgCard,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => _GrammarHistorySheet(
         history: history,
         onClear: () async {
@@ -1216,13 +1343,23 @@ Return JSON only, no markdown, no extra text:
         backgroundColor: AppTokens.bgDeep,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_rounded, color: AppTokens.textPrimary, size: 18),
+          icon: const Icon(
+            Icons.arrow_back_ios_rounded,
+            color: AppTokens.textPrimary,
+            size: 18,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Row(
           children: [
-            const Text('Daily Lesson',
-                style: TextStyle(color: AppTokens.textPrimary, fontWeight: FontWeight.w700, fontSize: 17)),
+            const Text(
+              'Daily Lesson',
+              style: TextStyle(
+                color: AppTokens.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 17,
+              ),
+            ),
             if (_level != null) ...[
               const SizedBox(width: 8),
               Container(
@@ -1232,8 +1369,14 @@ Return JSON only, no markdown, no extra text:
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: _level!.color.withOpacity(0.4)),
                 ),
-                child: Text(_level!.label,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _level!.color)),
+                child: Text(
+                  _level!.label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _level!.color,
+                  ),
+                ),
               ),
             ],
           ],
@@ -1242,7 +1385,11 @@ Return JSON only, no markdown, no extra text:
           if (!_loading) ...[
             // ── Choose grammar topic ──────────────────────────────────────
             IconButton(
-              icon: const Icon(Icons.edit_note_rounded, color: AppTokens.textSecondary, size: 22),
+              icon: const Icon(
+                Icons.edit_note_rounded,
+                color: AppTokens.textSecondary,
+                size: 22,
+              ),
               tooltip: 'Choose grammar topic',
               onPressed: () async {
                 final picked = await _openTopicPicker();
@@ -1257,24 +1404,40 @@ Return JSON only, no markdown, no extra text:
               },
             ),
             IconButton(
-              icon: const Icon(Icons.tune_rounded, color: AppTokens.textSecondary, size: 20),
+              icon: const Icon(
+                Icons.tune_rounded,
+                color: AppTokens.textSecondary,
+                size: 20,
+              ),
               tooltip: 'Change level',
               onPressed: _changeLevel,
             ),
             IconButton(
-              icon: const Icon(Icons.history_edu_rounded, color: AppTokens.textSecondary, size: 20),
+              icon: const Icon(
+                Icons.history_edu_rounded,
+                color: AppTokens.textSecondary,
+                size: 20,
+              ),
               tooltip: 'Grammar history',
               onPressed: _showGrammarHistory,
             ),
             IconButton(
-              icon: const Icon(Icons.refresh_rounded, color: AppTokens.textSecondary, size: 20),
+              icon: const Icon(
+                Icons.refresh_rounded,
+                color: AppTokens.textSecondary,
+                size: 20,
+              ),
               tooltip: 'Generate new lesson',
               onPressed: () => _load(forceRefresh: true),
             ),
           ],
         ],
       ),
-      body: _loading ? _buildLoading() : _error != null ? _buildError() : _buildContent(),
+      body: _loading
+          ? _buildLoading()
+          : _error != null
+          ? _buildError()
+          : _buildContent(),
     );
   }
 
@@ -1290,7 +1453,10 @@ Return JSON only, no markdown, no extra text:
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(color: AppTokens.accent, strokeWidth: 2),
+            const CircularProgressIndicator(
+              color: AppTokens.accent,
+              strokeWidth: 2,
+            ),
             const SizedBox(height: 28),
             ...steps.map((s) {
               final done = _loadStep > s.$1;
@@ -1301,35 +1467,48 @@ Return JSON only, no markdown, no extra text:
                   children: [
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 300),
-                      width: 22, height: 22,
+                      width: 22,
+                      height: 22,
                       decoration: BoxDecoration(
                         color: done
                             ? AppTokens.teal.withOpacity(0.2)
                             : active
-                                ? AppTokens.accent.withOpacity(0.15)
-                                : AppTokens.bgElevated,
+                            ? AppTokens.accent.withOpacity(0.15)
+                            : AppTokens.bgElevated,
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
                           color: done
                               ? AppTokens.teal.withOpacity(0.5)
                               : active
-                                  ? AppTokens.accent.withOpacity(0.4)
-                                  : AppTokens.border,
+                              ? AppTokens.accent.withOpacity(0.4)
+                              : AppTokens.border,
                         ),
                       ),
                       child: Icon(
                         done ? Icons.check_rounded : Icons.circle_outlined,
                         size: 13,
-                        color: done ? AppTokens.teal : active ? AppTokens.accent : AppTokens.textMuted,
+                        color: done
+                            ? AppTokens.teal
+                            : active
+                            ? AppTokens.accent
+                            : AppTokens.textMuted,
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Text(s.$2,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: done ? AppTokens.textMuted : active ? AppTokens.textPrimary : AppTokens.textMuted,
-                          fontWeight: active ? FontWeight.w600 : FontWeight.normal,
-                        )),
+                    Text(
+                      s.$2,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: done
+                            ? AppTokens.textMuted
+                            : active
+                            ? AppTokens.textPrimary
+                            : AppTokens.textMuted,
+                        fontWeight: active
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -1347,14 +1526,26 @@ Return JSON only, no markdown, no extra text:
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.wifi_off_rounded, color: AppTokens.danger, size: 48),
+            const Icon(
+              Icons.wifi_off_rounded,
+              color: AppTokens.danger,
+              size: 48,
+            ),
             const SizedBox(height: 16),
-            const Text('Could not load lesson',
-                style: TextStyle(color: AppTokens.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+            const Text(
+              'Could not load lesson',
+              style: TextStyle(
+                color: AppTokens.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 8),
-            Text(_error ?? '',
-                style: const TextStyle(color: AppTokens.textMuted, fontSize: 12),
-                textAlign: TextAlign.center),
+            Text(
+              _error ?? '',
+              style: const TextStyle(color: AppTokens.textMuted, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
               onPressed: _load,
@@ -1363,7 +1554,9 @@ Return JSON only, no markdown, no extra text:
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTokens.accent,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                ),
               ),
             ),
           ],
@@ -1381,48 +1574,93 @@ Return JSON only, no markdown, no extra text:
         children: [
           _DateBadge(level: _level, customTopic: _customTopic),
           const SizedBox(height: 20),
-          _SectionHeader(icon: Icons.school_rounded, iconColor: AppTokens.teal, label: "Today's Grammar"),
+          _SectionHeader(
+            icon: Icons.school_rounded,
+            iconColor: AppTokens.teal,
+            label: "Today's Grammar",
+          ),
           const SizedBox(height: 10),
           _GrammarCard(lesson: lesson, onExplain: _openGrammarExplain),
           const SizedBox(height: 24),
-          _SectionHeader(icon: Icons.auto_stories_rounded, iconColor: AppTokens.accent, label: 'Story Phrase'),
+          _SectionHeader(
+            icon: Icons.auto_stories_rounded,
+            iconColor: AppTokens.accent,
+            label: 'Story Phrase',
+          ),
           const SizedBox(height: 10),
           _PhraseCard(lesson: lesson, onLoad: _loadPhraseIntoEditor),
           const SizedBox(height: 24),
           Row(
             children: [
-              const _SectionHeader(icon: Icons.menu_book_rounded, iconColor: AppTokens.gold, label: '10 New Words'),
+              const _SectionHeader(
+                icon: Icons.menu_book_rounded,
+                iconColor: AppTokens.gold,
+                label: '10 New Words',
+              ),
               const Spacer(),
               if (!_allAdded)
                 GestureDetector(
                   onTap: _addAllToDictionary,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: AppTokens.gold.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppTokens.gold.withOpacity(0.3)),
+                      border: Border.all(
+                        color: AppTokens.gold.withOpacity(0.3),
+                      ),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.add_rounded, size: 13, color: AppTokens.gold),
+                        Icon(
+                          Icons.add_rounded,
+                          size: 13,
+                          color: AppTokens.gold,
+                        ),
                         SizedBox(width: 4),
-                        Text('Add all', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.gold)),
+                        Text(
+                          'Add all',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppTokens.gold,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 )
               else
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: AppTokens.teal.withOpacity(0.12), borderRadius: BorderRadius.circular(20)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTokens.teal.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.check_rounded, size: 13, color: AppTokens.teal),
+                      Icon(
+                        Icons.check_rounded,
+                        size: 13,
+                        color: AppTokens.teal,
+                      ),
                       SizedBox(width: 4),
-                      Text('All added', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.teal)),
+                      Text(
+                        'All added',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppTokens.teal,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1434,7 +1672,12 @@ Return JSON only, no markdown, no extra text:
             final added = _addedIndexes.contains(i);
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: _WordCard(index: i, word: word, added: added, onAdd: added ? null : () => _addWordToDictionary(i)),
+              child: _WordCard(
+                index: i,
+                word: word,
+                added: added,
+                onAdd: added ? null : () => _addWordToDictionary(i),
+              ),
             );
           }),
         ],
@@ -1470,25 +1713,50 @@ class _LevelOnboardingScreen extends StatelessWidget {
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(16),
-                  boxShadow: [BoxShadow(color: AppTokens.accent.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 6))],
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTokens.accent.withOpacity(0.3),
+                      blurRadius: 20,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
-                child: const Icon(Icons.school_rounded, color: Colors.white, size: 32),
+                child: const Icon(
+                  Icons.school_rounded,
+                  color: Colors.white,
+                  size: 32,
+                ),
               ),
               const SizedBox(height: 24),
               const Text(
                 "What's your German level?",
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppTokens.textPrimary, letterSpacing: -0.5),
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: AppTokens.textPrimary,
+                  letterSpacing: -0.5,
+                ),
               ),
               const SizedBox(height: 10),
               const Text(
                 "We'll tailor each daily lesson — grammar, story, and vocabulary — to match your level.",
-                style: TextStyle(fontSize: 14, color: AppTokens.textSecondary, height: 1.6),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTokens.textSecondary,
+                  height: 1.6,
+                ),
               ),
               const SizedBox(height: 36),
-              ...GermanLevel.values.map((level) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _LevelCard(level: level, onTap: () => onSelect(level), selected: false),
-                  )),
+              ...GermanLevel.values.map(
+                (level) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _LevelCard(
+                    level: level,
+                    onTap: () => onSelect(level),
+                    selected: false,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -1498,7 +1766,11 @@ class _LevelOnboardingScreen extends StatelessWidget {
 }
 
 class _LevelCard extends StatelessWidget {
-  const _LevelCard({required this.level, required this.onTap, required this.selected});
+  const _LevelCard({
+    required this.level,
+    required this.onTap,
+    required this.selected,
+  });
   final GermanLevel level;
   final VoidCallback onTap;
   final bool selected;
@@ -1512,35 +1784,65 @@ class _LevelCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? level.color.withOpacity(0.08) : AppTokens.bgCard,
           borderRadius: BorderRadius.circular(AppTokens.radiusLg),
-          border: Border.all(color: level.color.withOpacity(selected ? 0.6 : 0.35), width: selected ? 1.5 : 1),
-          boxShadow: [BoxShadow(color: level.color.withOpacity(0.07), blurRadius: 12)],
+          border: Border.all(
+            color: level.color.withOpacity(selected ? 0.6 : 0.35),
+            width: selected ? 1.5 : 1,
+          ),
+          boxShadow: [
+            BoxShadow(color: level.color.withOpacity(0.07), blurRadius: 12),
+          ],
         ),
         child: Row(
           children: [
             Container(
-              width: 48, height: 48,
-              decoration: BoxDecoration(color: level.color.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: level.color.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
               alignment: Alignment.center,
-              child: Text(level.label,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: level.color)),
+              child: Text(
+                level.label,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: level.color,
+                ),
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(level.description,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                  Text(
+                    level.description,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.textPrimary,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(level.exampleTopics,
-                      style: const TextStyle(fontSize: 12, color: AppTokens.textSecondary)),
+                  Text(
+                    level.exampleTopics,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTokens.textSecondary,
+                    ),
+                  ),
                 ],
               ),
             ),
             if (selected)
               Icon(Icons.check_circle_rounded, size: 20, color: level.color)
             else
-              Icon(Icons.arrow_forward_ios_rounded, size: 14, color: level.color.withOpacity(0.6)),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: level.color.withOpacity(0.6),
+              ),
           ],
         ),
       ),
@@ -1566,25 +1868,39 @@ class _LevelPickerSheet extends StatelessWidget {
         children: [
           Center(
             child: Container(
-              width: 36, height: 4,
-              decoration: BoxDecoration(color: AppTokens.border, borderRadius: BorderRadius.circular(2)),
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTokens.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
           const SizedBox(height: 16),
-          const Text('Change Level',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+          const Text(
+            'Change Level',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppTokens.textPrimary,
+            ),
+          ),
           const SizedBox(height: 4),
-          const Text('A new lesson will be generated for the new level.',
-              style: TextStyle(fontSize: 12, color: AppTokens.textSecondary)),
+          const Text(
+            'A new lesson will be generated for the new level.',
+            style: TextStyle(fontSize: 12, color: AppTokens.textSecondary),
+          ),
           const SizedBox(height: 16),
-          ...GermanLevel.values.map((level) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _LevelCard(
-                  level: level,
-                  selected: level == current,
-                  onTap: () => Navigator.pop(context, level),
-                ),
-              )),
+          ...GermanLevel.values.map(
+            (level) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _LevelCard(
+                level: level,
+                selected: level == current,
+                onTap: () => Navigator.pop(context, level),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1603,8 +1919,21 @@ class _DateBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    const months = ['', 'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'];
+    const months = [
+      '',
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
     final label = '${now.day} ${months[now.month]} ${now.year}';
     return Row(
       children: [
@@ -1618,9 +1947,20 @@ class _DateBadge extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.calendar_today_rounded, size: 12, color: AppTokens.accent),
+              const Icon(
+                Icons.calendar_today_rounded,
+                size: 12,
+                color: AppTokens.accent,
+              ),
               const SizedBox(width: 6),
-              Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTokens.accent)),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppTokens.accent,
+                ),
+              ),
             ],
           ),
         ),
@@ -1637,10 +1977,20 @@ class _DateBadge extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.edit_note_rounded, size: 12, color: AppTokens.teal),
+                const Icon(
+                  Icons.edit_note_rounded,
+                  size: 12,
+                  color: AppTokens.teal,
+                ),
                 const SizedBox(width: 5),
-                const Text('Custom topic',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTokens.teal)),
+                const Text(
+                  'Custom topic',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppTokens.teal,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1651,7 +2001,11 @@ class _DateBadge extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.icon, required this.iconColor, required this.label});
+  const _SectionHeader({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+  });
   final IconData icon;
   final Color iconColor;
   final String label;
@@ -1662,12 +2016,22 @@ class _SectionHeader extends StatelessWidget {
       children: [
         Container(
           padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(color: iconColor.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(
+            color: iconColor.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Icon(icon, size: 16, color: iconColor),
         ),
         const SizedBox(width: 10),
-        Text(label,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary, letterSpacing: -0.2)),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: AppTokens.textPrimary,
+            letterSpacing: -0.2,
+          ),
+        ),
       ],
     );
   }
@@ -1687,7 +2051,9 @@ class _GrammarCard extends StatelessWidget {
         color: AppTokens.bgCard,
         borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppTokens.teal.withOpacity(0.3)),
-        boxShadow: [BoxShadow(color: AppTokens.teal.withOpacity(0.06), blurRadius: 16)],
+        boxShadow: [
+          BoxShadow(color: AppTokens.teal.withOpacity(0.06), blurRadius: 16),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1697,16 +2063,26 @@ class _GrammarCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: AppTokens.teal.withOpacity(0.1),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(AppTokens.radiusLg)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppTokens.radiusLg),
+              ),
             ),
             child: Row(
               children: [
-                const Icon(Icons.auto_stories_rounded, size: 16, color: AppTokens.teal),
+                const Icon(
+                  Icons.auto_stories_rounded,
+                  size: 16,
+                  color: AppTokens.teal,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     lesson.grammarTopic,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.teal),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.teal,
+                    ),
                   ),
                 ),
               ],
@@ -1716,14 +2092,90 @@ class _GrammarCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Text(
               lesson.grammarExplanation,
-              style: const TextStyle(fontSize: 14, color: AppTokens.textPrimary, height: 1.65),
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppTokens.textPrimary,
+                height: 1.65,
+              ),
               textDirection: TextDirection.rtl,
             ),
           ),
           Container(height: 1, color: AppTokens.teal.withOpacity(0.12)),
           InkWell(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => GrammarQuizScreen(
+                  grammarTopic: lesson.grammarTopic,
+                  grammarExplanation: lesson.grammarExplanation,
+                  level: lesson.level,
+                  words: lesson.words,
+                ),
+              ),
+            ),
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(AppTokens.radiusLg),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: AppTokens.accent.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: const Icon(
+                      Icons.quiz_rounded,
+                      size: 14,
+                      color: AppTokens.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'Practice with Quiz',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.accent,
+                    ),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTokens.accent.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      '5 questions',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: AppTokens.accent,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 11,
+                    color: AppTokens.accent.withOpacity(0.5),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(height: 1, color: AppTokens.teal.withOpacity(0.12)),
+          InkWell(
             onTap: onExplain,
-            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTokens.radiusLg)),
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(AppTokens.radiusLg),
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
@@ -1734,27 +2186,46 @@ class _GrammarCard extends StatelessWidget {
                       color: AppTokens.teal.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(7),
                     ),
-                    child: const Icon(Icons.menu_book_rounded, size: 14, color: AppTokens.teal),
+                    child: const Icon(
+                      Icons.menu_book_rounded,
+                      size: 14,
+                      color: AppTokens.teal,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   const Text(
                     'Explain this grammar rule',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTokens.teal),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.teal,
+                    ),
                   ),
                   const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: AppTokens.teal.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Text(
                       'عامية مصرية',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTokens.teal),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: AppTokens.teal,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppTokens.teal.withOpacity(0.5)),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 11,
+                    color: AppTokens.teal.withOpacity(0.5),
+                  ),
                 ],
               ),
             ),
@@ -1777,7 +2248,9 @@ class _PhraseCard extends StatelessWidget {
         color: AppTokens.bgCard,
         borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppTokens.accent.withOpacity(0.3)),
-        boxShadow: [BoxShadow(color: AppTokens.accent.withOpacity(0.08), blurRadius: 16)],
+        boxShadow: [
+          BoxShadow(color: AppTokens.accent.withOpacity(0.08), blurRadius: 16),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1785,39 +2258,61 @@ class _PhraseCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: TappableWordText(
-  text: lesson.phrase,
-  // Using start alignment for phrases, but change to center if your UI requires it
-  alignment: WrapAlignment.start, 
-  style: const TextStyle(
-    fontSize: 16, 
-    fontWeight: FontWeight.w600,
-    color: AppTokens.textPrimary, 
-    // This height (1.75) is perfect for preventing line overlap
-    height: 1.75, 
-  ),
-),
+              text: lesson.phrase,
+              // Using start alignment for phrases, but change to center if your UI requires it
+              alignment: WrapAlignment.start,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: AppTokens.textPrimary,
+                // This height (1.75) is perfect for preventing line overlap
+                height: 1.75,
+              ),
+            ),
           ),
           Container(height: 1, color: AppTokens.border),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-            child: Text(lesson.phraseTranslation,
-                style: const TextStyle(fontSize: 14, color: AppTokens.textSecondary, height: 1.55),
-                textDirection: TextDirection.rtl),
+            child: Text(
+              lesson.phraseTranslation,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppTokens.textSecondary,
+                height: 1.55,
+              ),
+              textDirection: TextDirection.rtl,
+            ),
           ),
           Container(height: 1, color: AppTokens.border),
           InkWell(
             onTap: onLoad,
-            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTokens.radiusLg)),
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(AppTokens.radiusLg),
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  const Icon(Icons.input_rounded, size: 15, color: AppTokens.accent),
+                  const Icon(
+                    Icons.input_rounded,
+                    size: 15,
+                    color: AppTokens.accent,
+                  ),
                   const SizedBox(width: 8),
-                  const Text('Load into Editor & Train',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTokens.accent)),
+                  const Text(
+                    'Load into Editor & Train',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.accent,
+                    ),
+                  ),
                   const Spacer(),
-                  Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppTokens.accent.withOpacity(0.5)),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 11,
+                    color: AppTokens.accent.withOpacity(0.5),
+                  ),
                 ],
               ),
             ),
@@ -1829,7 +2324,12 @@ class _PhraseCard extends StatelessWidget {
 }
 
 class _WordCard extends StatelessWidget {
-  const _WordCard({required this.index, required this.word, required this.added, this.onAdd});
+  const _WordCard({
+    required this.index,
+    required this.word,
+    required this.added,
+    this.onAdd,
+  });
   final int index;
   final DailyWord word;
   final bool added;
@@ -1841,7 +2341,9 @@ class _WordCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTokens.bgCard,
         borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-        border: Border.all(color: added ? AppTokens.teal.withOpacity(0.3) : AppTokens.border),
+        border: Border.all(
+          color: added ? AppTokens.teal.withOpacity(0.3) : AppTokens.border,
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
@@ -1849,41 +2351,66 @@ class _WordCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 26, height: 26,
+              width: 26,
+              height: 26,
               margin: const EdgeInsets.only(right: 12, top: 1),
-              decoration: BoxDecoration(color: AppTokens.gold.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(
+                color: AppTokens.gold.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
               alignment: Alignment.center,
-              child: Text('${index + 1}',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTokens.gold)),
+              child: Text(
+                '${index + 1}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppTokens.gold,
+                ),
+              ),
             ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(word.german,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                  Text(
+                    word.german,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.textPrimary,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(word.arabic,
-                      style: const TextStyle(fontSize: 13, color: AppTokens.textSecondary),
-                      textDirection: TextDirection.rtl),
+                  Text(
+                    word.arabic,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppTokens.textSecondary,
+                    ),
+                    textDirection: TextDirection.rtl,
+                  ),
                   if (word.example.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: AppTokens.bgElevated,
                         borderRadius: BorderRadius.circular(7),
                         border: Border.all(color: AppTokens.border),
                       ),
                       child: TappableWordText(
-  text: word.example,
-  style: const TextStyle(
-    fontSize: 12,
-    color: AppTokens.textSecondary,
-    fontStyle: FontStyle.italic, // Keeps the classic "example sentence" look
-    height: 1.4,
-  ),
-),
+                        text: word.example,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTokens.textSecondary,
+                          fontStyle: FontStyle
+                              .italic, // Keeps the classic "example sentence" look
+                          height: 1.4,
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -1896,13 +2423,21 @@ class _WordCard extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: added ? AppTokens.teal.withOpacity(0.12) : AppTokens.gold.withOpacity(0.1),
+                  color: added
+                      ? AppTokens.teal.withOpacity(0.12)
+                      : AppTokens.gold.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: added ? AppTokens.teal.withOpacity(0.3) : AppTokens.gold.withOpacity(0.3)),
+                    color: added
+                        ? AppTokens.teal.withOpacity(0.3)
+                        : AppTokens.gold.withOpacity(0.3),
+                  ),
                 ),
-                child: Icon(added ? Icons.check_rounded : Icons.add_rounded,
-                    size: 16, color: added ? AppTokens.teal : AppTokens.gold),
+                child: Icon(
+                  added ? Icons.check_rounded : Icons.add_rounded,
+                  size: 16,
+                  color: added ? AppTokens.teal : AppTokens.gold,
+                ),
               ),
             ),
           ],
@@ -1941,26 +2476,55 @@ class _GrammarHistorySheetState extends State<_GrammarHistorySheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(child: Container(width: 36, height: 4,
-                decoration: BoxDecoration(color: AppTokens.border, borderRadius: BorderRadius.circular(2)))),
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTokens.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
             const SizedBox(height: 16),
             Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(color: AppTokens.teal.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
-                  child: const Icon(Icons.history_edu_rounded, size: 16, color: AppTokens.teal),
+                  decoration: BoxDecoration(
+                    color: AppTokens.teal.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.history_edu_rounded,
+                    size: 16,
+                    color: AppTokens.teal,
+                  ),
                 ),
                 const SizedBox(width: 10),
-                const Text('Covered Grammar Topics',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
+                const Text(
+                  'Covered Grammar Topics',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppTokens.textPrimary,
+                  ),
+                ),
                 const Spacer(),
-                Text('${history.length} topics', style: const TextStyle(fontSize: 12, color: AppTokens.textMuted)),
+                Text(
+                  '${history.length} topics',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTokens.textMuted,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 4),
-            const Text('Tap a topic to see its explanation and words.',
-                style: TextStyle(fontSize: 12, color: AppTokens.textSecondary)),
+            const Text(
+              'Tap a topic to see its explanation and words.',
+              style: TextStyle(fontSize: 12, color: AppTokens.textSecondary),
+            ),
             const SizedBox(height: 14),
             Expanded(
               child: history.isEmpty
@@ -1972,11 +2536,24 @@ class _GrammarHistorySheetState extends State<_GrammarHistorySheet> {
                         borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                         border: Border.all(color: AppTokens.border),
                       ),
-                      child: const Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.school_outlined, color: AppTokens.textMuted, size: 32),
-                        SizedBox(height: 8),
-                        Text('No lessons generated yet.', style: TextStyle(color: AppTokens.textMuted, fontSize: 13)),
-                      ]),
+                      child: const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.school_outlined,
+                            color: AppTokens.textMuted,
+                            size: 32,
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'No lessons generated yet.',
+                            style: TextStyle(
+                              color: AppTokens.textMuted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
                     )
                   : ListView.separated(
                       controller: scrollCtrl,
@@ -1989,7 +2566,9 @@ class _GrammarHistorySheetState extends State<_GrammarHistorySheet> {
                           entry: entry,
                           index: history.length - i,
                           isExpanded: isExpanded,
-                          onTap: () => setState(() => _expandedIndex = isExpanded ? null : i),
+                          onTap: () => setState(
+                            () => _expandedIndex = isExpanded ? null : i,
+                          ),
                         );
                       },
                     ),
@@ -2006,7 +2585,9 @@ class _GrammarHistorySheetState extends State<_GrammarHistorySheet> {
                     foregroundColor: AppTokens.danger,
                     side: BorderSide(color: AppTokens.danger.withOpacity(0.4)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    ),
                   ),
                 ),
               ),
@@ -2020,8 +2601,10 @@ class _GrammarHistorySheetState extends State<_GrammarHistorySheet> {
 
 class _HistoryEntryTile extends StatelessWidget {
   const _HistoryEntryTile({
-    required this.entry, required this.index,
-    required this.isExpanded, required this.onTap,
+    required this.entry,
+    required this.index,
+    required this.isExpanded,
+    required this.onTap,
   });
   final GrammarHistoryEntry entry;
   final int index;
@@ -2031,7 +2614,9 @@ class _HistoryEntryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     GermanLevel? level;
-    try { level = GermanLevel.values.firstWhere((l) => l.name == entry.level); } catch (_) {}
+    try {
+      level = GermanLevel.values.firstWhere((l) => l.name == entry.level);
+    } catch (_) {}
     final levelColor = level?.color ?? AppTokens.teal;
 
     return AnimatedContainer(
@@ -2040,7 +2625,9 @@ class _HistoryEntryTile extends StatelessWidget {
         color: isExpanded ? AppTokens.bgElevated : AppTokens.bgCard,
         borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         border: Border.all(
-          color: isExpanded ? AppTokens.teal.withOpacity(0.35) : AppTokens.border,
+          color: isExpanded
+              ? AppTokens.teal.withOpacity(0.35)
+              : AppTokens.border,
           width: isExpanded ? 1.5 : 1,
         ),
       ),
@@ -2055,39 +2642,77 @@ class _HistoryEntryTile extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 24, height: 24,
-                    decoration: BoxDecoration(color: AppTokens.teal.withOpacity(0.12), borderRadius: BorderRadius.circular(6)),
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: AppTokens.teal.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
                     alignment: Alignment.center,
-                    child: Text('$index',
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTokens.teal)),
+                    child: Text(
+                      '$index',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: AppTokens.teal,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(entry.topic,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
-                        Row(children: [
-                          Text(entry.date, style: const TextStyle(fontSize: 10, color: AppTokens.textMuted)),
-                          if (level != null) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: levelColor.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(4),
+                        Text(
+                          entry.topic,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppTokens.textPrimary,
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            Text(
+                              entry.date,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: AppTokens.textMuted,
                               ),
-                              child: Text(level.label,
-                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: levelColor)),
                             ),
+                            if (level != null) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: levelColor.withOpacity(0.12),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  level.label,
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                    color: levelColor,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                        ]),
+                        ),
                       ],
                     ),
                   ),
-                  Icon(isExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                      size: 18, color: AppTokens.teal),
+                  Icon(
+                    isExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 18,
+                    color: AppTokens.teal,
+                  ),
                 ],
               ),
             ),
@@ -2096,45 +2721,82 @@ class _HistoryEntryTile extends StatelessWidget {
             Container(height: 1, color: AppTokens.border),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              child: Text(entry.explanation,
-                  style: const TextStyle(fontSize: 13, color: AppTokens.textPrimary, height: 1.6),
-                  textDirection: TextDirection.rtl),
+              child: Text(
+                entry.explanation,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppTokens.textPrimary,
+                  height: 1.6,
+                ),
+                textDirection: TextDirection.rtl,
+              ),
             ),
             if (entry.words.isNotEmpty) ...[
               Container(height: 1, color: AppTokens.border),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                child: Row(children: [
-                  const Icon(Icons.menu_book_rounded, size: 13, color: AppTokens.gold),
-                  const SizedBox(width: 6),
-                  Text('${entry.words.length} words',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
-                          color: AppTokens.gold, letterSpacing: 0.4)),
-                ]),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.menu_book_rounded,
+                      size: 13,
+                      color: AppTokens.gold,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${entry.words.length} words',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppTokens.gold,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 child: Wrap(
-                  spacing: 6, runSpacing: 6,
-                  children: entry.words.map((w) => Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: AppTokens.bgDeep,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTokens.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(w.german,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTokens.textPrimary)),
-                        Text(w.arabic,
-                            style: const TextStyle(fontSize: 11, color: AppTokens.textSecondary),
-                            textDirection: TextDirection.rtl),
-                      ],
-                    ),
-                  )).toList(),
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: entry.words
+                      .map(
+                        (w) => Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTokens.bgDeep,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppTokens.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                w.german,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTokens.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                w.arabic,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppTokens.textSecondary,
+                                ),
+                                textDirection: TextDirection.rtl,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
                 ),
               ),
             ],
@@ -2190,7 +2852,9 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
       maxChildSize: 0.95,
       expand: false,
       builder: (_, scrollCtrl) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2198,10 +2862,12 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
             const SizedBox(height: 12),
             Center(
               child: Container(
-                width: 36, height: 4,
+                width: 36,
+                height: 4,
                 decoration: BoxDecoration(
-                    color: AppTokens.border,
-                    borderRadius: BorderRadius.circular(2)),
+                  color: AppTokens.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -2217,38 +2883,55 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                       color: AppTokens.accent.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.edit_note_rounded,
-                        size: 18, color: AppTokens.accent),
+                    child: const Icon(
+                      Icons.edit_note_rounded,
+                      size: 18,
+                      color: AppTokens.accent,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Choose a Grammar Topic',
-                            style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: AppTokens.textPrimary)),
-                        Text('Or let the AI pick for you',
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: AppTokens.textSecondary)),
+                        Text(
+                          'Choose a Grammar Topic',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppTokens.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Or let the AI pick for you',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTokens.textSecondary,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: widget.level.color.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: widget.level.color.withOpacity(0.4)),
+                      border: Border.all(
+                        color: widget.level.color.withOpacity(0.4),
+                      ),
                     ),
-                    child: Text(widget.level.label,
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: widget.level.color)),
+                    child: Text(
+                      widget.level.label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: widget.level.color,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -2270,12 +2953,20 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                   indicator: BoxDecoration(
                     color: AppTokens.accent.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: AppTokens.accent.withOpacity(0.4)),
+                    border: Border.all(
+                      color: AppTokens.accent.withOpacity(0.4),
+                    ),
                   ),
                   indicatorSize: TabBarIndicatorSize.tab,
                   dividerColor: Colors.transparent,
-                  labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  unselectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                  labelStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
                   labelColor: AppTokens.accent,
                   unselectedLabelColor: AppTokens.textSecondary,
                   tabs: const [
@@ -2305,12 +2996,17 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                         onTap: () => setState(() => _selected = topic),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? AppTokens.accent.withOpacity(0.1)
                                 : AppTokens.bgElevated,
-                            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                            borderRadius: BorderRadius.circular(
+                              AppTokens.radiusMd,
+                            ),
                             border: Border.all(
                               color: isSelected
                                   ? AppTokens.accent.withOpacity(0.5)
@@ -2321,7 +3017,8 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                           child: Row(
                             children: [
                               Container(
-                                width: 22, height: 22,
+                                width: 22,
+                                height: 22,
                                 decoration: BoxDecoration(
                                   color: isSelected
                                       ? AppTokens.accent.withOpacity(0.15)
@@ -2335,30 +3032,41 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                                 ),
                                 alignment: Alignment.center,
                                 child: isSelected
-                                    ? const Icon(Icons.check_rounded,
-                                        size: 13, color: AppTokens.accent)
-                                    : Text('${i + 1}',
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        size: 13,
+                                        color: AppTokens.accent,
+                                      )
+                                    : Text(
+                                        '${i + 1}',
                                         style: const TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppTokens.textMuted)),
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTokens.textMuted,
+                                        ),
+                                      ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Text(topic,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: isSelected
-                                          ? AppTokens.textPrimary
-                                          : AppTokens.textSecondary,
-                                    )),
+                                child: Text(
+                                  topic,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? AppTokens.textPrimary
+                                        : AppTokens.textSecondary,
+                                  ),
+                                ),
                               ),
                               if (isSelected)
-                                const Icon(Icons.arrow_forward_ios_rounded,
-                                    size: 12, color: AppTokens.accent),
+                                const Icon(
+                                  Icons.arrow_forward_ios_rounded,
+                                  size: 12,
+                                  color: AppTokens.accent,
+                                ),
                             ],
                           ),
                         ),
@@ -2374,32 +3082,57 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                       children: [
                         const Text(
                           'Type any grammar topic you want to practise:',
-                          style: TextStyle(fontSize: 13, color: AppTokens.textSecondary),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTokens.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         TextField(
                           controller: _textCtrl,
-                          style: const TextStyle(fontSize: 15, color: AppTokens.textPrimary),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            color: AppTokens.textPrimary,
+                          ),
                           decoration: InputDecoration(
-                            hintText: 'e.g. Konjunktiv II, Passiv, Relativsätze…',
-                            hintStyle: const TextStyle(color: AppTokens.textMuted, fontSize: 14),
+                            hintText:
+                                'e.g. Konjunktiv II, Passiv, Relativsätze…',
+                            hintStyle: const TextStyle(
+                              color: AppTokens.textMuted,
+                              fontSize: 14,
+                            ),
                             filled: true,
                             fillColor: AppTokens.bgElevated,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.radiusMd,
+                              ),
                               borderSide: BorderSide(color: AppTokens.border),
                             ),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.radiusMd,
+                              ),
                               borderSide: BorderSide(color: AppTokens.border),
                             ),
                             focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-                              borderSide: const BorderSide(color: AppTokens.accent, width: 1.5),
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.radiusMd,
+                              ),
+                              borderSide: const BorderSide(
+                                color: AppTokens.accent,
+                                width: 1.5,
+                              ),
                             ),
-                            prefixIcon: const Icon(Icons.edit_rounded,
-                                size: 18, color: AppTokens.textMuted),
+                            prefixIcon: const Icon(
+                              Icons.edit_rounded,
+                              size: 18,
+                              color: AppTokens.textMuted,
+                            ),
                           ),
                           onChanged: (_) => setState(() {}),
                           textInputAction: TextInputAction.done,
@@ -2408,11 +3141,17 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                           },
                         ),
                         const SizedBox(height: 12),
-                        const Text('Quick ideas:',
-                            style: TextStyle(fontSize: 12, color: AppTokens.textMuted)),
+                        const Text(
+                          'Quick ideas:',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTokens.textMuted,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Wrap(
-                          spacing: 6, runSpacing: 6,
+                          spacing: 6,
+                          runSpacing: 6,
                           children: _topics.take(5).map((t) {
                             return GestureDetector(
                               onTap: () {
@@ -2420,15 +3159,22 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                                 setState(() {});
                               },
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
                                 decoration: BoxDecoration(
                                   color: AppTokens.bgElevated,
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(color: AppTokens.border),
                                 ),
-                                child: Text(t,
-                                    style: const TextStyle(
-                                        fontSize: 11, color: AppTokens.textSecondary)),
+                                child: Text(
+                                  t,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppTokens.textSecondary,
+                                  ),
+                                ),
                               ),
                             );
                           }).toList(),
@@ -2459,7 +3205,10 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                         side: BorderSide(color: AppTokens.border),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.radiusMd,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -2483,12 +3232,18 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                           label: const Text('Generate Lesson'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTokens.accent,
-                            disabledBackgroundColor: AppTokens.accent.withOpacity(0.25),
+                            disabledBackgroundColor: AppTokens.accent
+                                .withOpacity(0.25),
                             foregroundColor: Colors.white,
-                            disabledForegroundColor: Colors.white.withOpacity(0.4),
+                            disabledForegroundColor: Colors.white.withOpacity(
+                              0.4,
+                            ),
                             padding: const EdgeInsets.symmetric(vertical: 13),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(AppTokens.radiusMd)),
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.radiusMd,
+                              ),
+                            ),
                             elevation: 0,
                           ),
                         );

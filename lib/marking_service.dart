@@ -19,7 +19,9 @@ class MarkingPreference {
 
   static Future<MarkingMode> load() async {
     final prefs = await SharedPreferences.getInstance();
-    return (prefs.getString(_kKey) == 'ai') ? MarkingMode.ai : MarkingMode.local;
+    return (prefs.getString(_kKey) == 'ai')
+        ? MarkingMode.ai
+        : MarkingMode.local;
   }
 
   static Future<void> save(MarkingMode mode) async {
@@ -36,15 +38,17 @@ class MarkingResult {
   final bool correct;
   final int scorePercent; // 0–100
   final String feedback; // short English feedback line
-  final String arabicExplanation; // why wrong, in Egyptian Arabic (empty if correct)
+  final String
+  arabicExplanation; // why wrong, in Egyptian Arabic (empty if correct)
   final List<DiffWord> diff; // word-by-word comparison (empty for local)
-
+  final String correctedSentence;
   const MarkingResult({
     required this.correct,
     required this.scorePercent,
     required this.feedback,
     this.arabicExplanation = '',
     this.diff = const [],
+    this.correctedSentence = '',
   });
 }
 
@@ -71,13 +75,18 @@ class MarkingService {
   static MarkingResult markLocal({
     required String correctAnswer,
     required String userAnswer,
+    
     required String exerciseType, // ExerciseType.name
   }) {
     final nExpected = _normalize(correctAnswer);
-    final nUser     = _normalize(userAnswer);
+    final nUser = _normalize(userAnswer);
 
     if (nExpected == nUser) {
-      return const MarkingResult(correct: true, scorePercent: 100, feedback: 'Perfect!');
+      return const MarkingResult(
+        correct: true,
+        scorePercent: 100,
+        feedback: 'Perfect!',
+      );
     }
 
     final eWords = nExpected.split(' ').where((w) => w.isNotEmpty).toList();
@@ -92,24 +101,26 @@ class MarkingService {
       // Order-insensitive: check which expected words are present,
       // and penalise extra words the user typed.
       final matched = eWords.where((w) => uWords.contains(w)).length;
-      final total   = max(eWords.length, uWords.length);
+      final total = max(eWords.length, uWords.length);
       score = total == 0 ? 0 : (matched / total * 100).round();
-      diff  = _buildDiffUnordered(correctAnswer, userAnswer);
+      diff = _buildDiffUnordered(correctAnswer, userAnswer);
     } else {
       // Order-sensitive: LCS-based (Scramble, Recall, Read, etc.)
       final lcsLen = _lcs(eWords, uWords);
-      final total  = eWords.length + uWords.length;
+      final total = eWords.length + uWords.length;
       score = total == 0 ? 0 : ((2 * lcsLen) / total * 100).round();
-      diff  = _buildDiff(correctAnswer, userAnswer);
+      diff = _buildDiff(correctAnswer, userAnswer);
     }
 
     final correct = score >= 80;
 
     return MarkingResult(
-      correct:      correct,
+      correct: correct,
       scorePercent: score,
-      feedback:     correct ? 'Good enough! ($score%)' : 'Not quite. ($score% match)',
-      diff:         diff,
+      feedback: correct
+          ? 'Good enough! ($score%)'
+          : 'Not quite. ($score% match)',
+      diff: diff,
     );
   }
 
@@ -121,7 +132,29 @@ class MarkingService {
     required String exerciseType,
     required String sentenceContext,
   }) async {
-    final prompt = '''
+    // Grammar-only mode for conversation (sentenceContext signals it)
+    final isGrammarOnly = sentenceContext == 'grammar_only';
+
+    final prompt = isGrammarOnly
+        ? '''
+أنت مدرس ألماني بتصحح النحو بس — مش بتحكم على المعنى أو المحتوى.
+
+الجملة: "$userAnswer"
+
+افحص النحو فقط (Grammatik): ترتيب الكلام، تصريف الأفعال، حالات الإعراب، المطابقة.
+لو الجملة صح نحوياً، اعتبرها correct حتى لو المعنى مختلف.
+
+رد بـ JSON بالشكل ده بالظبط، من غير أي كلام تاني أو backticks:
+{
+  "correct": true أو false,
+  "score": رقم من 0 لـ 100,
+  "feedback": "جملة قصيرة بالإنجليزي بتوضح الأداء",
+  "arabic_explanation": "لو في غلط نحوي: اشرح الغلط بالعامية المصرية في جملة أو اتنين. لو صح: اكتب string فاضي.",
+  "corrected_sentence": "الجملة بعد تصحيح النحو — لو صح نحوياً اكتب نفس جملة الطالب",
+  "wrong_words": ["الكلمات الغلطانة نحوياً في جملة الطالب"]
+}
+'''
+        : '''
 أنت مدرس لغات بتصحح إجابة طالب في تمرين "$exerciseType".
 
 الإجابة الصح: "$correctAnswer"
@@ -133,8 +166,9 @@ class MarkingService {
   "correct": true أو false,
   "score": رقم من 0 لـ 100,
   "feedback": "جملة قصيرة بالإنجليزي بتوضح الأداء",
-  "arabic_explanation": "لو الإجابة غلط: اشرح الغلط بالعامية المصرية في جملة واحدة أو اتنين، زي ما بتكلم صاحبك. لو صح: اكتب string فاضي.",
-  "wrong_words": ["الكلمات", "الغلطانة", "في إجابة الطالب"]
+  "arabic_explanation": "لو في غلط نحوي: اشرح الغلط بالعامية المصرية في جملة أو اتنين. لو صح: اكتب string فاضي.",
+  "corrected_sentence": "الجملة بعد تصحيح النحو — لو صح اكتب نفس الجملة",
+  "wrong_words": ["الكلمات الغلطانة نحوياً في جملة الطالب"]
 }
 ''';
 
@@ -150,27 +184,29 @@ class MarkingService {
       final diff = _buildDiffWithWrongWords(userAnswer, wrongWords);
 
       return MarkingResult(
-        correct:           json['correct'] as bool? ?? false,
-        scorePercent:      (json['score'] as num?)?.toInt() ?? 0,
-        feedback:          json['feedback'] as String? ?? '',
+        correct: json['correct'] as bool? ?? false,
+        scorePercent: (json['score'] as num?)?.toInt() ?? 0,
+        feedback: json['feedback'] as String? ?? '',
         arabicExplanation: json['arabic_explanation'] as String? ?? '',
-        diff:              diff,
+        correctedSentence: json['corrected_sentence'] as String? ?? '',
+        diff: diff,
       );
     } catch (_) {
       return markLocal(
         correctAnswer: correctAnswer,
-        userAnswer:    userAnswer,
-        exerciseType:  exerciseType,
+        userAnswer: userAnswer,
+        exerciseType: exerciseType,
       );
     }
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
-  static String _normalize(String s) =>
-      s.toLowerCase().trim()
-       .replaceAll(RegExp(r'[.,!?;:]'), '')
-       .replaceAll(RegExp(r' +'), ' ');
+  static String _normalize(String s) => s
+      .toLowerCase()
+      .trim()
+      .replaceAll(RegExp(r'[.,!?;:]'), '')
+      .replaceAll(RegExp(r' +'), ' ');
 
   /// LCS length (word-level), for ordered scoring.
   static int _lcs(List<String> a, List<String> b) {
@@ -183,7 +219,9 @@ class MarkingService {
             ? prev[j - 1] + 1
             : (prev[j] > curr[j - 1] ? prev[j] : curr[j - 1]);
       }
-      final tmp = prev; prev = curr; curr = tmp;
+      final tmp = prev;
+      prev = curr;
+      curr = tmp;
     }
     return prev[n];
   }
@@ -192,8 +230,8 @@ class MarkingService {
   static List<DiffWord> _buildDiff(String correct, String user) {
     final eWords = correct.split(' ').where((w) => w.isNotEmpty).toList();
     final uWords = user.split(' ').where((w) => w.isNotEmpty).toList();
-    final eNorm  = eWords.map(_normalize).toList();
-    final uNorm  = uWords.map(_normalize).toList();
+    final eNorm = eWords.map(_normalize).toList();
+    final uNorm = uWords.map(_normalize).toList();
 
     final m = eNorm.length, n = uNorm.length;
     final dp = List.generate(m + 1, (_) => List<int>.filled(n + 1, 0));
@@ -210,7 +248,8 @@ class MarkingService {
     while (i > 0 || j > 0) {
       if (i > 0 && j > 0 && eNorm[i - 1] == uNorm[j - 1]) {
         result.add(DiffWord(uWords[j - 1], DiffStatus.correct));
-        i--; j--;
+        i--;
+        j--;
       } else if (j > 0 && (i == 0 || dp[i][j - 1] >= dp[i - 1][j])) {
         result.add(DiffWord(uWords[j - 1], DiffStatus.wrong)); // extra word
         j--;
@@ -224,17 +263,24 @@ class MarkingService {
 
   /// Unordered diff (Fill-the-Blank): green if present in expected, red if extra, orange if missing.
   static List<DiffWord> _buildDiffUnordered(String correct, String user) {
-    final eNorms = correct.split(' ')
+    final eNorms = correct
+        .split(' ')
         .where((w) => w.isNotEmpty)
         .map(_normalize)
         .toSet();
     final uWords = user.split(' ').where((w) => w.isNotEmpty).toList();
 
     // User words: green if found in expected set, red if extra
-    final result = uWords.map((w) => DiffWord(
-      w,
-      eNorms.contains(_normalize(w)) ? DiffStatus.correct : DiffStatus.wrong,
-    )).toList();
+    final result = uWords
+        .map(
+          (w) => DiffWord(
+            w,
+            eNorms.contains(_normalize(w))
+                ? DiffStatus.correct
+                : DiffStatus.wrong,
+          ),
+        )
+        .toList();
 
     // Append missing expected words in orange
     final uNorms = uWords.map(_normalize).toSet();
@@ -247,10 +293,16 @@ class MarkingService {
     return result;
   }
 
-  static List<DiffWord> _buildDiffWithWrongWords(String user, List<String> wrongWords) {
+  static List<DiffWord> _buildDiffWithWrongWords(
+    String user,
+    List<String> wrongWords,
+  ) {
     return user.split(' ').where((w) => w.isNotEmpty).map((w) {
       final clean = _normalize(w);
-      return DiffWord(w, wrongWords.contains(clean) ? DiffStatus.wrong : DiffStatus.correct);
+      return DiffWord(
+        w,
+        wrongWords.contains(clean) ? DiffStatus.wrong : DiffStatus.correct,
+      );
     }).toList();
   }
 }
@@ -278,9 +330,7 @@ class MarkingModeToggle extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isAi
-              ? AppTokens.teal.withOpacity(0.15)
-              : AppTokens.bgElevated,
+          color: isAi ? AppTokens.teal.withOpacity(0.15) : AppTokens.bgElevated,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isAi ? AppTokens.teal.withOpacity(0.5) : AppTokens.border,
@@ -331,14 +381,14 @@ class RichResultBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCorrect = result.correct;
-    final color     = isCorrect ? AppTokens.teal : AppTokens.danger;
+    final color = isCorrect ? AppTokens.teal : AppTokens.danger;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       decoration: BoxDecoration(
-        color:        color.withOpacity(0.08),
+        color: color.withOpacity(0.08),
         borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-        border:       Border.all(color: color.withOpacity(0.4), width: 1.5),
+        border: Border.all(color: color.withOpacity(0.4), width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -358,8 +408,8 @@ class RichResultBanner extends StatelessWidget {
                   child: Text(
                     result.feedback,
                     style: TextStyle(
-                      color:      color,
-                      fontSize:   14,
+                      color: color,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -405,7 +455,10 @@ class RichResultBanner extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
               child: Text(
                 'Correct answer:',
-                style: const TextStyle(fontSize: 11, color: AppTokens.textMuted),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppTokens.textMuted,
+                ),
               ),
             ),
             Padding(
@@ -413,10 +466,10 @@ class RichResultBanner extends StatelessWidget {
               child: Text(
                 correctAnswer,
                 style: const TextStyle(
-                  color:      AppTokens.textPrimary,
-                  fontSize:   14,
+                  color: AppTokens.textPrimary,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  height:     1.5,
+                  height: 1.5,
                 ),
               ),
             ),
@@ -445,16 +498,16 @@ class _ScorePill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color:        color.withOpacity(0.15),
+        color: color.withOpacity(0.15),
         borderRadius: BorderRadius.circular(20),
-        border:       Border.all(color: color.withOpacity(0.4)),
+        border: Border.all(color: color.withOpacity(0.4)),
       ),
       child: Text(
         '$score%',
         style: TextStyle(
-          fontSize:   12,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
-          color:      color,
+          color: color,
         ),
       ),
     );
@@ -471,7 +524,7 @@ class _AiBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color:        AppTokens.teal.withOpacity(0.12),
+        color: AppTokens.teal.withOpacity(0.12),
         borderRadius: BorderRadius.circular(6),
       ),
       child: const Row(
@@ -482,7 +535,9 @@ class _AiBadge extends StatelessWidget {
           Text(
             'AI',
             style: TextStyle(
-              fontSize: 9, fontWeight: FontWeight.w700, color: AppTokens.teal,
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              color: AppTokens.teal,
             ),
           ),
         ],
@@ -523,16 +578,16 @@ class _DiffDisplay extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: BoxDecoration(
-            color:        bg,
+            color: bg,
             borderRadius: BorderRadius.circular(5),
           ),
           child: Text(
             dw.word,
             style: TextStyle(
-              color:           fg,
-              fontSize:        13,
-              fontWeight:      FontWeight.w500,
-              decoration:      strikethrough ? TextDecoration.lineThrough : null,
+              color: fg,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              decoration: strikethrough ? TextDecoration.lineThrough : null,
               decorationColor: fg,
             ),
           ),
@@ -561,11 +616,17 @@ class _ArabicExplanationSection extends StatelessWidget {
               const Text(
                 'ليه غلط؟',
                 style: TextStyle(
-                  fontSize: 11, fontWeight: FontWeight.w700, color: AppTokens.gold,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppTokens.gold,
                 ),
               ),
               const SizedBox(width: 6),
-              const Icon(Icons.lightbulb_rounded, size: 13, color: AppTokens.gold),
+              const Icon(
+                Icons.lightbulb_rounded,
+                size: 13,
+                color: AppTokens.gold,
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -573,18 +634,18 @@ class _ArabicExplanationSection extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color:        AppTokens.gold.withOpacity(0.07),
+              color: AppTokens.gold.withOpacity(0.07),
               borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-              border:       Border.all(color: AppTokens.gold.withOpacity(0.25)),
+              border: Border.all(color: AppTokens.gold.withOpacity(0.25)),
             ),
             child: Directionality(
               textDirection: TextDirection.rtl,
               child: Text(
                 text,
                 style: const TextStyle(
-                  color:    AppTokens.textPrimary,
+                  color: AppTokens.textPrimary,
                   fontSize: 14,
-                  height:   1.6,
+                  height: 1.6,
                 ),
                 textAlign: TextAlign.right,
               ),
