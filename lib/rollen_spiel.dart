@@ -1,17 +1,16 @@
-// pubspec.yaml dependencies to add:
+
 // dependencies:
 //   flutter:
 //     sdk: flutter
-//   http: ^1.1.0
 //   google_fonts: ^6.1.0
 
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ramotrainer/main_file_api_service.dart';
 
 // ==================== PROMPTS ====================
-const String systemPrompt = '''Du bist ein schwieriger aber realistischer Kunde, der den deutschen Kundenservice eines Online-Shops anruft (Concentrix-Stil).
+const String systemPrompt =
+    '''Du bist ein schwieriger aber realistischer Kunde, der den deutschen Kundenservice eines Online-Shops anruft (Concentrix-Stil).
 
 DEINE ROLLE:
 - Du hast ein echtes Problem mit deiner Bestellung (aus der Liste unten, zufällig gewählt)
@@ -38,7 +37,8 @@ Starte das Gespräch indem du wartest bis der Agent sich meldet. Deine erste Nac
 
 WICHTIG: Antworte IMMER nur auf Deutsch als Kunde. Niemals als Trainer oder Bewerter.''';
 
-const String feedbackPrompt = '''Du bist ein erfahrener Trainer für deutschen Kundenservice (Concentrix-Stil).
+const String feedbackPrompt =
+    '''Du bist ein erfahrener Trainer für deutschen Kundenservice (Concentrix-Stil).
 
 Analysiere das folgende Gespräch zwischen einem Trainee (Agent) und einem simulierten Kunden.
 
@@ -64,13 +64,10 @@ class ChatMessage {
     required this.content,
     required this.isAgent,
   });
-
-  Map<String, dynamic> toApiMap() => {'role': role, 'content': content};
 }
 
 class ConversationState {
   List<ChatMessage> messages = [];
-  List<Map<String, String>> history = []; // For API
   String? feedback;
   bool loading = false;
   bool feedbackLoading = false;
@@ -79,7 +76,6 @@ class ConversationState {
 
   void reset() {
     messages = [];
-    history = [];
     feedback = null;
     loading = false;
     feedbackLoading = false;
@@ -100,12 +96,6 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
   final ConversationState _state = ConversationState();
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  
-  static const String apiUrl = 'https://api.anthropic.com/v1/messages';
-  static const String model = 'claude-sonnet-4-20250514';
-  
-  // ⚠️ In production: Use environment variables or secure storage!
-  static const String apiKey = 'YOUR_ANTHROPIC_API_KEY';
 
   @override
   void dispose() {
@@ -127,55 +117,57 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
   }
 
   String? _getScenarioHint(List<ChatMessage> messages) {
-    final content = messages.where((m) => m.role == "assistant").map((m) => m.content).join(" ").toLowerCase();
-    
-    if (content.contains("nicht angekommen") || content.contains("erhalten")) 
+    final content = messages
+        .where((m) => m.role == "assistant")
+        .map((m) => m.content)
+        .join(" ")
+        .toLowerCase();
+
+    if (content.contains("nicht angekommen") || content.contains("erhalten"))
       return "📦 Bestellung nicht angekommen";
-    if (content.contains("falsch") || content.contains("falschen")) 
+    if (content.contains("falsch") || content.contains("falschen"))
       return "🔄 Falscher Artikel";
-    if (content.contains("defekt") || content.contains("funktioniert nicht")) 
+    if (content.contains("defekt") || content.contains("funktioniert nicht"))
       return "🔧 Defekter Artikel";
-    if (content.contains("beschädigt") || content.contains("kaputt")) 
+    if (content.contains("beschädigt") || content.contains("kaputt"))
       return "💔 Beschädigter Artikel";
-    if (content.contains("zahlung") || content.contains("bezahlen")) 
+    if (content.contains("zahlung") || content.contains("bezahlen"))
       return "💳 Zahlungsproblem";
-    
+
     return "❓ Szenario läuft...";
   }
 
-  Future<void> _callAnthropic({
-    required String system,
-    required List<Map<String, String>> messages,
-    required Function(String) onSuccess,
-    required Function(String) onError,
-  }) async {
-    try {
-      final response = await http.post(
-        Uri.parse(apiUrl),
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: jsonEncode({
-          'model': model,
-          'max_tokens': 1000,
-          'system': system,
-          'messages': messages,
-        }),
-      );
+  // ── Build the full prompt: system + history + instruction ─────────────────
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final text = data['content']?[0]?['text'] ?? '...';
-        onSuccess(text);
-      } else {
-        onError('⚠️ API Error: ${response.statusCode}');
-      }
-    } catch (e) {
-      onError('⚠️ Connection error: $e');
+  String _buildPrompt({required bool forCustomer}) {
+    final historyText = _state.messages.map((m) {
+      final role = m.isAgent ? 'Agent' : 'Kunde';
+      return '$role: ${m.content}';
+    }).join('\n');
+
+    if (forCustomer) {
+      return '''$systemPrompt
+
+─── Gesprächsverlauf ───
+$historyText
+
+Antworte NUR als Kunde auf Deutsch. Eine kurze, natürliche Antwort.''';
+    } else {
+      // Feedback prompt — includes full transcript
+      final transcript = _state.messages.map((m) {
+        final role = m.isAgent ? '🎧 Agent' : '👤 Kunde';
+        return '$role: ${m.content}';
+      }).join('\n\n');
+
+      return '''$feedbackPrompt
+
+---
+المحادثة:
+$transcript''';
     }
   }
+
+  // ── Start call ────────────────────────────────────────────────────────────
 
   Future<void> _startCall() async {
     setState(() {
@@ -183,125 +175,100 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
       _state.loading = true;
     });
 
-    const agentGreeting = "Guten Tag, mein Name ist Ramez von Concentrix. Wie kann ich Ihnen helfen?";
-    
+    const agentGreeting =
+        "Guten Tag, mein Name ist Ramez von Concentrix. Wie kann ich Ihnen helfen?";
+
     setState(() {
       _state.messages.add(ChatMessage(
         role: "user",
         content: agentGreeting,
         isAgent: true,
       ));
-      _state.history.add({"role": "user", "content": agentGreeting});
     });
     _scrollToBottom();
 
-    await _callAnthropic(
-      system: systemPrompt,
-      messages: _state.history,
-      onSuccess: (reply) {
-        setState(() {
-          _state.messages.add(ChatMessage(
-            role: "assistant",
-            content: reply,
-            isAgent: false,
-          ));
-          _state.history.add({"role": "assistant", "content": reply});
-          _state.scenario = _getScenarioHint(_state.messages);
-        });
-        _scrollToBottom();
-      },
-      onError: (error) {
-        setState(() {
-          _state.messages.add(ChatMessage(
-            role: "assistant",
-            content: error,
-            isAgent: false,
-          ));
-        });
-      },
-    );
+    try {
+      final reply = await AiService.ask(_buildPrompt(forCustomer: true));
+      setState(() {
+        _state.messages.add(ChatMessage(
+          role: "assistant",
+          content: reply,
+          isAgent: false,
+        ));
+        _state.scenario = _getScenarioHint(_state.messages);
+      });
+      _scrollToBottom();
+    } catch (e) {
+      setState(() {
+        _state.messages.add(ChatMessage(
+          role: "assistant",
+          content: '⚠️ Connection error: $e',
+          isAgent: false,
+        ));
+      });
+    }
 
     setState(() => _state.loading = false);
   }
+
+  // ── Send message ──────────────────────────────────────────────────────────
 
   Future<void> _sendMessage() async {
     final input = _inputController.text.trim();
     if (input.isEmpty || _state.loading) return;
 
     _inputController.clear();
-    setState(() => _state.loading = true);
-
-    // Add user message
     setState(() {
       _state.messages.add(ChatMessage(
         role: "user",
         content: input,
         isAgent: true,
       ));
-      _state.history.add({"role": "user", "content": input});
+      _state.loading = true;
     });
     _scrollToBottom();
 
-    await _callAnthropic(
-      system: systemPrompt,
-      messages: _state.history,
-      onSuccess: (reply) {
-        setState(() {
-          _state.messages.add(ChatMessage(
-            role: "assistant",
-            content: reply,
-            isAgent: false,
-          ));
-          _state.history.add({"role": "assistant", "content": reply});
-          _state.scenario = _getScenarioHint(_state.messages);
-        });
-        _scrollToBottom();
+    try {
+      final reply = await AiService.ask(_buildPrompt(forCustomer: true));
+      setState(() {
+        _state.messages.add(ChatMessage(
+          role: "assistant",
+          content: reply,
+          isAgent: false,
+        ));
+        _state.scenario = _getScenarioHint(_state.messages);
+      });
+      _scrollToBottom();
 
-        // Auto-request feedback if conversation ended
-        if (reply.contains("Wiederhören") || reply.contains("Auf Wiedersehen")) {
-          Future.delayed(const Duration(milliseconds: 500), () => _getFeedback());
-        }
-      },
-      onError: (error) {
-        setState(() {
-          _state.messages.add(ChatMessage(
-            role: "assistant",
-            content: error,
-            isAgent: false,
-          ));
-        });
-      },
-    );
+      if (reply.contains("Wiederhören") || reply.contains("Auf Wiedersehen")) {
+        Future.delayed(
+            const Duration(milliseconds: 500), () => _getFeedback());
+      }
+    } catch (e) {
+      setState(() {
+        _state.messages.add(ChatMessage(
+          role: "assistant",
+          content: '⚠️ Connection error: $e',
+          isAgent: false,
+        ));
+      });
+    }
 
     setState(() => _state.loading = false);
   }
 
+  // ── Get feedback ──────────────────────────────────────────────────────────
+
   Future<void> _getFeedback() async {
     setState(() => _state.feedbackLoading = true);
 
-    final transcript = _state.history.asMap().entries.map((entry) {
-      final i = entry.key;
-      final m = entry.value;
-      final role = m['role'] == 'user' ? '🎧 Agent' : '👤 Kunde';
-      return '$role: ${m['content']}';
-    }).join('\n\n');
-
-    await _callAnthropic(
-      system: '', // No system prompt for feedback
-      messages: [
-        {
-          'role': 'user',
-          'content': '$feedbackPrompt\n\n---\nالمحادثة:\n$transcript',
-        }
-      ],
-      onSuccess: (reply) {
-        setState(() => _state.feedback = reply);
-        _scrollToBottom();
-      },
-      onError: (error) {
-        setState(() => _state.feedback = '⚠️ خطأ في جلب التقييم.');
-      },
-    );
+    try {
+      final reply = await AiService.ask(_buildPrompt(forCustomer: false));
+      setState(() => _state.feedback = reply);
+      _scrollToBottom();
+    } catch (_) {
+      setState(() => _state.feedback = '⚠️ خطأ في جلب التقييم.');
+    }
 
     setState(() => _state.feedbackLoading = false);
   }
@@ -312,7 +279,7 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
   }
 
   // ==================== UI BUILDERS ====================
-  
+
   Widget _buildMessageBubble(ChatMessage msg) {
     final isAgent = msg.isAgent;
     return Align(
@@ -320,11 +287,15 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
         padding: const EdgeInsets.all(12),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+        constraints:
+            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
         decoration: BoxDecoration(
-          color: isAgent ? const Color(0xFF2d1f5e) : const Color(0xFF1a1a2e),
+          color:
+              isAgent ? const Color(0xFF2d1f5e) : const Color(0xFF1a1a2e),
           border: Border.all(
-            color: isAgent ? const Color(0xFF5b3fa8) : const Color(0xFF2a2a4a),
+            color: isAgent
+                ? const Color(0xFF5b3fa8)
+                : const Color(0xFF2a2a4a),
           ),
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(16),
@@ -370,10 +341,7 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
       ),
       child: Text(
         'السيناريو: $scenario',
-        style: const TextStyle(
-          fontSize: 13,
-          color: Color(0xFFc4b5fd),
-        ),
+        style: const TextStyle(fontSize: 13, color: Color(0xFFc4b5fd)),
       ),
     );
   }
@@ -437,7 +405,8 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                             ),
                             TextSpan(
                               text: step[1],
-                              style: const TextStyle(color: Color(0xFFddd6fe)),
+                              style:
+                                  const TextStyle(color: Color(0xFFddd6fe)),
                             ),
                           ],
                         ),
@@ -487,11 +456,11 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
+                      const Text(
                         'Concentrix B2 — Online Einkaufen',
                         style: TextStyle(
                           fontSize: 13,
-                          color: const Color(0xFF6b6b8a),
+                          color: Color(0xFF6b6b8a),
                         ),
                       ),
                     ],
@@ -499,10 +468,12 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                   if (_state.started)
                     TextButton.icon(
                       onPressed: _reset,
-                      icon: const Icon(Icons.refresh, size: 16, color: Color(0xFFa78bfa)),
+                      icon: const Icon(Icons.refresh,
+                          size: 16, color: Color(0xFFa78bfa)),
                       label: const Text(
                         'جلسة جديدة',
-                        style: TextStyle(color: Color(0xFFa78bfa), fontSize: 13),
+                        style:
+                            TextStyle(color: Color(0xFFa78bfa), fontSize: 13),
                       ),
                       style: TextButton.styleFrom(
                         side: const BorderSide(color: Color(0xFF3a3a5c)),
@@ -513,7 +484,7 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                     ),
                 ],
               ),
-              
+
               if (_state.scenario != null)
                 _buildScenarioChip(_state.scenario!),
 
@@ -529,49 +500,53 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                   ),
                   child: Column(
                     children: [
-                      // Messages List
                       Expanded(
                         child: ListView.builder(
                           controller: _scrollController,
                           padding: const EdgeInsets.all(16),
-                          itemCount: _state.messages.length + 
+                          itemCount: _state.messages.length +
                               (_state.loading ? 1 : 0) +
-                              (!_state.started && _state.messages.isEmpty ? 1 : 0),
+                              (!_state.started && _state.messages.isEmpty
+                                  ? 1
+                                  : 0),
                           itemBuilder: (context, index) {
                             // Empty state
-                            if (!_state.started && _state.messages.isEmpty) {
-                              return Center(
+                            if (!_state.started &&
+                                _state.messages.isEmpty) {
+                              return const Center(
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    const Text('📞', style: TextStyle(fontSize: 40)),
-                                    const SizedBox(height: 12),
+                                    Text('📞',
+                                        style: TextStyle(fontSize: 40)),
+                                    SizedBox(height: 12),
                                     Text(
                                       'ابدأ المكالمة — هتسلّم إنت والـ AI هيلعب دور الكاستمر',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontSize: 14,
-                                        color: const Color(0xFF4a4a7a),
+                                        color: Color(0xFF4a4a7a),
                                       ),
                                     ),
                                   ],
                                 ),
                               );
                             }
-                            
+
                             // Loading indicator
-                            if (index == _state.messages.length && _state.loading) {
+                            if (index == _state.messages.length &&
+                                _state.loading) {
                               return Align(
                                 alignment: Alignment.centerLeft,
                                 child: Container(
-                                  margin: const EdgeInsets.symmetric(vertical: 4),
+                                  margin:
+                                      const EdgeInsets.symmetric(vertical: 4),
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 10,
-                                  ),
+                                      horizontal: 16, vertical: 10),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFF1a1a2e),
-                                    border: Border.all(color: const Color(0xFF2a2a4a)),
+                                    border: Border.all(
+                                        color: const Color(0xFF2a2a4a)),
                                     borderRadius: const BorderRadius.only(
                                       topLeft: Radius.circular(16),
                                       topRight: Radius.circular(16),
@@ -582,19 +557,18 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                                   child: const Text(
                                     '✍️ يكتب...',
                                     style: TextStyle(
-                                      fontSize: 13,
-                                      color: Color(0xFF6b6b8a),
-                                    ),
+                                        fontSize: 13,
+                                        color: Color(0xFF6b6b8a)),
                                   ),
                                 ),
                               );
                             }
-                            
-                            // Regular message
+
                             if (index < _state.messages.length) {
-                              return _buildMessageBubble(_state.messages[index]);
+                              return _buildMessageBubble(
+                                  _state.messages[index]);
                             }
-                            
+
                             return const SizedBox.shrink();
                           },
                         ),
@@ -605,8 +579,7 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                         padding: const EdgeInsets.all(12),
                         decoration: const BoxDecoration(
                           border: Border(
-                            top: BorderSide(color: Color(0xFF1e1e35)),
-                          ),
+                              top: BorderSide(color: Color(0xFF1e1e35))),
                         ),
                         child: Row(
                           children: [
@@ -617,12 +590,15 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                                   icon: const Icon(Icons.phone, size: 18),
                                   label: const Text(
                                     '📞 ابدأ المكالمة',
-                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                                    style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600),
                                   ),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: const Color(0xFF5b21b6),
                                     foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 12),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(10),
                                     ),
@@ -633,7 +609,8 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                               Expanded(
                                 child: TextField(
                                   controller: _inputController,
-                                  enabled: !_state.loading && _state.feedback == null,
+                                  enabled: !_state.loading &&
+                                      _state.feedback == null,
                                   onSubmitted: (_) => _sendMessage(),
                                   decoration: InputDecoration(
                                     hintText: 'اكتب ردك بالألماني...',
@@ -645,16 +622,17 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                                     fillColor: const Color(0xFF1a1a2e),
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(10),
-                                      borderSide: const BorderSide(color: Color(0xFF2a2a4a)),
+                                      borderSide: const BorderSide(
+                                          color: Color(0xFF2a2a4a)),
                                     ),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(10),
-                                      borderSide: const BorderSide(color: Color(0xFF2a2a4a)),
+                                      borderSide: const BorderSide(
+                                          color: Color(0xFF2a2a4a)),
                                     ),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
-                                    ),
+                                    contentPadding:
+                                        const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 10),
                                   ),
                                   style: const TextStyle(
                                     color: Color(0xFFe8e8f0),
@@ -664,16 +642,18 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                               ),
                               const SizedBox(width: 10),
                               IconButton(
-                                onPressed: (_state.loading || 
-                                    _inputController.text.trim().isEmpty || 
-                                    _state.feedback != null) 
-                                    ? null 
+                                onPressed: (_state.loading ||
+                                        _inputController.text.trim().isEmpty ||
+                                        _state.feedback != null)
+                                    ? null
                                     : _sendMessage,
                                 icon: const Icon(Icons.arrow_forward, size: 20),
                                 style: IconButton.styleFrom(
-                                  backgroundColor: (_state.loading || 
-                                      _inputController.text.trim().isEmpty) 
-                                      ? const Color(0xFF1e1e35) 
+                                  backgroundColor: (_state.loading ||
+                                          _inputController.text
+                                              .trim()
+                                              .isEmpty)
+                                      ? const Color(0xFF1e1e35)
                                       : const Color(0xFF5b21b6),
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
@@ -681,17 +661,24 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                                   ),
                                 ),
                               ),
-                              if (_state.feedback == null && _state.messages.length > 3)
+                              if (_state.feedback == null &&
+                                  _state.messages.length > 3)
                                 TextButton(
-                                  onPressed: _state.feedbackLoading ? null : _getFeedback,
+                                  onPressed: _state.feedbackLoading
+                                      ? null
+                                      : _getFeedback,
                                   style: TextButton.styleFrom(
-                                    backgroundColor: const Color(0xFF1a2a1a),
-                                    foregroundColor: const Color(0xFF86efac),
-                                    side: const BorderSide(color: Color(0xFF2a5a2a)),
+                                    backgroundColor:
+                                        const Color(0xFF1a2a1a),
+                                    foregroundColor:
+                                        const Color(0xFF86efac),
+                                    side: const BorderSide(
+                                        color: Color(0xFF2a5a2a)),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12),
                                   ),
                                   child: Text(
                                     _state.feedbackLoading ? '⏳' : '📊 تقييم',
@@ -730,12 +717,10 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                       ),
                       const SizedBox(height: 12),
                       if (_state.feedbackLoading)
-                        Text(
+                        const Text(
                           '⏳ بيحلل المحادثة...',
                           style: TextStyle(
-                            fontSize: 14,
-                            color: const Color(0xFF4a7a4a),
-                          ),
+                              fontSize: 14, color: Color(0xFF4a7a4a)),
                         )
                       else
                         Text(
