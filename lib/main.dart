@@ -7,12 +7,16 @@ import 'package:media_kit/media_kit.dart';
 import 'package:ramotrainer/Interview_question_screen.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/daily_lesson_screen.dart';
+import 'package:ramotrainer/expert_pdf.dart' hide TextEntry;
 import 'package:ramotrainer/gemini_settings_screen.dart';
 import 'package:ramotrainer/how_to_say.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
 import 'package:ramotrainer/mainpagewidgetssection2.dart';
 import 'package:ramotrainer/phrase_chat_screen.dart';
 import 'package:ramotrainer/phrase_generator_screen.dart';
+import 'package:ramotrainer/phrase_with_ten_words.dart';
+import 'package:ramotrainer/rollen_spiel.dart';
+import 'package:ramotrainer/sentence_checker.dart';
 import 'package:ramotrainer/serverstatus.dart';
 import 'package:ramotrainer/translator_screen.dart';
 import 'package:ramotrainer/word_coach_screen.dart';
@@ -269,12 +273,35 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(builder: (_) => const GeminiSettingsScreen()),
     );
   }
-
+  void _openPhraseBuilder() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) =>  PhraseBuilderScreen(onLoadPhrase: _loadFromEntry)),
+    );
+  }
+  void _openSentenceChecker() {
+    final phrase = _phraseController.text.trim();
+    if (phrase.isEmpty) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => SentenceCheckerScreen(
+        initialText: phrase,
+        )),
+    );
+  }
   void _openDailyLesson() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => DailyLessonScreen(onLoadPhrase: _loadFromEntry),
+      ),
+    );
+  }
+    void _openPdfConvertor() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const ExportPdfPage(),
       ),
     );
   }
@@ -300,7 +327,11 @@ void _openInterviewQuestion() async {
       MaterialPageRoute(builder: (_) => YoutubeTrainerScreen()),
     );
   }
-
+ void _openRollenSpiel(){
+   Navigator.push(
+     context,
+     MaterialPageRoute(builder: (_) => RollenspielTrainer()),
+   );}
   Future<void> _saveSentenceCount(int? val) async {
     final prefs = await SharedPreferences.getInstance();
     if (val == null) {
@@ -644,10 +675,22 @@ void _openInterviewQuestion() async {
                   AppTool.savedTexts,
                   AppTool.dictionary,
                   AppTool.howToSay,
+                  AppTool.rollenSpiel,
+                  AppTool.pdfConvertor,
+                  AppTool.phraseBuilder,
+                  AppTool.sentenceChecker,
+
                   // AppTool.grammarCheck, // coming soon
                 },
                 onTap: (tool) {
                   switch (tool) {
+                    case AppTool.sentenceChecker:
+                      _openSentenceChecker();
+                    case AppTool.pdfConvertor:
+                        _openPdfConvertor();
+                    case AppTool.phraseBuilder:
+                        _openPhraseBuilder();
+
                     case AppTool.howToSay:
                       _openHowToSay();
                     case AppTool.interviewQuestion:
@@ -662,6 +705,8 @@ void _openInterviewQuestion() async {
                       _openSavedTexts();
                     case AppTool.dictionary:
                       _openDictionary();
+                    case AppTool.rollenSpiel:
+                      _openRollenSpiel();
                     case AppTool.grammarCheck:
                     case AppTool.pronunciation:
                     case AppTool.flashcards:
@@ -770,8 +815,12 @@ void _openInterviewQuestion() async {
 // Tools Grid
 // ─────────────────────────────────────────────────────────────────────────────
 enum AppTool {
+  sentenceChecker,
+  phraseBuilder,
+  pdfConvertor,
   wordCoach,
   translator,
+  rollenSpiel,
   grammarCheck,
   howToSay,
   pronunciation,
@@ -795,6 +844,7 @@ class _ToolsGrid extends StatelessWidget {
       AppTool.dictionary,
       AppTool.howToSay,
       AppTool.interviewQuestion,
+
     },
   });
 
@@ -805,7 +855,11 @@ class _ToolsGrid extends StatelessWidget {
     (AppTool.wordCoach, 'Word Coach', Icons.fitness_center_rounded, AppTokens.accent),
     (AppTool.translator, 'Translator', Icons.translate_rounded, AppTokens.teal),
     (AppTool.interviewQuestion, 'Interview Q', Icons.question_answer_rounded, AppTokens.teal),
-    (AppTool.howToSay, 'How to Say', Icons.volume_up_rounded, AppTokens.danger),
+    (AppTool.howToSay, 'How to Say', Icons.volume_up_rounded, AppTokens.tealSoft),
+    (AppTool.rollenSpiel, 'Rollen Spiel', Icons.forum_rounded, AppTokens.orange),
+    (AppTool.pdfConvertor, 'Expert PDF', Icons.forum_rounded, AppTokens.orange),
+    (AppTool.phraseBuilder, 'Phrase Builder', Icons.auto_awesome_rounded, AppTokens.orange),
+    (AppTool.sentenceChecker, 'Sentence Checker', Icons.check_rounded, AppTokens.blue),
 
     (AppTool.grammarCheck, 'Grammar', Icons.spellcheck_rounded, AppTokens.blue),
     (AppTool.pronunciation, 'Pronounce', Icons.record_voice_over_rounded, AppTokens.teal),

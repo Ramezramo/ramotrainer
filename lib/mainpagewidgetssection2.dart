@@ -477,12 +477,29 @@ class MultiPhraseSheet extends StatefulWidget {
 class _MultiPhraseSheetState extends State<MultiPhraseSheet> {
   static const _sep = '>>>';
   bool _saving = false;
+  final _controller = TextEditingController();
 
-  Future<void> _pasteAndSave() async {
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pasteFromClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final raw = data?.text ?? '';
-    if (raw.trim().isEmpty) {
+    final text = data?.text ?? '';
+    if (text.trim().isEmpty) {
       _snack('Clipboard is empty');
+      return;
+    }
+    _controller.text = text;
+    _controller.selection = TextSelection.collapsed(offset: text.length);
+  }
+
+  Future<void> _previewAndSave() async {
+    final raw = _controller.text;
+    if (raw.trim().isEmpty) {
+      _snack('Nothing to save');
       return;
     }
 
@@ -498,15 +515,18 @@ class _MultiPhraseSheetState extends State<MultiPhraseSheet> {
     }
 
     if (!mounted) return;
-    final confirmed = await showDialog<bool>(
+    final result = await showDialog<Object>(
       context: context,
       builder: (ctx) => PreviewDialog(phrases: phrases),
     );
-    if (confirmed != true) return;
+
+    if (result == null || result == false) return;
+
+    final toSave = result is List<String> ? result : phrases;
 
     setState(() => _saving = true);
-    await widget.onSave(phrases);
-    if (mounted) Navigator.pop(context, phrases.length);
+    await widget.onSave(toSave);
+    if (mounted) Navigator.pop(context, toSave.length);
   }
 
   void _snack(String msg) {
@@ -531,6 +551,7 @@ class _MultiPhraseSheetState extends State<MultiPhraseSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ── Header ──
           Row(
             children: [
               Container(
@@ -563,6 +584,8 @@ class _MultiPhraseSheetState extends State<MultiPhraseSheet> {
             ],
           ),
           const SizedBox(height: 16),
+
+          // ── Hint box ──
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -593,9 +616,8 @@ class _MultiPhraseSheetState extends State<MultiPhraseSheet> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  '1. Copy your text to the clipboard\n'
-                  '2. Separate each phrase with  >>>\n'
-                  '3. Tap "Paste & Save" — done!',
+                  'Separate each phrase with  >>>\n'
+                  'Type directly or paste from clipboard.',
                   style: TextStyle(
                     fontSize: 13,
                     color: AppTokens.textPrimary,
@@ -626,11 +648,83 @@ class _MultiPhraseSheetState extends State<MultiPhraseSheet> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
+
+          // ── TextField label + Paste button ──
+          Row(
+            children: [
+              const Text(
+                'Your phrases',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppTokens.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: _pasteFromClipboard,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTokens.gold,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.content_paste_rounded, size: 14),
+                label: const Text(
+                  'Paste',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+
+          // ── TextField ──
+          TextField(
+            controller: _controller,
+            maxLines: 5,
+            minLines: 3,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppTokens.textPrimary,
+              height: 1.6,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Phrase one  >>>  Phrase two  >>>  …',
+              hintStyle: TextStyle(
+                fontSize: 12,
+                color: AppTokens.textSecondary.withOpacity(0.5),
+              ),
+              filled: true,
+              fillColor: AppTokens.bgDeep,
+              contentPadding: const EdgeInsets.all(12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppTokens.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppTokens.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: AppTokens.gold.withOpacity(0.6),
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // ── Preview & Save button ──
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: _saving ? null : _pasteAndSave,
+              onPressed: _saving ? null : _previewAndSave,
               style: FilledButton.styleFrom(
                 backgroundColor: AppTokens.gold,
                 foregroundColor: Colors.black,
@@ -648,9 +742,9 @@ class _MultiPhraseSheetState extends State<MultiPhraseSheet> {
                         color: Colors.black54,
                       ),
                     )
-                  : const Icon(Icons.content_paste_go_rounded, size: 18),
+                  : const Icon(Icons.preview_rounded, size: 18),
               label: Text(
-                _saving ? 'Saving…' : 'Paste & Save',
+                _saving ? 'Saving…' : 'Preview & Save',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
@@ -1791,6 +1885,13 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     if (!mounted) return;
     _snack('All ${_entries.length} texts copied');
   }
+    Future<void> _copyAllWithDivider() async {
+    await Clipboard.setData(
+      ClipboardData(text: _entries.map((e) => e.text).join('\n>>>\n')),
+    );
+    if (!mounted) return;
+    _snack('All ${_entries.length} texts copied');
+  }
 
   Future<void> _delete(String id) async {
     await SavedTextsService.delete(id);
@@ -2030,23 +2131,28 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
             size: 16,
           ),
         ),
-        const SizedBox(width: 10),
-        const Text(
-          'Saved Texts',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: AppTokens.textPrimary,
-          ),
-        ),
+        // const SizedBox(width: 10),
+        // const Text(
+        //   'Saved Texts',
+        //   style: TextStyle(
+        //     fontSize: 17,
+        //     fontWeight: FontWeight.w700,
+        //     color: AppTokens.textPrimary,
+        //   ),
+        // ),
       ],
     ),
     actions: [
       if (_entries.isNotEmpty) ...[
-        AppBarBtn(
-          icon: Icons.copy_all_rounded,
-          tooltip: 'Copy all',
-          onTap: _copyAll,
+        // AppBarBtn(
+        //   icon: Icons.copy_all_rounded,
+        //   tooltip: 'Copy all',
+        //   onTap: _copyAll,
+        // ),
+                AppBarBtn(
+          icon: Icons.copy_sharp,
+          tooltip: 'Copy all with >>> divider',
+          onTap: _copyAllWithDivider,
         ),
         AppBarBtn(
           icon: Icons.checklist_rounded,
@@ -2211,14 +2317,24 @@ class BottomBarBtn extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // PreviewDialog
 // ─────────────────────────────────────────────────────────────────────────────
-class PreviewDialog extends StatelessWidget {
+class PreviewDialog extends StatefulWidget {
   const PreviewDialog({required this.phrases});
   final List<String> phrases;
 
   @override
+  State<PreviewDialog> createState() => _PreviewDialogState();
+}
+
+class _PreviewDialogState extends State<PreviewDialog> {
+  bool _reversed = false;
+
+  List<String> get _display =>
+      _reversed ? widget.phrases.reversed.toList() : widget.phrases;
+
+  @override
   Widget build(BuildContext context) {
     return AppDialog(
-      title: 'Save ${phrases.length} phrase${phrases.length == 1 ? '' : 's'}?',
+      title: 'Save ${widget.phrases.length} phrase${widget.phrases.length == 1 ? '' : 's'}?',
       actions: [
         DialogButton(
           label: 'Cancel',
@@ -2227,59 +2343,85 @@ class PreviewDialog extends StatelessWidget {
         DialogButton(
           label: 'Save all',
           filled: true,
-          onTap: () => Navigator.pop(context, true),
+          onTap: () => Navigator.pop(context, _reversed ? widget.phrases.reversed.toList() : null),
         ),
       ],
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 320),
-        child: ListView.separated(
-          shrinkWrap: true,
-          itemCount: phrases.length,
-          separatorBuilder: (_, __) =>
-              const Divider(height: 1, color: AppTokens.border),
-          itemBuilder: (_, i) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 1, right: 10),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTokens.gold.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    '${i + 1}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppTokens.gold,
-                    ),
-                  ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Text(
+                _reversed ? 'Order: reversed' : 'Order: original',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTokens.textSecondary,
                 ),
-                Expanded(
-                  child: Text(
-                    phrases[i],
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppTokens.textPrimary,
-                      height: 1.5,
-                    ),
-                  ),
+              ),
+              const Spacer(),
+              IconButton(
+                icon: Icon(
+                  Icons.swap_vert_rounded,
+                  color: _reversed ? AppTokens.gold : AppTokens.textSecondary,
+                  size: 20,
                 ),
-              ],
+                tooltip: 'Reverse order',
+                onPressed: () => setState(() => _reversed = !_reversed),
+              ),
+            ],
+          ),
+          const Divider(height: 1, color: AppTokens.border),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: _display.length,
+              separatorBuilder: (_, __) =>
+                  const Divider(height: 1, color: AppTokens.border),
+              itemBuilder: (_, i) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      margin: const EdgeInsets.only(top: 1, right: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTokens.gold.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppTokens.gold,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        _display[i],
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppTokens.textPrimary,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Misc shared widgets (kept for compatibility)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -5110,3 +5252,5 @@ class TextEntryCard extends StatelessWidget {
     return card;
   }
 }
+
+

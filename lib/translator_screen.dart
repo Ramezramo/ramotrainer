@@ -18,7 +18,7 @@ class TranslationHistoryEntry {
   final String? detectedContext;
   final List<_AltTranslation> alternatives;
   final DateTime createdAt;
-  final bool reversed; // NEW: track direction
+  final bool reversed;
 
   TranslationHistoryEntry({
     required this.sourceText,
@@ -30,13 +30,13 @@ class TranslationHistoryEntry {
   });
 
   Map<String, dynamic> toJson() => {
-        'sourceText': sourceText,
-        'translatedText': translatedText,
-        'detectedContext': detectedContext,
-        'alternatives': alternatives.map((a) => a.toJson()).toList(),
-        'createdAt': createdAt.toIso8601String(),
-        'reversed': reversed,
-      };
+    'sourceText': sourceText,
+    'translatedText': translatedText,
+    'detectedContext': detectedContext,
+    'alternatives': alternatives.map((a) => a.toJson()).toList(),
+    'createdAt': createdAt.toIso8601String(),
+    'reversed': reversed,
+  };
 
   factory TranslationHistoryEntry.fromJson(Map<String, dynamic> j) =>
       TranslationHistoryEntry(
@@ -96,7 +96,6 @@ class BulkWordItem {
 class TranslatorService {
   static const _historyKey = 'translator_history_v1';
 
-  // NEW: accepts reversed flag to flip translation direction
   static Future<TranslationHistoryEntry> translate(
     String text, {
     bool reversed = false,
@@ -106,7 +105,6 @@ class TranslatorService {
     final String prompt;
 
     if (reversed) {
-      // Arabic → German
       prompt = isSingleWord
           ? '''You are an Arabic-German dictionary assistant.
 Translate this Arabic word to German.
@@ -136,7 +134,6 @@ Respond ONLY in valid JSON (no markdown, no extra text):
   ]
 }''';
     } else {
-      // German → Arabic (original)
       prompt = isSingleWord
           ? '''You are a German-Arabic dictionary assistant.
 Translate this German word to Arabic.
@@ -174,7 +171,9 @@ Respond ONLY in valid JSON (no markdown, no extra text):
     } catch (_) {
       return TranslationHistoryEntry(
         sourceText: text,
-        translatedText: reversed ? '(Server not connected)' : '(الخادم غير متصل)',
+        translatedText: reversed
+            ? '(Server not connected)'
+            : '(الخادم غير متصل)',
         detectedContext: null,
         alternatives: [],
         createdAt: DateTime.now(),
@@ -218,7 +217,8 @@ Respond ONLY in valid JSON (no markdown, no extra text):
   }
 
   static Future<List<Map<String, String>>> generateBulkEntries(
-      List<String> words) async {
+    List<String> words,
+  ) async {
     final wordList = words.map((w) => '"$w"').join(', ');
     final prompt =
         '''You are a German-Arabic dictionary assistant. Process each of these German entries: $wordList
@@ -253,13 +253,15 @@ Respond ONLY in valid JSON array (no markdown, no extra text):
 
     final list = jsonDecode(cleaned) as List;
     return list
-        .map((e) => {
-              'word': e['word'] as String? ?? '',
-              'article': e['article'] as String? ?? '',
-              'translation': e['translation'] as String? ?? '',
-              'de': e['de'] as String? ?? '',
-              'ar': e['ar'] as String? ?? '',
-            })
+        .map(
+          (e) => {
+            'word': e['word'] as String? ?? '',
+            'article': e['article'] as String? ?? '',
+            'translation': e['translation'] as String? ?? '',
+            'de': e['de'] as String? ?? '',
+            'ar': e['ar'] as String? ?? '',
+          },
+        )
         .toList();
   }
 
@@ -303,8 +305,9 @@ Respond ONLY in valid JSON array (no markdown, no extra text):
       if (raw == null) return [];
       final list = jsonDecode(raw) as List;
       return list
-          .map((e) =>
-              TranslationHistoryEntry.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) => TranslationHistoryEntry.fromJson(e as Map<String, dynamic>),
+          )
           .toList();
     } catch (_) {
       return [];
@@ -318,8 +321,9 @@ Respond ONLY in valid JSON array (no markdown, no extra text):
     final trimmed = history.take(50).toList();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _historyKey,
-        jsonEncode(trimmed.map((e) => e.toJson()).toList()));
+      _historyKey,
+      jsonEncode(trimmed.map((e) => e.toJson()).toList()),
+    );
   }
 
   static Future<void> clearHistory() async {
@@ -345,7 +349,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
   final _inputCtrl = TextEditingController();
   TranslationHistoryEntry? _result;
   bool _translating = false;
-  bool _reversed = false; // NEW
+  bool _reversed = false;
   List<TranslationHistoryEntry> _history = [];
   bool _savedToDictionary = false;
 
@@ -368,13 +372,11 @@ class _TranslatorScreenState extends State<TranslatorScreen>
     if (mounted) setState(() => _history = h);
   }
 
-  // NEW: swap languages with animation
   void _swapLanguages() {
     setState(() {
       _reversed = !_reversed;
       _result = null;
       _savedToDictionary = false;
-      // Optionally move result text back to input
       if (_result != null) {
         _inputCtrl.text = _result!.translatedText;
       } else {
@@ -417,82 +419,65 @@ class _TranslatorScreenState extends State<TranslatorScreen>
       barrierDismissible: !generating,
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
-        return StatefulBuilder(builder: (ctx, setS) {
-          if (generating && deCtrl.text.isEmpty) {
-            TranslatorService.generatePhrase(entry.sourceText).then((result) {
-              if (ctx.mounted) {
-                setS(() {
-                  deCtrl.text = result['de'] ?? '';
-                  arCtrl.text = result['ar'] ?? '';
-                  detectedArticle = result['article'] ?? '';
-                  generating = false;
-                });
-              }
-            });
-          }
+        return StatefulBuilder(
+          builder: (ctx, setS) {
+            if (generating && deCtrl.text.isEmpty) {
+              TranslatorService.generatePhrase(entry.sourceText).then((result) {
+                if (ctx.mounted) {
+                  setS(() {
+                    deCtrl.text = result['de'] ?? '';
+                    arCtrl.text = result['ar'] ?? '';
+                    detectedArticle = result['article'] ?? '';
+                    generating = false;
+                  });
+                }
+              });
+            }
 
-          return AlertDialog(
-            backgroundColor: cs.surface,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: Row(
-              children: [
-                Icon(Icons.auto_awesome_rounded, color: cs.primary, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Phrase for "${entry.sourceText}"',
-                    style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.bold),
-                    overflow: TextOverflow.ellipsis,
+            return AlertDialog(
+              backgroundColor: cs.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Row(
+                children: [
+                  Icon(Icons.auto_awesome_rounded, color: cs.primary, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Phrase for "${entry.sourceText}"',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: generating
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('German phrase',
+                ],
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: generating
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'German phrase',
                             style: TextStyle(
-                                fontSize: 11,
-                                color: cs.onSurfaceVariant,
-                                fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: deCtrl,
-                          maxLines: 2,
-                          style: TextStyle(fontSize: 14, color: cs.onSurface),
-                          decoration: InputDecoration(
-                            filled: true,
-                            fillColor: cs.surfaceContainerHighest,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
+                              fontSize: 11,
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
                             ),
-                            contentPadding: const EdgeInsets.all(12),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Text('Arabic translation',
-                            style: TextStyle(
-                                fontSize: 11,
-                                color: cs.onSurfaceVariant,
-                                fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 6),
-                        Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: TextField(
-                            controller: arCtrl,
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: deCtrl,
                             maxLines: 2,
-                            textDirection: TextDirection.rtl,
                             style: TextStyle(fontSize: 14, color: cs.onSurface),
                             decoration: InputDecoration(
                               filled: true,
@@ -504,101 +489,143 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                               contentPadding: const EdgeInsets.all(12),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Center(
-                          child: TextButton.icon(
-                            onPressed: () {
-                              setS(() => generating = true);
-                              TranslatorService.generatePhrase(entry.sourceText)
-                                  .then((result) {
-                                if (ctx.mounted) {
-                                  setS(() {
-                                    deCtrl.text = result['de'] ?? '';
-                                    arCtrl.text = result['ar'] ?? '';
-                                    detectedArticle = result['article'] ?? '';
-                                    generating = false;
-                                  });
-                                }
-                              });
-                            },
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Regenerate',
-                                style: TextStyle(fontSize: 12)),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Arabic translation',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: TextField(
+                              controller: arCtrl,
+                              maxLines: 2,
+                              textDirection: TextDirection.rtl,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: cs.onSurface,
+                              ),
+                              decoration: InputDecoration(
+                                filled: true,
+                                fillColor: cs.surfaceContainerHighest,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: const EdgeInsets.all(12),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: () {
+                                setS(() => generating = true);
+                                TranslatorService.generatePhrase(
+                                  entry.sourceText,
+                                ).then((result) {
+                                  if (ctx.mounted) {
+                                    setS(() {
+                                      deCtrl.text = result['de'] ?? '';
+                                      arCtrl.text = result['ar'] ?? '';
+                                      detectedArticle = result['article'] ?? '';
+                                      generating = false;
+                                    });
+                                  }
+                                });
+                              },
+                              icon: const Icon(Icons.refresh_rounded, size: 16),
+                              label: const Text(
+                                'Regenerate',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+              actions: generating
+                  ? []
+                  : [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () async {
+                          final de = deCtrl.text.trim();
+                          final ar = arCtrl.text.trim();
+                          final tr = TranslationResult(
+                            word: entry.sourceText,
+                            arabicTranslation: entry.translatedText,
+                            article: detectedArticle.isEmpty
+                                ? null
+                                : detectedArticle,
+                            exampleSentence: de,
+                            exampleSentenceArabic: ar,
+                          );
+                          await DictionaryService.saveEntry(tr);
+                          saved = true;
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        icon: const Icon(Icons.bookmark_rounded, size: 16),
+                        label: const Text('Save to Dictionary'),
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                      ],
-                    ),
-            ),
-            actions: generating
-                ? []
-                : [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton.icon(
-                      onPressed: () async {
-                        final de = deCtrl.text.trim();
-                        final ar = arCtrl.text.trim();
-                        final tr = TranslationResult(
-                          word: entry.sourceText,
-                          arabicTranslation: entry.translatedText,
-                          article: detectedArticle.isEmpty
-                              ? null
-                              : detectedArticle,
-                          exampleSentence: de,
-                          exampleSentenceArabic: ar,
-                        );
-                        await DictionaryService.saveEntry(tr);
-                        saved = true;
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      icon: const Icon(Icons.bookmark_rounded, size: 16),
-                      label: const Text('Save to Dictionary'),
-                      style: FilledButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
                       ),
-                    ),
-                  ],
-          );
-        });
+                    ],
+            );
+          },
+        );
       },
     );
 
     if (saved && mounted) {
       setState(() => _savedToDictionary = true);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Row(children: const [
-          Icon(Icons.check_circle, color: Colors.white, size: 16),
-          SizedBox(width: 8),
-          Text('Saved to dictionary!'),
-        ]),
-        backgroundColor: Colors.green.shade700,
-        behavior: SnackBarBehavior.floating,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 2),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: const [
+              Icon(Icons.check_circle, color: Colors.white, size: 16),
+              SizedBox(width: 8),
+              Text('Saved to dictionary!'),
+            ],
+          ),
+          backgroundColor: Colors.green.shade700,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
     }
   }
 
   void _copyResult() {
     if (_result == null) return;
-    Clipboard.setData(ClipboardData(
-        text: '${_result!.sourceText}\n${_result!.translatedText}'));
+    Clipboard.setData(
+      ClipboardData(text: '${_result!.sourceText}\n${_result!.translatedText}'),
+    );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Row(children: [
-          Icon(Icons.check_circle, color: Colors.white, size: 16),
-          SizedBox(width: 8),
-          Text('Copied!'),
-        ]),
+        content: const Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.white, size: 16),
+            SizedBox(width: 8),
+            Text('Copied!'),
+          ],
+        ),
         backgroundColor: Colors.green.shade700,
         behavior: SnackBarBehavior.floating,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -613,12 +640,16 @@ class _TranslatorScreenState extends State<TranslatorScreen>
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Row(children: [
-          Icon(Icons.translate_rounded, color: cs.primary, size: 22),
-          const SizedBox(width: 8),
-          const Text('Translator',
-              style: TextStyle(fontWeight: FontWeight.bold)),
-        ]),
+        title: Row(
+          children: [
+            Icon(Icons.translate_rounded, color: cs.primary, size: 22),
+            const SizedBox(width: 8),
+            const Text(
+              'Translator',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
         actions: [
           if (_history.isNotEmpty)
             IconButton(
@@ -653,7 +684,6 @@ class _TranslatorScreenState extends State<TranslatorScreen>
 
   // ── Translate Tab ─────────────────────────────────────────────────────────
   Widget _buildTranslateTab(ColorScheme cs) {
-    // Determine source/target based on direction
     final sourceLang = _reversed
         ? const _LangBadge(flag: '🇪🇬', label: 'Arabic')
         : const _LangBadge(flag: '🇩🇪', label: 'German');
@@ -661,29 +691,28 @@ class _TranslatorScreenState extends State<TranslatorScreen>
         ? const _LangBadge(flag: '🇩🇪', label: 'German')
         : const _LangBadge(flag: '🇪🇬', label: 'Arabic');
 
-    // Input field text direction
-    final inputDirection =
-        _reversed ? TextDirection.rtl : TextDirection.ltr;
+    final inputDirection = _reversed ? TextDirection.rtl : TextDirection.ltr;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Language direction row with swap button ──────────────────
           Row(
             children: [
               sourceLang,
               Expanded(
                 child: Center(
-                  // NEW: animated swap button
                   child: AnimatedRotation(
                     turns: _reversed ? 0.5 : 0.0,
                     duration: const Duration(milliseconds: 300),
                     child: IconButton(
                       onPressed: _swapLanguages,
-                      icon: Icon(Icons.swap_horiz_rounded,
-                          color: cs.primary, size: 26),
+                      icon: Icon(
+                        Icons.swap_horiz_rounded,
+                        color: cs.primary,
+                        size: 26,
+                      ),
                       tooltip: 'Swap languages',
                     ),
                   ),
@@ -724,8 +753,11 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       IconButton(
-                        icon: Icon(Icons.clear_rounded,
-                            color: cs.onSurfaceVariant, size: 18),
+                        icon: Icon(
+                          Icons.clear_rounded,
+                          color: cs.onSurfaceVariant,
+                          size: 18,
+                        ),
                         onPressed: () {
                           _inputCtrl.clear();
                           setState(() => _result = null);
@@ -739,15 +771,22 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                                 width: 16,
                                 height: 16,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white))
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
                             : const Icon(Icons.translate_rounded, size: 18),
                         label: Text(
-                            _translating ? 'Translating…' : 'Translate'),
+                          _translating ? 'Translating…' : 'Translate',
+                        ),
                         style: FilledButton.styleFrom(
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 10),
+                            horizontal: 20,
+                            vertical: 10,
+                          ),
                         ),
                       ),
                     ],
@@ -764,9 +803,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
   }
 
   Widget _buildResultCard(TranslationHistoryEntry r, ColorScheme cs) {
-    // Result is German when reversed, so show LTR; Arabic otherwise RTL
-    final resultDirection =
-        r.reversed ? TextDirection.ltr : TextDirection.rtl;
+    final resultDirection = r.reversed ? TextDirection.ltr : TextDirection.rtl;
     final isSingleWord = !r.sourceText.contains(' ');
 
     return Column(
@@ -775,15 +812,15 @@ class _TranslatorScreenState extends State<TranslatorScreen>
         if (r.detectedContext != null)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
               color: cs.secondaryContainer.withOpacity(0.5),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: Text(r.detectedContext!,
-                style: TextStyle(
-                    fontSize: 11, color: cs.onSecondaryContainer)),
+            child: Text(
+              r.detectedContext!,
+              style: TextStyle(fontSize: 11, color: cs.onSecondaryContainer),
+            ),
           ),
         Container(
           width: double.infinity,
@@ -803,12 +840,12 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                 child: Text(
                   r.translatedText,
                   style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: cs.primary,
-                      height: 1.5),
-                  textAlign:
-                      r.reversed ? TextAlign.left : TextAlign.right,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: cs.primary,
+                    height: 1.5,
+                  ),
+                  textAlign: r.reversed ? TextAlign.left : TextAlign.right,
                 ),
               ),
               const SizedBox(height: 10),
@@ -816,15 +853,17 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   IconButton(
-                    icon: Icon(Icons.copy_rounded,
-                        size: 18, color: cs.onSurfaceVariant),
+                    icon: Icon(
+                      Icons.copy_rounded,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    ),
                     tooltip: 'Copy',
                     onPressed: _copyResult,
                     constraints: const BoxConstraints(),
                     padding: const EdgeInsets.all(6),
                   ),
                   const SizedBox(width: 4),
-                  // "Make Phrase & Save" only for German→Arabic single word
                   if (isSingleWord && !r.reversed) ...[
                     FilledButton.icon(
                       onPressed: _savedToDictionary
@@ -845,11 +884,14 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                             ? Colors.green.withOpacity(0.2)
                             : null,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
                   ],
@@ -860,41 +902,49 @@ class _TranslatorScreenState extends State<TranslatorScreen>
         ),
         if (r.alternatives.isNotEmpty) ...[
           const SizedBox(height: 14),
-          Text('Alternative translations',
-              style: TextStyle(
-                  fontSize: 11,
-                  color: cs.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5)),
+          Text(
+            'Alternative translations',
+            style: TextStyle(
+              fontSize: 11,
+              color: cs.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.5,
+            ),
+          ),
           const SizedBox(height: 8),
-          ...r.alternatives.map((alt) => Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Directionality(
-                        textDirection: resultDirection,
-                        child: Text(alt.text,
-                            style: TextStyle(
-                                fontSize: 15,
-                                color: cs.onSurface,
-                                fontWeight: FontWeight.w500)),
+          ...r.alternatives.map(
+            (alt) => Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Directionality(
+                      textDirection: resultDirection,
+                      child: Text(
+                        alt.text,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: cs.onSurface,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Text(alt.note,
-                        style: TextStyle(
-                            fontSize: 11, color: cs.onSurfaceVariant)),
-                  ],
-                ),
-              )),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    alt.note,
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -907,12 +957,16 @@ class _TranslatorScreenState extends State<TranslatorScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.history_rounded,
-                size: 64, color: cs.onSurfaceVariant.withOpacity(0.4)),
+            Icon(
+              Icons.history_rounded,
+              size: 64,
+              color: cs.onSurfaceVariant.withOpacity(0.4),
+            ),
             const SizedBox(height: 16),
-            Text('No translations yet',
-                style:
-                    TextStyle(color: cs.onSurfaceVariant, fontSize: 14)),
+            Text(
+              'No translations yet',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14),
+            ),
           ],
         ),
       );
@@ -925,7 +979,6 @@ class _TranslatorScreenState extends State<TranslatorScreen>
       itemBuilder: (context, i) {
         final entry = _history[i];
         final isSingleWord = !entry.sourceText.contains(' ');
-        // Show direction badge in history
         final directionLabel = entry.reversed ? '🇪🇬→🇩🇪' : '🇩🇪→🇪🇬';
 
         return GestureDetector(
@@ -953,14 +1006,19 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                     children: [
                       Row(
                         children: [
-                          Text(entry.sourceText,
-                              style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: cs.onSurface)),
+                          Text(
+                            entry.sourceText,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: cs.onSurface,
+                            ),
+                          ),
                           const SizedBox(width: 6),
-                          Text(directionLabel,
-                              style: const TextStyle(fontSize: 11)),
+                          Text(
+                            directionLabel,
+                            style: const TextStyle(fontSize: 11),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -968,21 +1026,27 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                         textDirection: entry.reversed
                             ? TextDirection.ltr
                             : TextDirection.rtl,
-                        child: Text(entry.translatedText,
-                            style: TextStyle(
-                                fontSize: 14,
-                                color: cs.primary,
-                                fontWeight: FontWeight.w500),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          entry.translatedText,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: cs.primary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                       if (entry.detectedContext != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: Text(entry.detectedContext!,
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  color: cs.onSurfaceVariant)),
+                          child: Text(
+                            entry.detectedContext!,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                     ],
                   ),
@@ -990,8 +1054,11 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                 const SizedBox(width: 8),
                 if (isSingleWord && !entry.reversed)
                   IconButton(
-                    icon: Icon(Icons.auto_awesome_rounded,
-                        size: 18, color: cs.primary.withOpacity(0.7)),
+                    icon: Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 18,
+                      color: cs.primary.withOpacity(0.7),
+                    ),
                     tooltip: 'Make phrase & save',
                     constraints: const BoxConstraints(),
                     padding: const EdgeInsets.all(6),
@@ -999,9 +1066,11 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                         _openPhraseDialog(entry, autoGenerate: true),
                   )
                 else
-                  Icon(Icons.north_west_rounded,
-                      size: 16,
-                      color: cs.onSurfaceVariant.withOpacity(0.5)),
+                  Icon(
+                    Icons.north_west_rounded,
+                    size: 16,
+                    color: cs.onSurfaceVariant.withOpacity(0.5),
+                  ),
               ],
             ),
           ),
@@ -1012,14 +1081,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// BULK ADD TAB  (unchanged)
-// ─────────────────────────────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
-// Bulk Add Tab — with YouTube history import
-// Drop-in replacement for _BulkAddTab and its helpers.
-// Requires: SubtitleHistory, TranslationHistoryService, BulkWordItem,
-//           BulkItemState, TranslatorService, DictionaryService,
-//           TranslationResult  — all unchanged from your existing code.
+// BULK ADD TAB
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _BulkAddTab extends StatefulWidget {
@@ -1035,6 +1097,10 @@ class _BulkAddTabState extends State<_BulkAddTab> {
   List<BulkWordItem> _items = [];
   bool _processing = false;
   bool _committed = false;
+
+  // Words imported from subtitle history that should be deleted
+  // ONLY after a successful commit to dictionary
+  List<String> _wordsToDeleteFromHistory = [];
 
   ColorScheme get cs => widget.cs;
 
@@ -1061,17 +1127,23 @@ class _BulkAddTabState extends State<_BulkAddTab> {
     if (!mounted) return;
 
     if (history.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Row(children: [
-          Icon(Icons.info_outline_rounded, color: Colors.white, size: 16),
-          SizedBox(width: 8),
-          Text('No subtitle history found.'),
-        ]),
-        backgroundColor: cs.secondary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 2),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Row(
+            children: [
+              Icon(Icons.info_outline_rounded, color: Colors.white, size: 16),
+              SizedBox(width: 8),
+              Text('No subtitle history found.'),
+            ],
+          ),
+          backgroundColor: cs.secondary,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
       return;
     }
 
@@ -1082,20 +1154,41 @@ class _BulkAddTabState extends State<_BulkAddTab> {
       builder: (ctx) => _HistoryPickerSheet(
         history: history,
         onImport: _importWords,
+        // Store selected words for deferred deletion after commit
+        onDelete: (words) {
+          _wordsToDeleteFromHistory = words;
+        },
       ),
     );
   }
 
   void _importWords(List<String> words) {
-    final existing =
-        _parseWords(_inputCtrl.text).map((w) => w.toLowerCase()).toSet();
-    final toAdd =
-        words.where((w) => !existing.contains(w.toLowerCase())).toList();
+    final existing = _parseWords(
+      _inputCtrl.text,
+    ).map((w) => w.toLowerCase()).toSet();
+    final toAdd = words
+        .where((w) => !existing.contains(w.toLowerCase()))
+        .toList();
     if (toAdd.isEmpty) return;
 
     final current = _inputCtrl.text.trim();
     final joined = toAdd.join(', ');
     _inputCtrl.text = current.isEmpty ? joined : '$current, $joined';
+  }
+
+  // ── Delete from subtitle history ────────────────────────────────────────
+
+  Future<void> _deleteFromHistory(List<String> words) async {
+    final history = await TranslationHistoryService.load();
+    final wordSet = words.map((w) => w.toLowerCase()).toSet();
+    final updated = history
+        .where((e) => !wordSet.contains(e.word.toLowerCase()))
+        .toList();
+
+    await TranslationHistoryService.clear(); 
+    for (final entry in updated) {
+      await TranslationHistoryService.save(entry);
+    }
   }
 
   // ── AI processing ───────────────────────────────────────────────────────
@@ -1151,11 +1244,66 @@ class _BulkAddTabState extends State<_BulkAddTab> {
     if (mounted) setState(() => _processing = false);
   }
 
-  // ── Commit / reset / helpers ────────────────────────────────────────────
+  // ── Retry failed ────────────────────────────────────────────────────────
+
+  Future<void> _retryFailed() async {
+    final failedIndexes = _items
+        .asMap()
+        .entries
+        .where((e) => e.value.state == BulkItemState.error)
+        .map((e) => e.key)
+        .toList();
+    if (failedIndexes.isEmpty) return;
+
+    setState(() {
+      for (final idx in failedIndexes) {
+        _items[idx].state = BulkItemState.loading;
+        _items[idx].errorMessage = null;
+      }
+      _processing = true;
+    });
+
+    for (int i = 0; i < failedIndexes.length; i += 4) {
+      final batchEnd = (i + 4).clamp(0, failedIndexes.length);
+      final batchIdxs = failedIndexes.sublist(i, batchEnd);
+      final batchWords = batchIdxs.map((idx) => _items[idx].word).toList();
+
+      try {
+        final results = await TranslatorService.generateBulkEntries(batchWords);
+        if (!mounted) return;
+        setState(() {
+          for (int j = 0; j < results.length; j++) {
+            final idx = batchIdxs[j];
+            _items[idx]
+              ..article = results[j]['article'] ?? ''
+              ..arabicTranslation = results[j]['translation'] ?? ''
+              ..exampleDe = results[j]['de'] ?? ''
+              ..exampleAr = results[j]['ar'] ?? ''
+              ..state = BulkItemState.done;
+          }
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          for (final idx in batchIdxs) {
+            _items[idx]
+              ..errorMessage = e.toString()
+              ..state = BulkItemState.error;
+          }
+        });
+      }
+    }
+
+    if (mounted) setState(() => _processing = false);
+  }
+
+  // ── Commit ──────────────────────────────────────────────────────────────
 
   Future<void> _commitSelected() async {
-    final toSave =
-        _items.where((i) => i.selected && i.state == BulkItemState.done);
+    final toSave = _items
+        .where((i) => i.selected && i.state == BulkItemState.done)
+        .toList();
+
     int count = 0;
     for (final item in toSave) {
       final tr = TranslationResult(
@@ -1168,20 +1316,38 @@ class _BulkAddTabState extends State<_BulkAddTab> {
       await DictionaryService.saveEntry(tr);
       count++;
     }
+
     if (!mounted) return;
+
+    // ── Delete from subtitle history only after successful save ──────────
+    if (_wordsToDeleteFromHistory.isNotEmpty) {
+      final savedWordSet = toSave.map((i) => i.word.toLowerCase()).toSet();
+      final toDelete = _wordsToDeleteFromHistory
+          .where((w) => savedWordSet.contains(w.toLowerCase()))
+          .toList();
+      if (toDelete.isNotEmpty) await _deleteFromHistory(toDelete);
+      _wordsToDeleteFromHistory = [];
+    }
+
     setState(() => _committed = true);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Row(children: [
-        const Icon(Icons.check_circle, color: Colors.white, size: 16),
-        const SizedBox(width: 8),
-        Text('$count word${count != 1 ? 's' : ''} saved to dictionary!'),
-      ]),
-      backgroundColor: Colors.green.shade700,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      duration: const Duration(seconds: 3),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Colors.white, size: 16),
+            const SizedBox(width: 8),
+            Text('$count word${count != 1 ? 's' : ''} saved to dictionary!'),
+          ],
+        ),
+        backgroundColor: Colors.green.shade700,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 3),
+      ),
+    );
   }
+
+  // ── Reset ───────────────────────────────────────────────────────────────
 
   void _reset() {
     setState(() {
@@ -1189,34 +1355,44 @@ class _BulkAddTabState extends State<_BulkAddTab> {
       _inputCtrl.clear();
       _processing = false;
       _committed = false;
+      _wordsToDeleteFromHistory = [];
     });
   }
 
+  // ── Copy failed ─────────────────────────────────────────────────────────
+
   void _copyFailedWords() {
-    final failedItems =
-        _items.where((i) => i.state == BulkItemState.error).toList();
+    final failedItems = _items
+        .where((i) => i.state == BulkItemState.error)
+        .toList();
     if (failedItems.isEmpty) return;
     final text = failedItems.map((i) => i.word).join(', ');
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Row(children: [
-        const Icon(Icons.check_circle, color: Colors.white, size: 16),
-        const SizedBox(width: 8),
-        Text(
-            '${failedItems.length} failed word${failedItems.length != 1 ? 's' : ''} copied!'),
-      ]),
-      backgroundColor: Colors.orange.shade700,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      duration: const Duration(seconds: 2),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Colors.white, size: 16),
+            const SizedBox(width: 8),
+            Text(
+              '${failedItems.length} failed word${failedItems.length != 1 ? 's' : ''} copied!',
+            ),
+          ],
+        ),
+        backgroundColor: Colors.orange.shade700,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
+
+  // ── Edit dialog ─────────────────────────────────────────────────────────
 
   void _openEditDialog(int index) {
     final item = _items[index];
     final articleCtrl = TextEditingController(text: item.article);
-    final translationCtrl =
-        TextEditingController(text: item.arabicTranslation);
+    final translationCtrl = TextEditingController(text: item.arabicTranslation);
     final deCtrl = TextEditingController(text: item.exampleDe);
     final arCtrl = TextEditingController(text: item.exampleAr);
 
@@ -1226,11 +1402,13 @@ class _BulkAddTabState extends State<_BulkAddTab> {
         final cs = Theme.of(ctx).colorScheme;
         return AlertDialog(
           backgroundColor: cs.surface,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text('Edit "${item.word}"',
-              style:
-                  const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            'Edit "${item.word}"',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1242,8 +1420,11 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                 _dialogLabel('Arabic translation', cs),
                 Directionality(
                   textDirection: TextDirection.rtl,
-                  child: _dialogField(translationCtrl, cs,
-                      direction: TextDirection.rtl),
+                  child: _dialogField(
+                    translationCtrl,
+                    cs,
+                    direction: TextDirection.rtl,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 _dialogLabel('German example sentence', cs),
@@ -1252,16 +1433,21 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                 _dialogLabel('Arabic example sentence', cs),
                 Directionality(
                   textDirection: TextDirection.rtl,
-                  child: _dialogField(arCtrl, cs,
-                      maxLines: 2, direction: TextDirection.rtl),
+                  child: _dialogField(
+                    arCtrl,
+                    cs,
+                    maxLines: 2,
+                    direction: TextDirection.rtl,
+                  ),
                 ),
               ],
             ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: () {
                 setState(() {
@@ -1274,8 +1460,10 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                 Navigator.pop(ctx);
               },
               style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10))),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
               child: const Text('Save'),
             ),
           ],
@@ -1285,35 +1473,37 @@ class _BulkAddTabState extends State<_BulkAddTab> {
   }
 
   Widget _dialogLabel(String text, ColorScheme cs) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text,
-            style: TextStyle(
-                fontSize: 11,
-                color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w600)),
-      );
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        color: cs.onSurfaceVariant,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 
   Widget _dialogField(
     TextEditingController ctrl,
     ColorScheme cs, {
     int maxLines = 1,
     TextDirection direction = TextDirection.ltr,
-  }) =>
-      TextField(
-        controller: ctrl,
-        maxLines: maxLines,
-        textDirection: direction,
-        style: TextStyle(fontSize: 14, color: cs.onSurface),
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: cs.surfaceContainerHighest,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          contentPadding: const EdgeInsets.all(12),
-        ),
-      );
+  }) => TextField(
+    controller: ctrl,
+    maxLines: maxLines,
+    textDirection: direction,
+    style: TextStyle(fontSize: 14, color: cs.onSurface),
+    decoration: InputDecoration(
+      filled: true,
+      fillColor: cs.surfaceContainerHighest,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      contentPadding: const EdgeInsets.all(12),
+    ),
+  );
 
   // ── Build ───────────────────────────────────────────────────────────────
 
@@ -1321,8 +1511,9 @@ class _BulkAddTabState extends State<_BulkAddTab> {
   Widget build(BuildContext context) {
     final hasItems = _items.isNotEmpty;
     final doneItems = _items.where((i) => i.state == BulkItemState.done);
-    final failedItems =
-        _items.where((i) => i.state == BulkItemState.error).toList();
+    final failedItems = _items
+        .where((i) => i.state == BulkItemState.error)
+        .toList();
     final selectedCount = doneItems.where((i) => i.selected).length;
 
     return Column(
@@ -1337,14 +1528,20 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                   // ── Header row with YouTube import button ──────────
                   Row(
                     children: [
-                      Icon(Icons.playlist_add_rounded,
-                          color: cs.primary, size: 20),
+                      Icon(
+                        Icons.playlist_add_rounded,
+                        color: cs.primary,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
-                      Text('Bulk Add Words',
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: cs.onSurface)),
+                      Text(
+                        'Bulk Add Words',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: cs.onSurface,
+                        ),
+                      ),
                       const Spacer(),
                       Tooltip(
                         message: 'Import from subtitle history',
@@ -1353,26 +1550,37 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                           borderRadius: BorderRadius.circular(10),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
                               color: const Color(0xFFFF0000).withOpacity(0.12),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                  color: const Color(0xFFFF0000)
-                                      .withOpacity(0.25)),
+                                color: const Color(
+                                  0xFFFF0000,
+                                ).withOpacity(0.25),
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.smart_display_rounded,
-                                    size: 16, color: Color(0xFFFF0000)),
+                                const Icon(
+                                  Icons.smart_display_rounded,
+                                  size: 16,
+                                  color: Color(0xFFFF0000),
+                                ),
                                 const SizedBox(width: 5),
-                                Text('From Videos',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: const Color(0xFFFF0000)
-                                            .withOpacity(0.9))),
+                                Text(
+                                  'From Videos',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(
+                                      0xFFFF0000,
+                                    ).withOpacity(0.9),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -1384,9 +1592,10 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                   Text(
                     'Paste German words or phrases separated by commas.\nAI will translate each, generate an article and example sentence, then you review before saving.',
                     style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurfaceVariant,
-                        height: 1.5),
+                      fontSize: 12,
+                      color: cs.onSurfaceVariant,
+                      height: 1.5,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Container(
@@ -1400,10 +1609,8 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       minLines: 6,
                       style: TextStyle(fontSize: 15, color: cs.onSurface),
                       decoration: InputDecoration(
-                        hintText:
-                            'Schule, Buch, Wie üblich, übernehmen, ...',
-                        hintStyle:
-                            TextStyle(color: cs.onSurfaceVariant),
+                        hintText: 'Schule, Buch, Wie üblich, übernehmen, ...',
+                        hintStyle: TextStyle(color: cs.onSurfaceVariant),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.all(16),
                       ),
@@ -1415,13 +1622,18 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                     child: FilledButton.icon(
                       onPressed: _processWords,
                       icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                      label: const Text('Process with AI',
-                          style: TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.bold)),
+                      label: const Text(
+                        'Process with AI',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
                     ),
                   ),
@@ -1431,16 +1643,16 @@ class _BulkAddTabState extends State<_BulkAddTab> {
           ),
         ] else ...[
           Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: [
                 Text(
                   '${_items.length} words',
                   style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface,
+                  ),
                 ),
                 const Spacer(),
                 if (!_processing && !_committed) ...[
@@ -1451,38 +1663,70 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       }
                     }),
                     style: TextButton.styleFrom(
-                        minimumSize: Size.zero,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4)),
-                    child:
-                        const Text('All', style: TextStyle(fontSize: 12)),
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                    ),
+                    child: const Text('All', style: TextStyle(fontSize: 12)),
                   ),
                   TextButton(
                     onPressed: () => setState(() {
                       for (final i in _items) i.selected = false;
                     }),
                     style: TextButton.styleFrom(
-                        minimumSize: Size.zero,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4)),
-                    child:
-                        const Text('None', style: TextStyle(fontSize: 12)),
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                    ),
+                    child: const Text('None', style: TextStyle(fontSize: 12)),
                   ),
-                  if (failedItems.isNotEmpty)
+                  if (failedItems.isNotEmpty) ...[
                     TextButton.icon(
                       onPressed: _copyFailedWords,
-                      icon: const Icon(Icons.copy_rounded,
-                          size: 14, color: Colors.orange),
+                      icon: const Icon(
+                        Icons.copy_rounded,
+                        size: 14,
+                        color: Colors.orange,
+                      ),
                       label: Text(
                         'Copy ${failedItems.length} failed',
                         style: const TextStyle(
-                            fontSize: 12, color: Colors.orange),
+                          fontSize: 12,
+                          color: Colors.orange,
+                        ),
                       ),
                       style: TextButton.styleFrom(
-                          minimumSize: Size.zero,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4)),
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                      ),
                     ),
+                    TextButton.icon(
+                      onPressed: _processing ? null : _retryFailed,
+                      icon: const Icon(
+                        Icons.refresh_rounded,
+                        size: 14,
+                        color: Colors.red,
+                      ),
+                      label: Text(
+                        'Retry ${failedItems.length}',
+                        style: const TextStyle(fontSize: 12, color: Colors.red),
+                      ),
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -1496,8 +1740,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
           ),
           Expanded(
             child: ListView.separated(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               itemCount: _items.length,
               separatorBuilder: (_, __) => const SizedBox(height: 8),
               itemBuilder: (_, i) => _buildItemCard(_items[i], i),
@@ -1509,8 +1752,8 @@ class _BulkAddTabState extends State<_BulkAddTab> {
               decoration: BoxDecoration(
                 color: cs.surface,
                 border: Border(
-                    top: BorderSide(
-                        color: cs.outline.withOpacity(0.15))),
+                  top: BorderSide(color: cs.outline.withOpacity(0.15)),
+                ),
               ),
               child: _committed
                   ? SizedBox(
@@ -1518,37 +1761,40 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       child: OutlinedButton.icon(
                         onPressed: _reset,
                         icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Add More Words',
-                            style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          'Add More Words',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         style: OutlinedButton.styleFrom(
-                          padding:
-                              const EdgeInsets.symmetric(vertical: 14),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14)),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
                     )
                   : SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed:
-                            selectedCount == 0 ? null : _commitSelected,
-                        icon: const Icon(Icons.bookmark_add_rounded,
-                            size: 18),
+                        onPressed: selectedCount == 0 ? null : _commitSelected,
+                        icon: const Icon(Icons.bookmark_add_rounded, size: 18),
                         label: Text(
                           selectedCount == 0
                               ? 'Select words to save'
                               : 'Save $selectedCount word${selectedCount != 1 ? 's' : ''} to Dictionary',
                           style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.bold),
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         style: FilledButton.styleFrom(
-                          padding:
-                              const EdgeInsets.symmetric(vertical: 14),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14)),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
                     ),
@@ -1591,96 +1837,123 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: cs.primary),
+                          strokeWidth: 2,
+                          color: cs.primary,
+                        ),
                       ),
                     )
                   : isPending
-                      ? Icon(Icons.hourglass_empty_rounded,
-                          size: 18, color: cs.onSurfaceVariant)
-                      : isError
-                          ? const Icon(Icons.error_outline_rounded,
-                              size: 18, color: Colors.red)
-                          : Checkbox(
-                              value: item.selected,
-                              onChanged: _committed
-                                  ? null
-                                  : (v) => setState(
-                                      () => item.selected = v ?? false),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                              visualDensity: VisualDensity.compact,
-                            ),
+                  ? Icon(
+                      Icons.hourglass_empty_rounded,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    )
+                  : isError
+                  ? const Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: Colors.red,
+                    )
+                  : Checkbox(
+                      value: item.selected,
+                      onChanged: _committed
+                          ? null
+                          : (v) => setState(() => item.selected = v ?? false),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    if (isDone && item.article.isNotEmpty)
-                      Text('${item.article} ',
+                  Row(
+                    children: [
+                      if (isDone && item.article.isNotEmpty)
+                        Text(
+                          '${item.article} ',
                           style: TextStyle(
-                              fontSize: 13,
-                              color: _articleColor(item.article),
-                              fontWeight: FontWeight.w600)),
-                    Flexible(
-                      child: Text(item.word,
+                            fontSize: 13,
+                            color: _articleColor(item.article),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      Flexible(
+                        child: Text(
+                          item.word,
                           style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: cs.onSurface)),
-                    ),
-                  ]),
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   if (isLoading)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text('Generating…',
-                          style: TextStyle(
-                              fontSize: 12, color: cs.onSurfaceVariant)),
+                      child: Text(
+                        'Generating…',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
                     ),
                   if (isPending)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text('Waiting…',
-                          style: TextStyle(
-                              fontSize: 12, color: cs.onSurfaceVariant)),
+                      child: Text(
+                        'Waiting…',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
                     ),
                   if (isError) ...[
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
                         item.errorMessage ?? 'Failed to generate',
-                        style: const TextStyle(
-                            fontSize: 11, color: Colors.red),
+                        style: const TextStyle(fontSize: 11, color: Colors.red),
                       ),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: GestureDetector(
                         onTap: () {
-                          Clipboard.setData(
-                              ClipboardData(text: item.word));
-                          ScaffoldMessenger.of(context)
-                              .showSnackBar(SnackBar(
-                            content: Text('"${item.word}" copied!'),
-                            backgroundColor: Colors.orange.shade700,
-                            behavior: SnackBarBehavior.floating,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            duration: const Duration(seconds: 1),
-                          ));
+                          Clipboard.setData(ClipboardData(text: item.word));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('"${item.word}" copied!'),
+                              backgroundColor: Colors.orange.shade700,
+                              behavior: SnackBarBehavior.floating,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              duration: const Duration(seconds: 1),
+                            ),
+                          );
                         },
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.copy_rounded,
-                                size: 12,
-                                color: Colors.orange.shade400),
+                            Icon(
+                              Icons.copy_rounded,
+                              size: 12,
+                              color: Colors.orange.shade400,
+                            ),
                             const SizedBox(width: 4),
-                            Text('Copy word',
-                                style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.orange.shade400)),
+                            Text(
+                              'Copy word',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.orange.shade400,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -1693,25 +1966,29 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       child: Text(
                         item.arabicTranslation,
                         style: TextStyle(
-                            fontSize: 14,
-                            color: cs.primary,
-                            fontWeight: FontWeight.w600),
+                          fontSize: 14,
+                          color: cs.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       item.exampleDe,
                       style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                          fontStyle: FontStyle.italic),
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                        fontStyle: FontStyle.italic,
+                      ),
                     ),
                     Directionality(
                       textDirection: TextDirection.rtl,
                       child: Text(
                         item.exampleAr,
                         style: TextStyle(
-                            fontSize: 11, color: cs.onSurfaceVariant),
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -1720,8 +1997,11 @@ class _BulkAddTabState extends State<_BulkAddTab> {
             ),
             if (isDone && !_committed)
               IconButton(
-                icon: Icon(Icons.edit_outlined,
-                    size: 16, color: cs.onSurfaceVariant),
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 16,
+                  color: cs.onSurfaceVariant,
+                ),
                 tooltip: 'Edit',
                 constraints: const BoxConstraints(),
                 padding: const EdgeInsets.all(6),
@@ -1735,16 +2015,18 @@ class _BulkAddTabState extends State<_BulkAddTab> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// History Picker Bottom Sheet — flat word chip list
+// History Picker Bottom Sheet
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _HistoryPickerSheet extends StatefulWidget {
   final List<SubtitleHistory> history;
   final void Function(List<String> words) onImport;
+  final void Function(List<String> words) onDelete;
 
   const _HistoryPickerSheet({
     required this.history,
     required this.onImport,
+    required this.onDelete,
   });
 
   @override
@@ -1753,14 +2035,13 @@ class _HistoryPickerSheet extends StatefulWidget {
 
 class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
   final _searchCtrl = TextEditingController();
-  late List<String> _allWords; // deduplicated, preserving insertion order
+  late List<String> _allWords;
   final Set<String> _selected = {};
   String _query = '';
 
   @override
   void initState() {
     super.initState();
-    // Deduplicate while preserving the order they appear in history
     final seen = <String>{};
     _allWords = widget.history
         .map((e) => e.word)
@@ -1784,17 +2065,18 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
   }
 
   void _toggle(String word) => setState(() {
-        _selected.contains(word) ? _selected.remove(word) : _selected.add(word);
-      });
+    _selected.contains(word) ? _selected.remove(word) : _selected.add(word);
+  });
 
-  // "All" selects only currently visible (filtered) words
   void _selectAll() => setState(() => _selected.addAll(_filtered));
   void _clearAll() => setState(() => _selected.clear());
 
   void _confirm() {
-    // Return words in their original _allWords order
     final ordered = _allWords.where((w) => _selected.contains(w)).toList();
+    // Pass selected words to parent — import them into the text field
+    // and register them for deferred deletion (happens only after commit)
     widget.onImport(ordered);
+    widget.onDelete(ordered);
     Navigator.pop(context);
   }
 
@@ -1812,8 +2094,7 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
         return Container(
           decoration: BoxDecoration(
             color: cs.surface,
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Column(
             children: [
@@ -1833,22 +2114,31 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
               // ── Header ────────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 8),
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Row(
                   children: [
-                    const Icon(Icons.smart_display_rounded,
-                        size: 20, color: Color(0xFFFF0000)),
+                    const Icon(
+                      Icons.smart_display_rounded,
+                      size: 20,
+                      color: Color(0xFFFF0000),
+                    ),
                     const SizedBox(width: 8),
-                    Text('Subtitle History',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: cs.onSurface)),
+                    Text(
+                      'Subtitle History',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: cs.onSurface,
+                      ),
+                    ),
                     const SizedBox(width: 6),
-                    // Total word count badge
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: cs.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(6),
@@ -1856,29 +2146,34 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
                       child: Text(
                         '${_allWords.length}',
                         style: TextStyle(
-                            fontSize: 11,
-                            color: cs.onSurfaceVariant,
-                            fontWeight: FontWeight.w600),
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const Spacer(),
                     TextButton(
                       onPressed: _selectAll,
                       style: TextButton.styleFrom(
-                          minimumSize: Size.zero,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4)),
-                      child: const Text('All',
-                          style: TextStyle(fontSize: 12)),
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                      ),
+                      child: const Text('All', style: TextStyle(fontSize: 12)),
                     ),
                     TextButton(
                       onPressed: _clearAll,
                       style: TextButton.styleFrom(
-                          minimumSize: Size.zero,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4)),
-                      child: const Text('None',
-                          style: TextStyle(fontSize: 12)),
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                      ),
+                      child: const Text('None', style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),
@@ -1887,20 +2182,30 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
               // ── Search bar ────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 4),
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: TextField(
                   controller: _searchCtrl,
                   style: TextStyle(fontSize: 14, color: cs.onSurface),
                   decoration: InputDecoration(
                     hintText: 'Search words…',
                     hintStyle: TextStyle(
-                        fontSize: 14, color: cs.onSurfaceVariant),
-                    prefixIcon: Icon(Icons.search_rounded,
-                        size: 18, color: cs.onSurfaceVariant),
+                      fontSize: 14,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    ),
                     suffixIcon: _query.isNotEmpty
                         ? IconButton(
-                            icon: Icon(Icons.close_rounded,
-                                size: 16, color: cs.onSurfaceVariant),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: cs.onSurfaceVariant,
+                            ),
                             onPressed: _searchCtrl.clear,
                           )
                         : null,
@@ -1911,26 +2216,33 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
                       borderSide: BorderSide.none,
                     ),
                     contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
                 ),
               ),
 
               const SizedBox(height: 8),
 
-              // ── Flat word chip Wrap ───────────────────────────────
+              // ── Word chips ────────────────────────────────────────
               Expanded(
                 child: filtered.isEmpty
                     ? Center(
-                        child: Text('No results',
-                            style: TextStyle(
-                                color: cs.onSurfaceVariant,
-                                fontSize: 14)),
+                        child: Text(
+                          'No results',
+                          style: TextStyle(
+                            color: cs.onSurfaceVariant,
+                            fontSize: 14,
+                          ),
+                        ),
                       )
                     : SingleChildScrollView(
                         controller: scrollCtrl,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 4),
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
                         child: Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -1939,10 +2251,11 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
                             return GestureDetector(
                               onTap: () => _toggle(word),
                               child: AnimatedContainer(
-                                duration:
-                                    const Duration(milliseconds: 150),
+                                duration: const Duration(milliseconds: 150),
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 7),
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
                                 decoration: BoxDecoration(
                                   color: isSelected
                                       ? cs.primaryContainer
@@ -1980,27 +2293,60 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
                 decoration: BoxDecoration(
                   color: cs.surface,
                   border: Border(
-                      top: BorderSide(
-                          color: cs.outline.withOpacity(0.15))),
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: total == 0 ? null : _confirm,
-                    icon: const Icon(Icons.download_done_rounded, size: 18),
-                    label: Text(
-                      total == 0
-                          ? 'Select words to import'
-                          : 'Import $total word${total != 1 ? 's' : ''}',
-                      style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14)),
-                    ),
+                    top: BorderSide(color: cs.outline.withOpacity(0.15)),
                   ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Info note about deferred deletion
+                    if (total > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 13,
+                              color: cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Selected words will be removed from history after you save to Dictionary.',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: cs.onSurfaceVariant,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: total == 0 ? null : _confirm,
+                        icon: const Icon(Icons.download_done_rounded, size: 18),
+                        label: Text(
+                          total == 0
+                              ? 'Select words to import'
+                              : 'Import $total word${total != 1 ? 's' : ''}',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -2047,11 +2393,14 @@ class _LangBadge extends StatelessWidget {
         children: [
           Text(flag, style: const TextStyle(fontSize: 18)),
           const SizedBox(width: 6),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurface)),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: cs.onSurface,
+            ),
+          ),
         ],
       ),
     );

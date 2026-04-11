@@ -757,6 +757,7 @@ class _SavedTabState extends State<_SavedTab> {
 
   Future<void> _load() async {
     final entries = await DictionaryService.loadDictionary();
+    final wordExampl = entries[0].word;
     if (mounted) {
       setState(() {
         _entries = entries;
@@ -793,7 +794,26 @@ class _SavedTabState extends State<_SavedTab> {
 
   void _selectAll() =>
       setState(() => _selectedWords.addAll(_filtered.map((e) => e.word)));
-
+void _copyWordsOnly() {
+  final selected =
+      _filtered.where((e) => _selectedWords.contains(e.word)).toList();
+  final text = selected.map((e) => e.word).join(',');
+  Clipboard.setData(ClipboardData(text: text));
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Row(children: [
+        const Icon(Icons.check_circle, color: Colors.white, size: 18),
+        const SizedBox(width: 8),
+        Text('${selected.length} word${selected.length == 1 ? '' : 's'} copied!'),
+      ]),
+      backgroundColor: Colors.teal.shade700,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      duration: const Duration(seconds: 2),
+    ),
+  );
+  _exitSelectionMode();
+}
   void _copySelected() {
     final selected =
         _filtered.where((e) => _selectedWords.contains(e.word)).toList();
@@ -877,6 +897,10 @@ class _SavedTabState extends State<_SavedTab> {
                     icon: const Icon(Icons.delete_outline, color: Colors.red),
                     tooltip: 'Delete selected',
                     onPressed: _selectedWords.isEmpty ? null : _deleteSelected),
+                    IconButton(
+    icon: Icon(Icons.format_list_bulleted_rounded, color: cs.primary),
+    tooltip: 'Copy words only',
+    onPressed: _selectedWords.isEmpty ? null : _copyWordsOnly),
                 IconButton(
                     icon: Icon(Icons.copy_rounded, color: cs.primary),
                     tooltip: 'Copy selected',
@@ -1719,3 +1743,4 @@ class _DictionaryEntryDialog extends StatelessWidget {
   String _formatDate(DateTime dt) =>
       '${dt.day}/${dt.month}/${dt.year}';
 }
+
