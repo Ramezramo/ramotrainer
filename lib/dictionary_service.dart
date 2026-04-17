@@ -66,7 +66,23 @@ class TranslationResult {
 
 // ── Dictionary Service ────────────────────────────────────────────────────
 class DictionaryService {
-  static const _storageKey = 'phrase_trainer_dictionary';
+static String get _storageKey =>
+    'phrase_trainer_dictionary_${AppConfig.learningLang}';
+
+  /// Returns a human-readable language name for use in prompts.
+  static String get _langName {
+    switch (AppConfig.learningLang) {
+      case 'en':
+        return 'English';
+      case 'de':
+      default:
+        return 'German';
+    }
+  }
+
+  /// Returns true only for supported learning languages.
+  static bool get _isSupportedLang =>
+      AppConfig.learningLang == 'de' || AppConfig.learningLang == 'en';
 
   static Future<String> quickTranslateToArabic(String text) async {
     try {
@@ -91,23 +107,19 @@ class DictionaryService {
   }
 
   static Future<TranslationResult> translate(String word) async {
-    final prompt =
-        'You are a German-Arabic dictionary assistant.\n\n'
-        'Translate the following German word to Arabic and provide grammar info.\n\n'
-        'Word: "$word"\n\n'
-        'Instructions:\n'
-        '- Determine if this word is a German noun. If yes, find its article (der/die/das).\n'
-        '- Translate the word to Arabic.\n'
-        '- Write one short, natural example sentence in German using this word.\n'
-        '- Translate that example sentence to Arabic.\n'
-        '- If the word is not German or not a real word, still do your best.\n\n'
-        'Respond ONLY in this exact JSON format (no extra text, no markdown):\n'
-        '{\n'
-        '  "article": "der" or "die" or "das" or null,\n'
-        '  "arabic": "Arabic translation here",\n'
-        '  "example_de": "Example sentence in German",\n'
-        '  "example_ar": "Arabic translation of the example"\n'
-        '}';
+    // Guard: only handle supported languages
+    if (!_isSupportedLang) {
+      return TranslationResult(
+        word: word,
+        arabicTranslation: '(لغة غير مدعومة)',
+        article: null,
+        exampleSentence: 'Unsupported learning language.',
+        exampleSentenceArabic: 'اللغة غير مدعومة.',
+      );
+    }
+
+    final isGerman = AppConfig.learningLang == 'de';
+    final prompt = isGerman ? _buildGermanPrompt(word) : _buildEnglishPrompt(word);
 
     try {
       final raw = await AiService.ask(prompt);
@@ -124,22 +136,40 @@ class DictionaryService {
     }
   }
 
-  static String _extractText(Map<String, dynamic> data) {
-    try {
-      final c = data['candidates'] as List?;
-      if (c != null && c.isNotEmpty) {
-        final p = c[0]['content']['parts'] as List?;
-        if (p != null) {
-          return p
-              .whereType<Map>()
-              .map((x) => x['text']?.toString() ?? '')
-              .join()
-              .trim();
-        }
-      }
-    } catch (_) {}
-    return '';
-  }
+  static String _buildGermanPrompt(String word) =>
+      'You are a German-Arabic dictionary assistant.\n\n'
+      'Translate the following German word to Arabic and provide grammar info.\n\n'
+      'Word: "$word"\n\n'
+      'Instructions:\n'
+      '- Determine if this word is a German noun. If yes, find its article (der/die/das).\n'
+      '- Translate the word to Arabic.\n'
+      '- Write one short, natural example sentence in German using this word.\n'
+      '- Translate that example sentence to Arabic.\n'
+      '- If the word is not German or not a real word, still do your best.\n\n'
+      'Respond ONLY in this exact JSON format (no extra text, no markdown):\n'
+      '{\n'
+      '  "article": "der" or "die" or "das" or null,\n'
+      '  "arabic": "Arabic translation here",\n'
+      '  "example_de": "Example sentence in German",\n'
+      '  "example_ar": "Arabic translation of the example"\n'
+      '}';
+
+  static String _buildEnglishPrompt(String word) =>
+      'You are an English-Arabic dictionary assistant.\n\n'
+      'Translate the following English word to Arabic.\n\n'
+      'Word: "$word"\n\n'
+      'Instructions:\n'
+      '- Translate the word to Arabic.\n'
+      '- Write one short, natural example sentence in English using this word.\n'
+      '- Translate that example sentence to Arabic.\n'
+      '- If the word is not a real English word, still do your best.\n\n'
+      'Respond ONLY in this exact JSON format (no extra text, no markdown):\n'
+      '{\n'
+      '  "article": null,\n'
+      '  "arabic": "Arabic translation here",\n'
+      '  "example_de": "Example sentence in English",\n'
+      '  "example_ar": "Arabic translation of the example"\n'
+      '}';
 
   static TranslationResult _parseTranslation(String word, String raw) {
     try {
@@ -226,7 +256,8 @@ class DictionaryService {
     for (int i = 0; i < entries.length; i++) {
       final e = entries[i];
       final articlePrefix = e.article != null ? '${e.article} ' : '';
-      buffer.writeln('${i + 1}. $articlePrefix${e.word} — ${e.arabicTranslation}');
+      buffer.writeln(
+          '${i + 1}. $articlePrefix${e.word} — ${e.arabicTranslation}');
       buffer.writeln('   📝 ${e.exampleSentence}');
       buffer.writeln('   ${e.exampleSentenceArabic}');
       if (i < entries.length - 1) buffer.writeln();
@@ -237,7 +268,8 @@ class DictionaryService {
 
 // ── Translation History Service ───────────────────────────────────────────
 class TranslationHistoryService {
-  static const _storageKey = 'phrase_trainer_history';
+  static String get _storageKey =>
+    'phrase_trainer_history_${AppConfig.learningLang}';
 
   static Future<List<DictionaryEntry>> loadHistory() async {
     try {
@@ -269,7 +301,6 @@ class TranslationHistoryService {
         savedAt: DateTime.now(),
       ),
     );
-    // No size limit — keep all forever
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
         _storageKey, jsonEncode(existing.map((e) => e.toJson()).toList()));
@@ -406,17 +437,25 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
   }
 
   Future<void> _translate() async {
+    // Guard: unsupported language — show immediately without hitting the API
+    if (!DictionaryService._isSupportedLang) {
+      if (mounted) {
+        setState(() {
+          _error =
+              'Language "${AppConfig.learningLang}" is not supported. Please switch to German or English.';
+          _loading = false;
+        });
+      }
+      return;
+    }
+
     try {
-      // Check if already in history BEFORE recording (so we can show the badge)
       final existingHistory = await TranslationHistoryService.loadHistory();
       final wasLookedUpBefore = existingHistory
           .any((e) => e.word.toLowerCase() == widget.word.toLowerCase());
 
       final result = await DictionaryService.translate(widget.word);
-
-      // ── Auto-save to history on every translation ─────────────────────
       await TranslationHistoryService.recordLookup(result);
-
       final alreadySaved = await DictionaryService.isInDictionary(widget.word);
 
       if (mounted) {
@@ -488,7 +527,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                     ],
                   ),
                 ),
-                // "Looked up before" badge
                 if (!_loading && _lookedUpBefore)
                   Container(
                     margin: const EdgeInsets.only(right: 6),
@@ -507,8 +545,7 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                         Text(
                           'Seen before',
                           style: TextStyle(
-                              fontSize: 11,
-                              color: cs.onTertiaryContainer),
+                              fontSize: 11, color: cs.onTertiaryContainer),
                         ),
                       ],
                     ),
@@ -531,8 +568,7 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                       const CircularProgressIndicator(),
                       const SizedBox(height: 12),
                       Text('Translating...',
-                          style:
-                              TextStyle(color: cs.onSurfaceVariant)),
+                          style: TextStyle(color: cs.onSurfaceVariant)),
                     ],
                   ),
                 ),
@@ -541,7 +577,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
               Text('Error: $_error',
                   style: const TextStyle(color: Colors.red))
             else if (_result != null) ...[
-              // Arabic translation box
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
@@ -565,7 +600,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
               ),
               const SizedBox(height: 14),
 
-              // Example sentence
               Text(
                 'Example:',
                 style: TextStyle(
@@ -582,8 +616,7 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                 decoration: BoxDecoration(
                   color: cs.surface.withOpacity(0.6),
                   borderRadius: BorderRadius.circular(10),
-                  border:
-                      Border.all(color: cs.outline.withOpacity(0.3)),
+                  border: Border.all(color: cs.outline.withOpacity(0.3)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -615,7 +648,6 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
               ),
               const SizedBox(height: 16),
 
-              // Save to Dictionary button
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -624,21 +656,17 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
                     _saved ? Icons.bookmark : Icons.bookmark_border,
                     size: 18,
                   ),
-                  label: Text(_saved
-                      ? 'Saved to Dictionary'
-                      : 'Save to Dictionary'),
+                  label:
+                      Text(_saved ? 'Saved to Dictionary' : 'Save to Dictionary'),
                   style: FilledButton.styleFrom(
-                    backgroundColor:
-                        _saved ? Colors.green : cs.primary,
-                    padding:
-                        const EdgeInsets.symmetric(vertical: 12),
+                    backgroundColor: _saved ? Colors.green : cs.primary,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ),
 
-              // Auto-saved note
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -665,10 +693,14 @@ class _WordTranslationDialogState extends State<WordTranslationDialog> {
 
   Color _articleColor(String article, ColorScheme cs) {
     switch (article.toLowerCase()) {
-      case 'der': return Colors.blue;
-      case 'die': return Colors.pink;
-      case 'das': return Colors.green;
-      default: return cs.primary;
+      case 'der':
+        return Colors.blue;
+      case 'die':
+        return Colors.pink;
+      case 'das':
+        return Colors.green;
+      default:
+        return cs.primary;
     }
   }
 }
@@ -757,7 +789,6 @@ class _SavedTabState extends State<_SavedTab> {
 
   Future<void> _load() async {
     final entries = await DictionaryService.loadDictionary();
-    final wordExampl = entries[0].word;
     if (mounted) {
       setState(() {
         _entries = entries;
@@ -776,10 +807,16 @@ class _SavedTabState extends State<_SavedTab> {
   }
 
   void _enterSelectionMode(String word) =>
-      setState(() { _selectionMode = true; _selectedWords.add(word); });
+      setState(() {
+        _selectionMode = true;
+        _selectedWords.add(word);
+      });
 
   void _exitSelectionMode() =>
-      setState(() { _selectionMode = false; _selectedWords.clear(); });
+      setState(() {
+        _selectionMode = false;
+        _selectedWords.clear();
+      });
 
   void _toggleSelection(String word) {
     setState(() {
@@ -794,26 +831,30 @@ class _SavedTabState extends State<_SavedTab> {
 
   void _selectAll() =>
       setState(() => _selectedWords.addAll(_filtered.map((e) => e.word)));
-void _copyWordsOnly() {
-  final selected =
-      _filtered.where((e) => _selectedWords.contains(e.word)).toList();
-  final text = selected.map((e) => e.word).join(',');
-  Clipboard.setData(ClipboardData(text: text));
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Row(children: [
-        const Icon(Icons.check_circle, color: Colors.white, size: 18),
-        const SizedBox(width: 8),
-        Text('${selected.length} word${selected.length == 1 ? '' : 's'} copied!'),
-      ]),
-      backgroundColor: Colors.teal.shade700,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      duration: const Duration(seconds: 2),
-    ),
-  );
-  _exitSelectionMode();
-}
+
+  void _copyWordsOnly() {
+    final selected =
+        _filtered.where((e) => _selectedWords.contains(e.word)).toList();
+    final text = selected.map((e) => e.word).join(',');
+    Clipboard.setData(ClipboardData(text: text));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(children: [
+          const Icon(Icons.check_circle, color: Colors.white, size: 18),
+          const SizedBox(width: 8),
+          Text(
+              '${selected.length} word${selected.length == 1 ? '' : 's'} copied!'),
+        ]),
+        backgroundColor: Colors.teal.shade700,
+        behavior: SnackBarBehavior.floating,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+    _exitSelectionMode();
+  }
+
   void _copySelected() {
     final selected =
         _filtered.where((e) => _selectedWords.contains(e.word)).toList();
@@ -824,11 +865,13 @@ void _copyWordsOnly() {
         content: Row(children: [
           const Icon(Icons.check_circle, color: Colors.white, size: 18),
           const SizedBox(width: 8),
-          Text('${selected.length} word${selected.length == 1 ? '' : 's'} copied!'),
+          Text(
+              '${selected.length} word${selected.length == 1 ? '' : 's'} copied!'),
         ]),
         backgroundColor: Colors.green.shade700,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -847,17 +890,21 @@ void _copyWordsOnly() {
 
   Color _articleColor(String? article) {
     switch (article?.toLowerCase()) {
-      case 'der': return Colors.blue;
-      case 'die': return Colors.pink;
-      case 'das': return Colors.green;
-      default: return Colors.grey;
+      case 'der':
+        return Colors.blue;
+      case 'die':
+        return Colors.pink;
+      case 'das':
+        return Colors.green;
+      default:
+        return Colors.grey;
     }
   }
 
   void _openCoach() {
     setState(() => _fabExpanded = false);
-    Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const WordCoachScreen()))
+    Navigator.push(
+            context, MaterialPageRoute(builder: (_) => const WordCoachScreen()))
         .then((_) => _load());
   }
 
@@ -894,17 +941,22 @@ void _copyWordsOnly() {
                       style: TextStyle(color: cs.primary, fontSize: 13)),
                 ),
                 IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    icon:
+                        const Icon(Icons.delete_outline, color: Colors.red),
                     tooltip: 'Delete selected',
-                    onPressed: _selectedWords.isEmpty ? null : _deleteSelected),
-                    IconButton(
-    icon: Icon(Icons.format_list_bulleted_rounded, color: cs.primary),
-    tooltip: 'Copy words only',
-    onPressed: _selectedWords.isEmpty ? null : _copyWordsOnly),
+                    onPressed:
+                        _selectedWords.isEmpty ? null : _deleteSelected),
+                IconButton(
+                    icon: Icon(Icons.format_list_bulleted_rounded,
+                        color: cs.primary),
+                    tooltip: 'Copy words only',
+                    onPressed:
+                        _selectedWords.isEmpty ? null : _copyWordsOnly),
                 IconButton(
                     icon: Icon(Icons.copy_rounded, color: cs.primary),
                     tooltip: 'Copy selected',
-                    onPressed: _selectedWords.isEmpty ? null : _copySelected),
+                    onPressed:
+                        _selectedWords.isEmpty ? null : _copySelected),
                 const SizedBox(width: 4),
               ],
             )
@@ -934,7 +986,6 @@ void _copyWordsOnly() {
             ),
       body: Column(
         children: [
-          // Search
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: TextField(
@@ -943,8 +994,8 @@ void _copyWordsOnly() {
               decoration: InputDecoration(
                 hintText: 'Search words...',
                 hintStyle: TextStyle(color: cs.onSurfaceVariant),
-                prefixIcon:
-                    Icon(Icons.search, color: cs.onSurfaceVariant, size: 20),
+                prefixIcon: Icon(Icons.search,
+                    color: cs.onSurfaceVariant, size: 20),
                 filled: true,
                 fillColor: cs.surfaceContainerHighest,
                 border: OutlineInputBorder(
@@ -954,23 +1005,24 @@ void _copyWordsOnly() {
               ),
             ),
           ),
-          // Article legend
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(children: [
-              _ArticlePill('der', Colors.blue),
-              const SizedBox(width: 8),
-              _ArticlePill('die', Colors.pink),
-              const SizedBox(width: 8),
-              _ArticlePill('das', Colors.green),
-            ]),
-          ),
+          // Article legend — only relevant for German
+          if (AppConfig.learningLang == 'de')
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(children: [
+                _ArticlePill('der', Colors.blue),
+                const SizedBox(width: 8),
+                _ArticlePill('die', Colors.pink),
+                const SizedBox(width: 8),
+                _ArticlePill('das', Colors.green),
+              ]),
+            ),
           const SizedBox(height: 8),
 
-          // Selection hint
           if (_selectionMode)
             Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              margin:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               padding:
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
@@ -981,12 +1033,11 @@ void _copyWordsOnly() {
                 Icon(Icons.info_outline, size: 15, color: cs.primary),
                 const SizedBox(width: 8),
                 Text('Tap cards to select · Copy or delete from toolbar',
-                    style:
-                        TextStyle(fontSize: 12, color: cs.onPrimaryContainer)),
+                    style: TextStyle(
+                        fontSize: 12, color: cs.onPrimaryContainer)),
               ]),
             ),
 
-          // Quick-launch empty state
           if (!_loading && _entries.isEmpty)
             Padding(
               padding:
@@ -1081,8 +1132,8 @@ void _copyWordsOnly() {
                                       padding:
                                           const EdgeInsets.only(right: 10),
                                       child: AnimatedSwitcher(
-                                        duration:
-                                            const Duration(milliseconds: 150),
+                                        duration: const Duration(
+                                            milliseconds: 150),
                                         child: Icon(
                                           isSelected
                                               ? Icons.check_circle
@@ -1159,7 +1210,6 @@ void _copyWordsOnly() {
         ],
       ),
 
-      // FAB
       floatingActionButton: _selectionMode
           ? null
           : Column(
@@ -1243,10 +1293,14 @@ class _HistoryTabState extends State<_HistoryTab> {
 
   Color _articleColor(String? a) {
     switch (a?.toLowerCase()) {
-      case 'der': return Colors.blue;
-      case 'die': return Colors.pink;
-      case 'das': return Colors.green;
-      default: return Colors.grey;
+      case 'der':
+        return Colors.blue;
+      case 'die':
+        return Colors.pink;
+      case 'das':
+        return Colors.green;
+      default:
+        return Colors.grey;
     }
   }
 
@@ -1284,7 +1338,6 @@ class _HistoryTabState extends State<_HistoryTab> {
     }
   }
 
-  /// Human-readable relative time stamp
   String _formatDate(DateTime dt) {
     final now = DateTime.now();
     final diff = now.difference(dt);
@@ -1302,7 +1355,6 @@ class _HistoryTabState extends State<_HistoryTab> {
 
     return Column(
       children: [
-        // ── Search + Clear all ──────────────────────────────────────────
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Row(
@@ -1339,7 +1391,6 @@ class _HistoryTabState extends State<_HistoryTab> {
           ),
         ),
 
-        // Count row
         if (_history.isNotEmpty)
           Padding(
             padding:
@@ -1357,7 +1408,6 @@ class _HistoryTabState extends State<_HistoryTab> {
           ),
         const SizedBox(height: 6),
 
-        // ── List ───────────────────────────────────────────────────────
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -1405,10 +1455,8 @@ class _HistoryTabState extends State<_HistoryTab> {
                             child: const Icon(Icons.delete_outline,
                                 color: Colors.red),
                           ),
-                          onDismissed: (_) =>
-                              _deleteEntry(entry.word),
+                          onDismissed: (_) => _deleteEntry(entry.word),
                           child: GestureDetector(
-                            // Tap history entry → re-opens the translation dialog
                             onTap: () => showDialog(
                               context: context,
                               builder: (_) => WordTranslationDialog(
@@ -1422,7 +1470,6 @@ class _HistoryTabState extends State<_HistoryTab> {
                               ),
                               child: Row(
                                 children: [
-                                  // Article badge
                                   if (entry.article != null)
                                     Container(
                                       margin:
@@ -1448,7 +1495,6 @@ class _HistoryTabState extends State<_HistoryTab> {
                                                   entry.article))),
                                     ),
 
-                                  // Word + example
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -1472,7 +1518,6 @@ class _HistoryTabState extends State<_HistoryTab> {
                                   ),
                                   const SizedBox(width: 10),
 
-                                  // Arabic + relative timestamp
                                   Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.end,
@@ -1630,10 +1675,14 @@ class _DictionaryEntryDialog extends StatelessWidget {
 
   Color _articleColor(String? article) {
     switch (article?.toLowerCase()) {
-      case 'der': return Colors.blue;
-      case 'die': return Colors.pink;
-      case 'das': return Colors.green;
-      default: return Colors.grey;
+      case 'der':
+        return Colors.blue;
+      case 'die':
+        return Colors.pink;
+      case 'das':
+        return Colors.green;
+      default:
+        return Colors.grey;
     }
   }
 
@@ -1740,7 +1789,5 @@ class _DictionaryEntryDialog extends StatelessWidget {
     );
   }
 
-  String _formatDate(DateTime dt) =>
-      '${dt.day}/${dt.month}/${dt.year}';
+  String _formatDate(DateTime dt) => '${dt.day}/${dt.month}/${dt.year}';
 }
-

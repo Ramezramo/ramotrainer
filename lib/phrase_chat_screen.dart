@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
+// import 'package:ramotrainer/app_config.dart'; // ← add this
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Data model
@@ -52,9 +53,14 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
 
   String? _focusedSentence;
 
+  // ── Helpers ────────────────────────────────────────────────────────────────
+
+  bool get _isGerman  => AppConfig.learningLang == 'de';
+  bool get _isEnglish => AppConfig.learningLang == 'en';
+
   // ── Suggestion chips ───────────────────────────────────────────────────────
 
-  static const _kSuggestions = [
+  static const _kSuggestionsDE = [
     'ترجمه للعربي',
     'اشرح القاعدة',
     'إيه معناه؟',
@@ -62,7 +68,15 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
     'الكلمات الصعبة',
   ];
 
-  static const _kSentenceSuggestions = [
+  static const _kSuggestionsEN = [
+    'ترجمه للعربي',
+    'اشرح الجرامر',
+    'إيه معناه؟',
+    'أمثلة جمل',
+    'الكلمات الصعبة',
+  ];
+
+  static const _kSentenceSuggestionsDE = [
     'ترجمة الجملة دي',
     'اشرح القاعدة هنا',
     'إيه معنى الجملة؟',
@@ -70,10 +84,25 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
     'مثال مشابه',
   ];
 
-  List<String> get _activeSuggestions =>
-      _focusedSentence != null ? _kSentenceSuggestions : _kSuggestions;
+  static const _kSentenceSuggestionsEN = [
+    'ترجمة الجملة دي',
+    'اشرح الجرامر هنا',
+    'إيه معنى الجملة؟',
+    'حلل الكلمات',
+    'مثال مشابه',
+  ];
+
+  List<String> get _activeSuggestions {
+    if (_focusedSentence != null) {
+      return _isEnglish ? _kSentenceSuggestionsEN : _kSentenceSuggestionsDE;
+    }
+    return _isEnglish ? _kSuggestionsEN : _kSuggestionsDE;
+  }
 
   // ── System prompt ──────────────────────────────────────────────────────────
+
+  String get _langLabel => _isEnglish ? 'الإنجليزي' : 'الألماني';
+  String get _langCode  => _isEnglish ? 'English'   : 'Deutsch';
 
   String _buildSystemPrompt(String? focusedSentence) {
     final focusNote = focusedSentence != null
@@ -82,18 +111,24 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
             'ركّز في إجابتك على الجملة دي، واستخدم باقي النص كسياق بس.'
         : '';
 
-    return 'أنت صاحب مصري بيساعد صاحبه يفهم ألماني — مش مدرس رسمي خالص.\n'
+    // Language-specific grammar tip line
+    final grammarNote = _isEnglish
+        ? 'لو في قاعدة إنجليزية (tenses, articles, prepositions…) اشرحها ببساطة.\n'
+        : 'لو في قاعدة ألمانية (der/die/das, Kasus, Verb…) اشرحها ببساطة.\n';
+
+    return 'أنت صاحب مصري بيساعد صاحبه يفهم $_langLabel — مش مدرس رسمي خالص.\n'
         'كلامك زي ما بتكلم أي حد من أصحابك: بسيط، مباشر، ومفيش تكلف.\n'
         'لو حاجة سهلة قولها بسهولة. لو حاجة صعبة بسّطها بمثال من الحياة.\n'
-        'دايماً عامية مصرية — حتى لو السؤال بالإنجليزي.\n\n'
-        'النص اللي بنتكلم عنه:\n'
+        'دايماً عامية مصرية — حتى لو السؤال بالإنجليزي.\n'
+        '${grammarNote}'
+        '\nالنص اللي بنتكلم عنه (${_langCode}):\n'
         '"""\n${widget.phrase}\n"""'
         '$focusNote\n\n'
         '🔴 طول الرد — حسب السؤال:\n'
         '• تحية / شكر / كلام عام → جملة أو اتنين بالكتير.\n'
         '• سؤال عن كلمة أو ترجمة → جملتين أو تلاتة.\n'
         '• شرح قاعدة أو موضوع → 4 أو 5 سطور max.\n'
-        '• ممنوع حشو أو تكرار — لو محتاج أكتر قول عرفني " ".\n\n'
+        '• ممنوع حشو أو تكرار — لو محتاج أكتر قول "عرفني".\n\n'
         'أسلوبك:\n'
         '- زي صاحب بيشرح لصاحبه على القهوة\n'
         '- استخدم أمثلة من الحياة اليومية لو هتساعد\n'
@@ -105,9 +140,10 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
   @override
   void initState() {
     super.initState();
-    _messages.add(const _Message(
+    final langHint = _isEnglish ? 'الإنجليزي' : 'الألماني';
+    _messages.add(_Message(
       sender: _Sender.ai,
-      text: 'أهلاً! 👋 أنا هنا أساعدك في النص ده.\nانقر على أي جملة فوق عشان نتكلم عنها، أو اسألني على طول!',
+      text: 'أهلاً! 👋 أنا هنا أساعدك في النص ده ($langHint).\nانقر على أي جملة فوق عشان نتكلم عنها، أو اسألني على طول!',
     ));
   }
 
@@ -196,6 +232,7 @@ class _PhraseChatScreenState extends State<PhraseChatScreen> {
       if (mounted) setState(() => _loading = false);
     }
   }
+
 
   void _addAiMsg(String text) {
     if (!mounted) return;

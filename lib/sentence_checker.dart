@@ -98,14 +98,20 @@ class _SentenceCheckerScreenState extends State<SentenceCheckerScreen> {
       _error = null;
     });
 
+    final lang = AppConfig.learningLang;
+    final langLabel = lang == 'en' ? 'الإنجليزية' : 'الألمانية';
+    final langNote = lang == 'en'
+        ? 'افحص: القواعد، ترتيب الكلمات، الأفعال، الإملاء، الـ articles (a/an/the)'
+        : 'افحص: القواعد، ترتيب الكلمات، الـ articles (der/die/das)، تصريف الأفعال، الإملاء';
+
     final prompt = '''
-أنت مدرس ألماني محترف بتصحح جمل لطالب مصري بيتعلم الألماني.
+أنت مدرس $langLabel محترف بتصحح جمل لطالب مصري بيتعلم $langLabel.
 
 الجملة اللي كتبها الطالب:
 "$text"
 
 مهمتك:
-- افحص الجملة دي بدقة من ناحية: القواعد، ترتيب الكلمات، الـ articles، تصريف الأفعال، الإملاء
+- $langNote
 - لو الجملة صح تماماً أو مقبولة جداً: قول كده وامدحه بالعامية المصرية، من غير ما تشرح أي حاجة
 - لو فيه أخطاء: اشرح كل خطأ بالعامية المصرية بشكل واضح وبسيط
 
@@ -288,18 +294,20 @@ class _SentenceCheckerScreenState extends State<SentenceCheckerScreen> {
                         color: AppTokens.teal.withOpacity(0.2),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.info_outline_rounded,
                           size: 16,
                           color: AppTokens.teal,
                         ),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'اكتب جملة ألمانية وهصححلك فيها الأخطاء بالعامية المصرية.',
-                            style: TextStyle(
+                           AppConfig.learningLang == 'en'
+                                ? 'اكتب جملة إنجليزية وهصححلك فيها الأخطاء بالعامية المصرية.'
+                                : 'اكتب جملة ألمانية وهصححلك فيها الأخطاء بالعامية المصرية.',
+                            style: const TextStyle(
                               fontSize: 13,
                               color: AppTokens.teal,
                               height: 1.5,
@@ -331,7 +339,9 @@ class _SentenceCheckerScreenState extends State<SentenceCheckerScreen> {
                       height: 1.6,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'z.B. Ich gehe heute in die Schule…',
+                      hintText: AppConfig.learningLang == 'en'
+                          ? 'e.g. I went to the store yesterday…'
+                          : 'z.B. Ich gehe heute in die Schule…',
                       hintStyle: const TextStyle(
                         fontSize: 14,
                         color: AppTokens.textMuted,
@@ -960,3 +970,44 @@ class _BottomBar extends StatelessWidget {
     );
   }
 }
+
+// use the static language var in here and i want to only handle the prompts if english or german give me the edit and the old one should i update with
+
+// ```dart
+// class AppConfig {
+//   AppConfig._();
+//   static String baseUrl = 'http://192.168.1.8:8080';
+//   static const String modelName = 'gemini-pro';
+//   static const _kUrlKey = 'server_base_url';
+// // ── Learning language ────────────────────────────────────────────────────────
+// static const _kLearningLang = 'learning_lang';
+// static String learningLang = 'de'; // 'de' | 'en'
+
+// static Future<void> loadLearningLang() async {
+//   final prefs = await SharedPreferences.getInstance();
+//   learningLang = prefs.getString(_kLearningLang) ?? 'de';
+// }
+
+
+// static Future<void> saveLearningLang(String lang) async {
+//   learningLang = lang; // ← update static field immediately
+//   final prefs = await SharedPreferences.getInstance();
+//   await prefs.setString('learning_lang', lang);
+// }
+//   static Future<void> loadSavedUrl() async {
+//     final prefs = await SharedPreferences.getInstance();
+//     final saved = prefs.getString(_kUrlKey);
+//     if (saved != null && saved.isNotEmpty) baseUrl = saved;
+//   }
+
+//   static Future<void> saveUrl(String url) async {
+//     baseUrl = url;
+//     final prefs = await SharedPreferences.getInstance();
+//     await prefs.setString(_kUrlKey, url);
+//   }
+// }
+
+
+
+
+// ```

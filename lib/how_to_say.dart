@@ -47,7 +47,7 @@ class _HowToSayState extends State<HowToSay> {
   List<GermanExpression> _results = [];
   List<String> _history = [];
 
-  static const _historyKey = 'german_expression_history';
+  String get _historyKey => 'expression_history_${AppConfig.learningLang}';
 
   final List<String> _suggestions = [
     'ana saiid jiddan',
@@ -117,19 +117,23 @@ class _HowToSayState extends State<HowToSay> {
       _results = [];
     });
     try {
-      final prompt =
-          'You are a German language assistant for Arabic speakers.\n'
-          'The user writes what they want to express (in any language).\n'
-          'Return exactly 5 German sentences that express it naturally.\n'
-          'Mix formal and casual styles.\n'
-          'For each sentence provide:\n'
-          '  - german: the German sentence\n'
-          '  - arabic: its accurate Arabic translation\n'
-          'Reply ONLY with a pure JSON array, no extra text, no markdown:\n'
-          '[\n'
-          '  { "german": "...", "arabic": "..." }\n'
-          ']\n'
-          'User request: $input';
+// Replace the prompt string inside _generate():
+final langName = AppConfig.learningLang == 'de' ? 'German' : 'English';
+final langNameAr = AppConfig.learningLang == 'de' ? 'الألمانية' : 'الإنجليزية';
+
+final prompt =
+    'You are a $langName language assistant for Arabic speakers.\n'
+    'The user writes what they want to express (in any language).\n'
+    'Return exactly 5 $langName sentences that express it naturally.\n'
+    'Mix formal and casual styles.\n'
+    'For each sentence provide:\n'
+    '  - german: the $langName sentence\n'   // key stays "german" to avoid model changes
+    '  - arabic: its accurate Arabic translation\n'
+    'Reply ONLY with a pure JSON array, no extra text, no markdown:\n'
+    '[\n'
+    '  { "german": "...", "arabic": "..." }\n'
+    ']\n'
+    'User request: $input';
 
       final raw = await AiService.ask(prompt);
       final cleaned =
@@ -246,221 +250,218 @@ class _HowToSayState extends State<HowToSay> {
   // ══════════════════════════════════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      appBar: AppBar(
         backgroundColor: AppTokens.bgDeep,
-        appBar: AppBar(
-          backgroundColor: AppTokens.bgDeep,
-          elevation: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_rounded,
-                color: AppTokens.textPrimary, size: 18),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: const Text(
-            'تعلم التعبير بالألمانية',
-            style: TextStyle(
-              color: AppTokens.textPrimary,
-              fontWeight: FontWeight.w700,
-              fontSize: 17,
-            ),
-          ),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.history_rounded,
-                  color: AppTokens.textMuted, size: 22),
-              onPressed: _showHistory,
-            ),
-          ],
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_rounded,
+              color: AppTokens.textPrimary, size: 18),
+          onPressed: () => Navigator.pop(context),
         ),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Input field ───────────────────────────────────────────────
-              Container(
-                decoration: BoxDecoration(
-                  color: AppTokens.bgCard,
-                  borderRadius:
-                      BorderRadius.circular(AppTokens.radiusMd),
-                  border: Border.all(color: AppTokens.border),
+        title:  Text(
+          AppConfig.learningLang == 'de' ? 'تعلم التعبير بالألمانية' : 'تعلم التعبير بالإنجليزية',
+          style: TextStyle(
+            color: AppTokens.textPrimary,
+            fontWeight: FontWeight.w700,
+            fontSize: 17,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.history_rounded,
+                color: AppTokens.textMuted, size: 22),
+            onPressed: _showHistory,
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Input field ───────────────────────────────────────────────
+            Container(
+              decoration: BoxDecoration(
+                color: AppTokens.bgCard,
+                borderRadius:
+                    BorderRadius.circular(AppTokens.radiusMd),
+                border: Border.all(color: AppTokens.border),
+              ),
+              child: TextField(
+                controller: _ctrl,
+                textDirection: TextDirection.rtl,
+                maxLines: 4,
+                minLines: 2,
+                style: const TextStyle(
+                    color: AppTokens.textPrimary,
+                    fontSize: 15,
+                    height: 1.6),
+                decoration: const InputDecoration(
+                  contentPadding: EdgeInsets.all(14),
+                  border: InputBorder.none,
+                  hintText: 'اكتب ما تريد قوله او التعبير عنه...',
+                  hintStyle: TextStyle(
+                      color: AppTokens.textMuted, fontSize: 14),
+                  hintTextDirection: TextDirection.rtl,
                 ),
-                child: TextField(
-                  controller: _ctrl,
-                  textDirection: TextDirection.rtl,
-                  maxLines: 4,
-                  minLines: 2,
+              ),
+            ),
+    
+            const SizedBox(height: 10),
+    
+            // ── Quick suggestions ─────────────────────────────────────────
+            SizedBox(
+              height: 34,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                itemCount: _suggestionLabels.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(width: 6),
+                itemBuilder: (_, i) => GestureDetector(
+                  onTap: () {
+                    _ctrl.text = _suggestionLabels[i];
+                    _generate();
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppTokens.accent.withOpacity(0.10),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                          color:
+                              AppTokens.accent.withOpacity(0.25)),
+                    ),
+                    child: Text(
+                      _suggestionLabels[i],
+                      style: const TextStyle(
+                        color: AppTokens.accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+    
+            const SizedBox(height: 12),
+    
+            // ── Generate button ───────────────────────────────────────────
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: _loading ? null : _generate,
+                icon: _loading
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white),
+                      )
+                    : const Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 18),
+                label: Text(
+                  _loading
+                      ? 'جاري التوليد...'
+                      : AppConfig.learningLang == 'de' ? 'توليد الجمل بالألمانية' : 'توليد الجمل بالإنجليزية',
                   style: const TextStyle(
-                      color: AppTokens.textPrimary,
                       fontSize: 15,
-                      height: 1.6),
-                  decoration: const InputDecoration(
-                    contentPadding: EdgeInsets.all(14),
-                    border: InputBorder.none,
-                    hintText: 'اكتب ما تريد قوله او التعبير عنه...',
-                    hintStyle: TextStyle(
-                        color: AppTokens.textMuted, fontSize: 14),
-                    hintTextDirection: TextDirection.rtl,
+                      fontWeight: FontWeight.w600),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTokens.accent,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius:
+                        BorderRadius.circular(AppTokens.radiusMd),
                   ),
                 ),
               ),
-
+            ),
+    
+            const SizedBox(height: 20),
+    
+            // ── Error ─────────────────────────────────────────────────────
+            if (_errorMessage != null)
+              Center(
+                child: Text(
+                  _errorMessage!,
+                  style: const TextStyle(
+                      color: Colors.redAccent, fontSize: 14),
+                ),
+              ),
+    
+            // ── Results ───────────────────────────────────────────────────
+            if (_results.isNotEmpty) ...[
+              const Text(
+                'الجمل المقترحة',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppTokens.textMuted,
+                  letterSpacing: 1.2,
+                ),
+              ),
               const SizedBox(height: 10),
-
-              // ── Quick suggestions ─────────────────────────────────────────
-              SizedBox(
-                height: 34,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  reverse: true,
-                  itemCount: _suggestionLabels.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(width: 6),
-                  itemBuilder: (_, i) => GestureDetector(
-                    onTap: () {
-                      _ctrl.text = _suggestionLabels[i];
-                      _generate();
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppTokens.accent.withOpacity(0.10),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                            color:
-                                AppTokens.accent.withOpacity(0.25)),
-                      ),
-                      child: Text(
-                        _suggestionLabels[i],
-                        style: const TextStyle(
-                          color: AppTokens.accent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // ── Generate button ───────────────────────────────────────────
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: _loading ? null : _generate,
-                  icon: _loading
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white),
-                        )
-                      : const Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 18),
-                  label: Text(
-                    _loading
-                        ? 'جاري التوليد...'
-                        : 'توليد الجمل بالالمانية',
-                    style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTokens.accent,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(AppTokens.radiusMd),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              // ── Error ─────────────────────────────────────────────────────
-              if (_errorMessage != null)
-                Center(
-                  child: Text(
-                    _errorMessage!,
-                    style: const TextStyle(
-                        color: Colors.redAccent, fontSize: 14),
-                  ),
-                ),
-
-              // ── Results ───────────────────────────────────────────────────
-              if (_results.isNotEmpty) ...[
-                const Text(
-                  'الجمل المقترحة',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: AppTokens.textMuted,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _results.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: 10),
-                  itemBuilder: (_, i) {
-                    final expr = _results[i];
-                    return _ExpressionCard(
-                      key: ValueKey(i),
-                      expression: expr,
-                      onFavoriteToggle: () => setState(
-                          () => expr.isFavorite = !expr.isFavorite),
-                      onLearnedToggle: () {
-                        setState(
-                            () => expr.isLearned = !expr.isLearned);
-                        if (expr.isLearned) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: const Text(
-                                'تم حفظ الجملة',
-                                textDirection: TextDirection.rtl,
-                              ),
-                              backgroundColor: AppTokens.accent
-                                  .withOpacity(0.85),
-                              duration:
-                                  const Duration(seconds: 2),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
-                      },
-                      onCopy: () {
-                        Clipboard.setData(
-                            ClipboardData(text: expr.german));
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _results.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final expr = _results[i];
+                  return _ExpressionCard(
+                    key: ValueKey(i),
+                    expression: expr,
+                    onFavoriteToggle: () => setState(
+                        () => expr.isFavorite = !expr.isFavorite),
+                    onLearnedToggle: () {
+                      setState(
+                          () => expr.isLearned = !expr.isLearned);
+                      if (expr.isLearned) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'تم نسخ الجملة',
+                          SnackBar(
+                            content: const Text(
+                              'تم حفظ الجملة',
                               textDirection: TextDirection.rtl,
                             ),
-                            duration: Duration(seconds: 1),
+                            backgroundColor: AppTokens.accent
+                                .withOpacity(0.85),
+                            duration:
+                                const Duration(seconds: 2),
                             behavior: SnackBarBehavior.floating,
                           ),
                         );
-                      },
-                    );
-                  },
-                ),
-              ],
+                      }
+                    },
+                    onCopy: () {
+                      Clipboard.setData(
+                          ClipboardData(text: expr.german));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'تم نسخ الجملة',
+                            textDirection: TextDirection.rtl,
+                          ),
+                          duration: Duration(seconds: 1),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );

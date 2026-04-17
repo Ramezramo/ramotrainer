@@ -125,37 +125,52 @@ class MarkingService {
   }
 
   // ── AI marker ─────────────────────────────────────────────────────────────
+static int _parseScore(dynamic raw) {
+  if (raw is num) return raw.toInt().clamp(0, 100);
+  if (raw is String) {
+    final n = int.tryParse(raw.trim());
+    if (n != null) return n.clamp(0, 100);
+    const words = {
+      'zero': 0, 'ten': 10, 'twenty': 20, 'thirty': 30,
+      'forty': 40, 'fifty': 50, 'sixty': 60, 'seventy': 70,
+      'eighty': 80, 'ninety': 90, 'hundred': 100,
+    };
+    return words[raw.trim().toLowerCase()] ?? 0;
+  }
+  return 0;
+}
+static Future<MarkingResult> markWithAi({
+  required String correctAnswer,
+  required String userAnswer,
+  required String exerciseType,
+  required String sentenceContext,
+}) async {
+  final langName = AppConfig.learningLang == 'de' ? 'ألماني' : 'إنجليزي';
+  final isGrammarOnly = sentenceContext == 'grammar_only';
 
-  static Future<MarkingResult> markWithAi({
-    required String correctAnswer,
-    required String userAnswer,
-    required String exerciseType,
-    required String sentenceContext,
-  }) async {
-    // Grammar-only mode for conversation (sentenceContext signals it)
-    final isGrammarOnly = sentenceContext == 'grammar_only';
-
-    final prompt = isGrammarOnly
-        ? '''
-أنت مدرس ألماني بتصحح النحو بس — مش بتحكم على المعنى أو المحتوى.
+  final prompt = isGrammarOnly
+      ? '''
+أنت مدرس $langName بتصحح النحو بس — مش بتحكم على المعنى أو المحتوى.
 
 الجملة: "$userAnswer"
 
 افحص النحو فقط (Grammatik): ترتيب الكلام، تصريف الأفعال، حالات الإعراب، المطابقة.
+تجاهل تماماً أي غلط في الحروف الكبيرة والصغيرة (capitalization) — مش مهم خالص.
 لو الجملة صح نحوياً، اعتبرها correct حتى لو المعنى مختلف.
 
 رد بـ JSON بالشكل ده بالظبط، من غير أي كلام تاني أو backticks:
 {
   "correct": true أو false,
-  "score": رقم من 0 لـ 100,
+  "score": عدد صحيح من 0 لـ 100 (أرقام فقط مش كلام),
   "feedback": "جملة قصيرة بالإنجليزي بتوضح الأداء",
   "arabic_explanation": "لو في غلط نحوي: اشرح الغلط بالعامية المصرية في جملة أو اتنين. لو صح: اكتب string فاضي.",
   "corrected_sentence": "الجملة بعد تصحيح النحو — لو صح نحوياً اكتب نفس جملة الطالب",
-  "wrong_words": ["الكلمات الغلطانة نحوياً في جملة الطالب"]
+  "wrong_words": ["الكلمات الغلطانة نحوياً في جملة الطالب — اكتبهم بحروف صغيرة lowercase دايماً"]
 }
 '''
-        : '''
-أنت مدرس لغات بتصحح إجابة طالب في تمرين "$exerciseType".
+      : '''
+أنت مدرس $langName بتصحح إجابة طالب في تمرين "$exerciseType".
+تجاهل تماماً أي غلط في الحروف الكبيرة والصغيرة (capitalization) — مش مهم خالص.
 
 الإجابة الصح: "$correctAnswer"
 إجابة الطالب: "$userAnswer"
@@ -164,42 +179,50 @@ class MarkingService {
 رد بـ JSON بالشكل ده بالظبط، من غير أي كلام تاني أو backticks:
 {
   "correct": true أو false,
-  "score": رقم من 0 لـ 100,
+  "score": عدد صحيح من 0 لـ 100 (أرقام فقط مش كلام),
   "feedback": "جملة قصيرة بالإنجليزي بتوضح الأداء",
   "arabic_explanation": "لو في غلط نحوي: اشرح الغلط بالعامية المصرية في جملة أو اتنين. لو صح: اكتب string فاضي.",
   "corrected_sentence": "الجملة بعد تصحيح النحو — لو صح اكتب نفس الجملة",
-  "wrong_words": ["الكلمات الغلطانة نحوياً في جملة الطالب"]
+  "wrong_words": ["الكلمات الغلطانة نحوياً في جملة الطالب — اكتبهم بحروف صغيرة lowercase دايماً"]
 }
 ''';
 
-    try {
-      final raw = await AiService.ask(prompt);
-      if (raw.isEmpty) throw Exception('empty response');
+  try {
+    final raw = await AiService.ask(prompt);
+    if (raw.isEmpty) throw Exception('empty response');
 
-      final json = jsonDecode(raw.trim()) as Map<String, dynamic>;
+    final cleaned = raw
+        .trim()
+        .replaceAll(RegExp(r'^```json\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'^```\s*', multiLine: true), '')
+        .trim();
 
-      final wrongWords = (json['wrong_words'] as List? ?? [])
-          .map((e) => e.toString().toLowerCase())
-          .toList();
-      final diff = _buildDiffWithWrongWords(userAnswer, wrongWords);
+    final json = jsonDecode(cleaned) as Map<String, dynamic>;
 
-      return MarkingResult(
-        correct: json['correct'] as bool? ?? false,
-        scorePercent: (json['score'] as num?)?.toInt() ?? 0,
-        feedback: json['feedback'] as String? ?? '',
-        arabicExplanation: json['arabic_explanation'] as String? ?? '',
-        correctedSentence: json['corrected_sentence'] as String? ?? '',
-        diff: diff,
-      );
-    } catch (_) {
-      return markLocal(
-        correctAnswer: correctAnswer,
-        userAnswer: userAnswer,
-        exerciseType: exerciseType,
-      );
-    }
+    final wrongWords = (json['wrong_words'] as List? ?? [])
+        .map((e) => e.toString().toLowerCase().replaceAll(RegExp(r'[.,!?;:]'), ''))
+        .toList();
+
+    final diff = _buildDiffWithWrongWords(userAnswer, wrongWords);
+
+    return MarkingResult(
+      correct: json['correct'] as bool? ?? false,
+      scorePercent: _parseScore(json['score']),
+      feedback: json['feedback'] as String? ?? '',
+      arabicExplanation: json['arabic_explanation'] as String? ?? '',
+      correctedSentence: json['corrected_sentence'] as String? ?? '',
+      diff: diff,
+    );
+  } catch (e) {
+    return MarkingResult(
+      correct: false,
+      scorePercent: 0,
+      feedback: 'AI check failed, try again.',
+      arabicExplanation: 'مش قدرت أتحقق من الإجابة دلوقتي، حاول تاني.',
+      diff: _buildDiffWithWrongWords(userAnswer, []),
+    );
   }
-
+}
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   static String _normalize(String s) => s
@@ -293,18 +316,18 @@ class MarkingService {
     return result;
   }
 
-  static List<DiffWord> _buildDiffWithWrongWords(
-    String user,
-    List<String> wrongWords,
-  ) {
-    return user.split(' ').where((w) => w.isNotEmpty).map((w) {
-      final clean = _normalize(w);
-      return DiffWord(
-        w,
-        wrongWords.contains(clean) ? DiffStatus.wrong : DiffStatus.correct,
-      );
-    }).toList();
-  }
+static List<DiffWord> _buildDiffWithWrongWords(
+  String user,
+  List<String> wrongWords,
+) {
+  return user.split(' ').where((w) => w.isNotEmpty).map((w) {
+    final clean = w.toLowerCase().replaceAll(RegExp(r'[.,!?;:]'), '');
+    return DiffWord(
+      w,
+      wrongWords.contains(clean) ? DiffStatus.wrong : DiffStatus.correct,
+    );
+  }).toList();
+}
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

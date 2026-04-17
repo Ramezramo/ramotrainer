@@ -119,26 +119,27 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
   List<QuizQuestion> _generateFallbackQuestions(
       int count, List<String> words) {
     final fallbacks = <QuizQuestion>[];
-    final sampleWords = words.isEmpty
-        ? [
-            'der Mann',
-            'die Frau',
-            'das Kind',
-            'gehen',
-            'sprechen',
-            'essen',
-            'trinken',
-            'lernen'
-          ]
-        : words;
+final sampleWords = words.isEmpty
+    ? (AppConfig.learningLang == 'en'
+        ? ['the man', 'a woman', 'to go', 'to speak', 'to eat', 'to drink', 'to learn', 'happy']
+        : ['der Mann', 'die Frau', 'das Kind', 'gehen', 'sprechen', 'essen', 'trinken', 'lernen'])
+    : words;
 
-    final explanations = [
-      'اتدرب على الأرتيكيلات مع كل اسم جديد — دي أساس اللغة الألمانية.',
-      'الفعل بيتصرف حسب الفاعل — احفظ التصريفات الأساسية أولاً.',
-      'حروف الجر بتغير الحالة الإعرابية — ركز على accusative vs dative.',
-      'الجملة الألمانية الفعل بييجي في المركز التاني غالباً.',
-      'الصفات بتاخد نهايات مختلفة حسب الأرتيكيل والحالة.',
-    ];
+final explanations = AppConfig.learningLang == 'en'
+    ? [
+        'تدرب على الـ articles مع كل اسم جديد — a/an/the مهمين جداً.',
+        'الأفعال بتتصرف حسب الزمن — احفظ التصريفات الأساسية أولاً.',
+        'حروف الجر في الإنجليزي محيرة — اتعلمهم مع السياق.',
+        'ترتيب الجملة الإنجليزية: Subject + Verb + Object دايماً.',
+        'الصفات في الإنجليزي بتيجي قبل الاسم دايماً.',
+      ]
+    : [
+        'اتدرب على الأرتيكيلات مع كل اسم جديد — دي أساس اللغة الألمانية.',
+        'الفعل بيتصرف حسب الفاعل — احفظ التصريفات الأساسية أولاً.',
+        'حروف الجر بتغير الحالة الإعرابية — ركز على accusative vs dative.',
+        'الجملة الألمانية الفعل بييجي في المركز التاني غالباً.',
+        'الصفات بتاخد نهايات مختلفة حسب الأرتيكيل والحالة.',
+      ];
 
     for (int i = 0; i < count; i++) {
       final word = sampleWords[i % sampleWords.length];
@@ -180,13 +181,21 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
         final wordList = widget.words.take(8).map((w) => w.german).toList();
         final levelHint = _levelEnum.promptHint;
 
-        final prompt = '''
-أنت مدرس ألماني محترف بتعمل اختبار قصير لطالب مصري.
+      final isEnglish = AppConfig.learningLang == 'en';
+final langLabel = isEnglish ? 'الإنجليزي' : 'الألماني';
+final langCode  = isEnglish ? 'English' : 'Deutsch';
+final grammarNote = isEnglish
+    ? 'tenses, articles, prepositions, phrasal verbs'
+    : 'der/die/das, Kasus, Verb, Präposition';
+
+final prompt = '''
+أنت مدرس $langLabel محترف بتعمل اختبار قصير لطالب مصري.
 
 📚 موضوع القاعدة: "${widget.grammarTopic}"
 📝 شرح القاعدة: "${widget.grammarExplanation}"
 🎯 مستوى الطالب: $levelHint
-🔤 كلمات من الدرس (استخدم 3-4 منهم في الأسئلة): ${wordList.join(', ')}
+🔤 كلمات من الدرس ($langCode) — استخدم 3-4 منهم في الأسئلة: ${wordList.join(', ')}
+📌 نوع القواعد المتوقعة: $grammarNote
 
 ⚠️ متطلبات صارمة جداً:
 1. ارجع **بالضبط 5 أسئلة** فقط — لا أقل ولا أكثر.

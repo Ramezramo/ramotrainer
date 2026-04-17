@@ -8,6 +8,17 @@ import 'consts.dart';
 import 'dictionary_service.dart';
 import 'main_file_api_service.dart';
 import 'mainpagewidgetssection2.dart';
+// import 'app_config.dart'; // ← import your AppConfig
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+bool get _isGerman => AppConfig.learningLang == 'de';
+bool get _isEnglish => AppConfig.learningLang == 'en';
+
+String get _langName => _isGerman ? 'German' : 'English';
+String get _langCode => AppConfig.learningLang;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // User level
@@ -56,28 +67,56 @@ extension GermanLevelX on GermanLevel {
   }
 
   String get promptHint {
-    switch (this) {
-      case GermanLevel.a1:
-        return 'A1 (complete beginner — very simple vocabulary, present tense only, short sentences)';
-      case GermanLevel.a2:
-        return 'A2 (basic — simple past, common everyday vocabulary, short sentences)';
-      case GermanLevel.b1:
-        return 'B1 (intermediate — varied tenses, richer vocabulary, natural sentence length)';
-      case GermanLevel.b2:
-        return 'B2 (upper intermediate — complex grammar, nuanced vocabulary, longer sentences)';
+    if (_isGerman) {
+      switch (this) {
+        case GermanLevel.a1:
+          return 'A1 (complete beginner — very simple vocabulary, present tense only, short sentences)';
+        case GermanLevel.a2:
+          return 'A2 (basic — simple past, common everyday vocabulary, short sentences)';
+        case GermanLevel.b1:
+          return 'B1 (intermediate — varied tenses, richer vocabulary, natural sentence length)';
+        case GermanLevel.b2:
+          return 'B2 (upper intermediate — complex grammar, nuanced vocabulary, longer sentences)';
+      }
+    } else {
+      // English
+      switch (this) {
+        case GermanLevel.a1:
+          return 'A1 (complete beginner — basic verbs to be/have, simple present, very short sentences)';
+        case GermanLevel.a2:
+          return 'A2 (basic — simple past, common everyday vocabulary, short sentences)';
+        case GermanLevel.b1:
+          return 'B1 (intermediate — varied tenses, conditionals, richer vocabulary, natural sentence length)';
+        case GermanLevel.b2:
+          return 'B2 (upper intermediate — complex grammar, nuanced vocabulary, longer sentences)';
+      }
     }
   }
 
   String get exampleTopics {
-    switch (this) {
-      case GermanLevel.a1:
-        return 'e.g. Artikel, sein/haben, basic sentences';
-      case GermanLevel.a2:
-        return 'e.g. Perfekt, Possessivpronomen, simple past';
-      case GermanLevel.b1:
-        return 'e.g. Konjunktiv II, Relativsätze, Passiv';
-      case GermanLevel.b2:
-        return 'e.g. Konjunktiv I, advanced Passiv, Partizipialkonstruktionen';
+    if (_isGerman) {
+      switch (this) {
+        case GermanLevel.a1:
+          return 'e.g. Artikel, sein/haben, basic sentences';
+        case GermanLevel.a2:
+          return 'e.g. Perfekt, Possessivpronomen, simple past';
+        case GermanLevel.b1:
+          return 'e.g. Konjunktiv II, Relativsätze, Passiv';
+        case GermanLevel.b2:
+          return 'e.g. Konjunktiv I, advanced Passiv, Partizipialkonstruktionen';
+      }
+    } else {
+      // English
+      switch (this) {
+        case GermanLevel.a1:
+          return 'e.g. to be/have, simple present, articles';
+        case GermanLevel.a2:
+          return 'e.g. simple past, possessives, common tenses';
+        case GermanLevel.b1:
+          return 'e.g. conditionals, relative clauses, passive voice';
+        case GermanLevel.b2:
+          return 'e.g. subjunctive, advanced passive, participle clauses';
+      }
     }
   }
 }
@@ -329,6 +368,210 @@ Map<String, dynamic> parseJson(String raw) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Prompt builders — centralised so every AI call respects learningLang
+// ─────────────────────────────────────────────────────────────────────────────
+
+String _explainSystemPrompt(String levelHint, String topic) {
+  if (_isGerman) {
+    return '''
+أنت مدرس ألماني بتشرح قواعد اللغة الألمانية لطالب مصري بيتعلم.
+
+أسلوبك في الشرح:
+- بتكلم بالعامية المصرية الكاملة، زي ما بتكلم صاحبك في الكافيه
+- استخدم تشبيهات من الحياة المصرية اليومية (فلوس، مواصلات، شغل، إلخ)
+- حط دايماً الجملة الألمانية جنب ترجمتها العامية المصرية
+- المستوى: $levelHint
+
+القاعدة اللي هتشرحها: "$topic"
+
+ارجع JSON فقط، من غير markdown أو نص زيادة:
+{
+  "topic": "اسم القاعدة",
+  "opening": "جملة افتتاحية عامية مصرية ممتعة تشرح فكرة القاعدة بتشبيه بسيط",
+  "sections": [
+    {
+      "title": "١. إيه ده؟",
+      "content": "شرح الفكرة الأساسية بالعامية المصرية مع تشبيه من الحياة اليومية"
+    },
+    {
+      "title": "٢. بنستخدمه إمتى؟",
+      "content": "اشرح المواقف اللي بنستخدم فيها القاعدة دي، مع أمثلة ألمانية وترجمتها العامية"
+    },
+    {
+      "title": "٣. إزاي بنكونه؟",
+      "content": "اشرح طريقة تكوين الجملة بالقاعدة دي، مع جدول تصريف لو لازم (استخدم | للفصل بين الخانات)، ومثال واضح"
+    },
+    {
+      "title": "٤. أمثلة جنب بعض",
+      "content": "اعمل مقارنة بين الجملة العادية والجملة بالقاعدة دي، صف زي جدول باستخدام | للفصل"
+    },
+    {
+      "title": "٥. أخطاء شائعة",
+      "content": "اذكر 2-3 أخطاء شائعة بيعملها المتعلمين مع الشرح العامي"
+    }
+  ],
+  "quickRecap": "ملخص سريع: 4-5 نقط قصيرة بالعامية المصرية تلخص كل حاجة، كل نقطة في سطر واحد مبدوءة بـ •"
+}
+''';
+  } else {
+    // English
+    return '''
+أنت مدرس إنجليزي بتشرح قواعد اللغة الإنجليزية لطالب مصري بيتعلم.
+
+أسلوبك في الشرح:
+- بتكلم بالعامية المصرية الكاملة، زي ما بتكلم صاحبك في الكافيه
+- استخدم تشبيهات من الحياة المصرية اليومية (فلوس، مواصلات، شغل، إلخ)
+- حط دايماً الجملة الإنجليزية جنب ترجمتها العامية المصرية
+- المستوى: $levelHint
+
+القاعدة اللي هتشرحها: "$topic"
+
+ارجع JSON فقط، من غير markdown أو نص زيادة:
+{
+  "topic": "اسم القاعدة",
+  "opening": "جملة افتتاحية عامية مصرية ممتعة تشرح فكرة القاعدة بتشبيه بسيط",
+  "sections": [
+    {
+      "title": "١. إيه ده؟",
+      "content": "شرح الفكرة الأساسية بالعامية المصرية مع تشبيه من الحياة اليومية"
+    },
+    {
+      "title": "٢. بنستخدمه إمتى؟",
+      "content": "اشرح المواقف اللي بنستخدم فيها القاعدة دي، مع أمثلة إنجليزية وترجمتها العامية"
+    },
+    {
+      "title": "٣. إزاي بنكونه؟",
+      "content": "اشرح طريقة تكوين الجملة بالقاعدة دي، مع جدول تصريف لو لازم (استخدم | للفصل بين الخانات)، ومثال واضح"
+    },
+    {
+      "title": "٤. أمثلة جنب بعض",
+      "content": "اعمل مقارنة بين الجملة العادية والجملة بالقاعدة دي، صف زي جدول باستخدام | للفصل"
+    },
+    {
+      "title": "٥. أخطاء شائعة",
+      "content": "اذكر 2-3 أخطاء شائعة بيعملها المتعلمين مع الشرح العامي"
+    }
+  ],
+  "quickRecap": "ملخص سريع: 4-5 نقط قصيرة بالعامية المصرية تلخص كل حاجة، كل نقطة في سطر واحد مبدوءة بـ •"
+}
+''';
+  }
+}
+
+String _grammarTopicPrompt({
+  required String levelHint,
+  required String excludeBlock,
+  String? customTopic,
+}) {
+  if (customTopic != null && customTopic.trim().isNotEmpty) {
+    return '''
+You are a $_langName language teacher. Your student is at level $levelHint.
+The student has specifically requested to practise this grammar topic: "${customTopic.trim()}".
+Write a 2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language.
+Return JSON only, no markdown, no extra text:
+{
+  "grammarTopic": "${customTopic.trim()}",
+  "grammarExplanation": "..."
+}
+''';
+  }
+  return '''
+You are a $_langName language teacher. Your student is at level $levelHint.
+$excludeBlock
+Choose ONE grammar topic appropriate for this level and explain it.
+Return JSON only, no markdown, no extra text:
+{
+  "grammarTopic": "Topic name in English (e.g. ${_isGerman ? 'Perfekt, Akkusativ, Modalverben' : 'Present Perfect, Conditionals, Passive Voice'})",
+  "grammarExplanation": "2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language"
+}
+''';
+}
+
+String _storyPrompt({required String levelHint, required String grammarTopic}) {
+  return '''
+You are a $_langName language teacher. Your student is at level $levelHint.
+Write a short 4-sentence story in $_langName that clearly demonstrates the grammar topic: "$grammarTopic".
+The story must be natural, engaging, and easy to follow for this level.
+Also provide an Arabic translation of the full story.
+Return JSON only, no markdown, no extra text:
+{
+  "phrase": "Sentence 1.\\nSentence 2.\\nSentence 3.\\nSentence 4.",
+  "phraseTranslation": "Full Arabic translation of the story"
+}
+''';
+}
+
+String _vocabularyPrompt({
+  required String levelHint,
+  required String phrase,
+}) {
+  if (_isGerman) {
+    return '''
+You are a German language teacher. Your student is at level $levelHint.
+Here is a short German story:
+"$phrase"
+
+Extract exactly 10 vocabulary words from this story, focusing on:
+- Hard or uncommon words the student is unlikely to know
+- Verbs with irregular conjugations or separable prefixes
+- Nouns with non-obvious gender (der/die/das)
+- Adjectives or adverbs that are level-specific or tricky
+- Avoid simple, basic words like "ich", "ist", "und", "haben"
+
+Each word must come directly from or be closely related to the story above.
+
+IMPORTANT rules for the "german" and "article" fields:
+- If the word is a noun, "german" must be the noun alone (e.g. "Hund"), and "article" must be its correct article: "der", "die", or "das"
+- If the word is a verb, adjective, or adverb, set "article" to null
+
+Return JSON only, no markdown, no extra text:
+{
+  "words": [
+    {
+      "german": "German word only, no article",
+      "article": "der" | "die" | "das" | null,
+      "arabic": "Arabic meaning",
+      "example": "One short natural German sentence using this word"
+    }
+  ]
+}
+''';
+  } else {
+    // English — no gendered articles, simpler rules
+    return '''
+You are an English language teacher. Your student is at level $levelHint.
+Here is a short English story:
+"$phrase"
+
+Extract exactly 10 vocabulary words from this story, focusing on:
+- Hard or uncommon words the student is unlikely to know
+- Verbs with irregular past tense forms or tricky usage
+- Adjectives or adverbs that are level-specific or nuanced
+- Phrasal verbs or collocations worth highlighting
+- Avoid simple, basic words like "I", "is", "and", "have"
+
+Each word must come directly from or be closely related to the story above.
+
+IMPORTANT rules for the "german" and "article" fields:
+- "german" holds the English word or phrase (keep the field name as-is for compatibility)
+- Set "article" to null always (English nouns have no grammatical gender)
+
+Return JSON only, no markdown, no extra text:
+{
+  "words": [
+    {
+      "german": "English word or phrase",
+      "article": null,
+      "arabic": "Arabic meaning",
+      "example": "One short natural English sentence using this word"
+    }
+  ]
+}
+''';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Grammar Deep Explain Model
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -419,48 +662,9 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
       _error = null;
     });
     try {
-      final levelHint = _level.promptHint;
-      final raw = await AiService.ask('''
-أنت مدرس ألماني بتشرح قواعد اللغة الألمانية لطالب مصري بيتعلم.
-
-أسلوبك في الشرح:
-- بتكلم بالعامية المصرية الكاملة، زي ما بتكلم صاحبك في الكافيه
-- استخدم تشبيهات من الحياة المصرية اليومية (فلوس، مواصلات، شغل، إلخ)
-- حط دايماً الجملة الألمانية جنب ترجمتها العامية المصرية
-- المستوى: $levelHint
-
-القاعدة اللي هتشرحها: "${widget.topic}"
-
-ارجع JSON فقط، من غير markdown أو نص زيادة:
-{
-  "topic": "اسم القاعدة",
-  "opening": "جملة افتتاحية عامية مصرية ممتعة تشرح فكرة القاعدة بتشبيه بسيط",
-  "sections": [
-    {
-      "title": "١. إيه ده؟",
-      "content": "شرح الفكرة الأساسية بالعامية المصرية مع تشبيه من الحياة اليومية"
-    },
-    {
-      "title": "٢. بنستخدمه إمتى؟",
-      "content": "اشرح المواقف اللي بنستخدم فيها القاعدة دي، مع أمثلة ألمانية وترجمتها العامية"
-    },
-    {
-      "title": "٣. إزاي بنكونه؟",
-      "content": "اشرح طريقة تكوين الجملة بالقاعدة دي، مع جدول تصريف لو لازم (استخدم | للفصل بين الخانات)، ومثال واضح"
-    },
-    {
-      "title": "٤. أمثلة جنب بعض",
-      "content": "اعمل مقارنة بين الجملة العادية والجملة بالقاعدة دي، صف زي جدول باستخدام | للفصل"
-    },
-    {
-      "title": "٥. أخطاء شائعة",
-      "content": "اذكر 2-3 أخطاء شائعة بيعملها المتعلمين مع الشرح العامي"
-    }
-  ],
-  "quickRecap": "ملخص سريع: 4-5 نقط قصيرة بالعامية المصرية تلخص كل حاجة، كل نقطة في سطر واحد مبدوءة بـ •"
-}
-''');
-
+      final raw = await AiService.ask(
+        _explainSystemPrompt(_level.promptHint, widget.topic),
+      );
       final json = parseJson(raw);
       if (mounted) {
         setState(() {
@@ -564,9 +768,9 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Generating your Egyptian Arabic explanation',
-              style: TextStyle(color: AppTokens.textMuted, fontSize: 12),
+              style: const TextStyle(color: AppTokens.textMuted, fontSize: 12),
               textAlign: TextAlign.center,
             ),
           ],
@@ -692,7 +896,7 @@ class _GrammarExplainScreenState extends State<GrammarExplainScreen> {
           ),
           const SizedBox(height: 18),
 
-          // ── Opening / big-picture card ───────────────────────────────────
+          // ── Opening card ─────────────────────────────────────────────────
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(18),
@@ -935,7 +1139,7 @@ class _SectionCardState extends State<_SectionCard> {
 // Grammar topic lists by level
 // ─────────────────────────────────────────────────────────────────────────────
 
-const _kTopicsByLevel = <String, List<String>>{
+const _kGermanTopicsByLevel = <String, List<String>>{
   'a1': [
     'Artikel (der/die/das)',
     'sein & haben',
@@ -986,6 +1190,65 @@ const _kTopicsByLevel = <String, List<String>>{
   ],
 };
 
+const _kEnglishTopicsByLevel = <String, List<String>>{
+  'a1': [
+    'To be & To have',
+    'Personal Pronouns',
+    'Simple Present',
+    'Yes/No Questions',
+    'Wh- Questions',
+    'Negation (not / don\'t)',
+    'Articles (a / an / the)',
+    'Plural Nouns',
+    'Possessives (my / your / his)',
+    'There is / There are',
+  ],
+  'a2': [
+    'Simple Past',
+    'Past of to be (was / were)',
+    'Present Continuous',
+    'Modal Verbs (can / must / should)',
+    'Comparative & Superlative',
+    'Prepositions of Time & Place',
+    'Imperatives',
+    'Conjunctions (and / but / because)',
+    'How much / How many',
+    'Future with going to',
+  ],
+  'b1': [
+    'Present Perfect',
+    'Past Continuous',
+    'First Conditional',
+    'Second Conditional',
+    'Relative Clauses (who / which / that)',
+    'Passive Voice (Present & Past)',
+    'Reported Speech',
+    'Gerunds & Infinitives',
+    'Linking Words (however / although)',
+    'Future with will',
+  ],
+  'b2': [
+    'Third Conditional',
+    'Mixed Conditionals',
+    'Advanced Passive (all tenses)',
+    'Subjunctive Mood',
+    'Cleft Sentences',
+    'Inversion for Emphasis',
+    'Participle Clauses',
+    'Nominalization',
+    'Advanced Reported Speech',
+    'Discourse Markers',
+  ],
+};
+
+List<String> _topicsForLevel(String levelName) {
+  if (_isGerman) {
+    return _kGermanTopicsByLevel[levelName] ?? _kGermanTopicsByLevel['a1']!;
+  } else {
+    return _kEnglishTopicsByLevel[levelName] ?? _kEnglishTopicsByLevel['a1']!;
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Screen
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1006,7 +1269,6 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
   bool _showOnboarding = false;
   int _loadStep = 0;
 
-  // The topic the user manually chose; null = let AI decide.
   String? _customTopic;
 
   final Set<int> _addedIndexes = {};
@@ -1033,8 +1295,6 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
     }
   }
 
-  // ── load ─────────────────────────────────────────────────────────────────
-
   Future<void> _load({
     bool forceRefresh = false,
     bool showPicker = false,
@@ -1042,12 +1302,10 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
     final level = _level;
     if (level == null) return;
 
-    // Show picker if explicitly requested OR on first load when there is no cache.
     if (showPicker || (!forceRefresh && _lesson == null)) {
       final cached = await DailyLessonCache.load(level);
       if (cached == null) {
         final picked = await _openTopicPicker();
-        // '' means user tapped "AI decides"; null means sheet was dismissed.
         if (picked != null && picked.isNotEmpty) {
           _customTopic = picked;
         }
@@ -1085,10 +1343,7 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
     }
   }
 
-  // ── fetch ─────────────────────────────────────────────────────────────────
-
   Future<DailyLesson> _fetchWithSteps(GermanLevel level) async {
-    // Only use cache for AI-chosen lessons (no pinned custom topic).
     if (_customTopic == null) {
       final cached = await DailyLessonCache.load(level);
       if (cached != null) return cached;
@@ -1104,30 +1359,13 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
     // ── Step 1: grammar topic + explanation ──────────────────────────────
     if (mounted) setState(() => _loadStep = 1);
 
-    final String raw1;
-    if (_customTopic != null && _customTopic!.trim().isNotEmpty) {
-      raw1 = await AiService.ask('''
-You are a German language teacher. Your student is at level $levelHint.
-The student has specifically requested to practise this grammar topic: "${_customTopic!.trim()}".
-Write a 2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language.
-Return JSON only, no markdown, no extra text:
-{
-  "grammarTopic": "${_customTopic!.trim()}",
-  "grammarExplanation": "..."
-}
-''');
-    } else {
-      raw1 = await AiService.ask('''
-You are a German language teacher. Your student is at level $levelHint.
-$excludeBlock
-Choose ONE grammar topic appropriate for this level and explain it.
-Return JSON only, no markdown, no extra text:
-{
-  "grammarTopic": "Topic name in German (e.g. Perfekt, Akkusativ, Modalverben)",
-  "grammarExplanation": "2-3 sentence explanation in Egyptian Arabic dialect (عامية مصرية), conversational tone, simple language"
-}
-''');
-    }
+    final raw1 = await AiService.ask(
+      _grammarTopicPrompt(
+        levelHint: levelHint,
+        excludeBlock: excludeBlock,
+        customTopic: _customTopic,
+      ),
+    );
 
     final json1 = parseJson(raw1);
     final grammarTopic = json1['grammarTopic'] as String? ?? '';
@@ -1135,52 +1373,17 @@ Return JSON only, no markdown, no extra text:
 
     // ── Step 2: story ────────────────────────────────────────────────────
     if (mounted) setState(() => _loadStep = 2);
-    final raw2 = await AiService.ask('''
-You are a German language teacher. Your student is at level $levelHint.
-Write a short 4-sentence story in German that clearly demonstrates the grammar topic: "$grammarTopic".
-The story must be natural, engaging, and easy to follow for this level.
-Also provide an Arabic translation of the full story.
-Return JSON only, no markdown, no extra text:
-{
-  "phrase": "Sentence 1.\\nSentence 2.\\nSentence 3.\\nSentence 4.",
-  "phraseTranslation": "Full Arabic translation of the story"
-}
-''');
+    final raw2 = await AiService.ask(
+      _storyPrompt(levelHint: levelHint, grammarTopic: grammarTopic),
+    );
     final json2 = parseJson(raw2);
     final phrase = json2['phrase'] as String? ?? '';
 
     // ── Step 3: vocabulary from the story ────────────────────────────────
     if (mounted) setState(() => _loadStep = 3);
-    final raw3 = await AiService.ask('''
-You are a German language teacher. Your student is at level $levelHint.
-Here is a short German story:
-"$phrase"
-
-Extract exactly 10 vocabulary words from this story, focusing on:
-- Hard or uncommon words the student is unlikely to know
-- Verbs with irregular conjugations or separable prefixes
-- Nouns with non-obvious gender (der/die/das)
-- Adjectives or adverbs that are level-specific or tricky
-- Avoid simple, basic words like "ich", "ist", "und", "haben"
-
-Each word must come directly from or be closely related to the story above.
-
-IMPORTANT rules for the "german" and "article" fields:
-- If the word is a noun, "german" must be the noun alone (e.g. "Hund"), and "article" must be its correct article: "der", "die", or "das"
-- If the word is a verb, adjective, or adverb, set "article" to null
-
-Return JSON only, no markdown, no extra text:
-{
-  "words": [
-    {
-      "german": "German word only, no article",
-       "article": "der" | "die" | "das" | null,
-      "arabic": "Arabic meaning",
-      "example": "One short natural German sentence using this word"
-    }
-  ]
-}
-''');
+    final raw3 = await AiService.ask(
+      _vocabularyPrompt(levelHint: levelHint, phrase: phrase),
+    );
     final json3 = parseJson(raw3);
 
     final now = DateTime.now();
@@ -1200,12 +1403,9 @@ Return JSON only, no markdown, no extra text:
     );
 
     await GrammarHistoryService.add(lesson);
-    // Only cache AI-chosen lessons so the user can repeat a custom topic later.
     if (_customTopic == null) await DailyLessonCache.save(lesson);
     return lesson;
   }
-
-  // ── topic picker ─────────────────────────────────────────────────────────
 
   Future<String?> _openTopicPicker() {
     return showModalBottomSheet<String>(
@@ -1218,8 +1418,6 @@ Return JSON only, no markdown, no extra text:
       builder: (_) => _GrammarPickerSheet(level: _level ?? GermanLevel.a1),
     );
   }
-
-  // ── helpers ───────────────────────────────────────────────────────────────
 
   Future<void> _onLevelSelected(GermanLevel level) async {
     await UserLevelService.save(level);
@@ -1329,8 +1527,6 @@ Return JSON only, no markdown, no extra text:
     );
   }
 
-  // ── Build ─────────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
     if (_showOnboarding) {
@@ -1352,9 +1548,9 @@ Return JSON only, no markdown, no extra text:
         ),
         title: Row(
           children: [
-            const Text(
-              'Daily Lesson',
-              style: TextStyle(
+            Text(
+              'Daily $_langName Lesson',
+              style: const TextStyle(
                 color: AppTokens.textPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 17,
@@ -1383,7 +1579,6 @@ Return JSON only, no markdown, no extra text:
         ),
         actions: [
           if (!_loading) ...[
-            // ── Choose grammar topic ──────────────────────────────────────
             IconButton(
               icon: const Icon(
                 Icons.edit_note_rounded,
@@ -1393,9 +1588,8 @@ Return JSON only, no markdown, no extra text:
               tooltip: 'Choose grammar topic',
               onPressed: () async {
                 final picked = await _openTopicPicker();
-                if (picked == null) return; // dismissed
+                if (picked == null) return;
                 if (picked.isEmpty) {
-                  // "AI decides"
                   setState(() => _customTopic = null);
                 } else {
                   setState(() => _customTopic = picked);
@@ -1728,9 +1922,9 @@ class _LevelOnboardingScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              const Text(
-                "What's your German level?",
-                style: TextStyle(
+              Text(
+                "What's your $_langName level?",
+                style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
                   color: AppTokens.textPrimary,
@@ -1738,9 +1932,9 @@ class _LevelOnboardingScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
-                "We'll tailor each daily lesson — grammar, story, and vocabulary — to match your level.",
-                style: TextStyle(
+              Text(
+                "We'll tailor each daily lesson — grammar, story, and vocabulary — to match your $_langName level.",
+                style: const TextStyle(
                   fontSize: 14,
                   color: AppTokens.textSecondary,
                   height: 1.6,
@@ -1921,18 +2115,8 @@ class _DateBadge extends StatelessWidget {
     final now = DateTime.now();
     const months = [
       '',
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
     ];
     final label = '${now.day} ${months[now.month]} ${now.year}';
     return Row(
@@ -1964,7 +2148,6 @@ class _DateBadge extends StatelessWidget {
             ],
           ),
         ),
-        // Show a badge when a custom topic is active
         if (customTopic != null && customTopic!.isNotEmpty) ...[
           const SizedBox(width: 8),
           Container(
@@ -2259,13 +2442,11 @@ class _PhraseCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: TappableWordText(
               text: lesson.phrase,
-              // Using start alignment for phrases, but change to center if your UI requires it
               alignment: WrapAlignment.start,
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: AppTokens.textPrimary,
-                // This height (1.75) is perfect for preventing line overlap
                 height: 1.75,
               ),
             ),
@@ -2406,8 +2587,7 @@ class _WordCard extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppTokens.textSecondary,
-                          fontStyle: FontStyle
-                              .italic, // Keeps the classic "example sentence" look
+                          fontStyle: FontStyle.italic,
                           height: 1.4,
                         ),
                       ),
@@ -2838,8 +3018,8 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
     super.dispose();
   }
 
-  List<String> get _topics =>
-      _kTopicsByLevel[widget.level.name] ?? _kTopicsByLevel['a1']!;
+  // Uses the centralised helper so German and English are handled automatically
+  List<String> get _topics => _topicsForLevel(widget.level.name);
 
   void _confirm(String topic) => Navigator.pop(context, topic);
   void _letAiDecide() => Navigator.pop(context, '');
@@ -2858,7 +3038,6 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Handle ───────────────────────────────────────────────────
             const SizedBox(height: 12),
             Center(
               child: Container(
@@ -2871,8 +3050,6 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
               ),
             ),
             const SizedBox(height: 16),
-
-            // ── Title row ────────────────────────────────────────────────
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
@@ -2937,8 +3114,6 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
               ),
             ),
             const SizedBox(height: 16),
-
-            // ── Tabs ─────────────────────────────────────────────────────
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Container(
@@ -2977,8 +3152,6 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
               ),
             ),
             const SizedBox(height: 12),
-
-            // ── Tab views ────────────────────────────────────────────────
             Expanded(
               child: TabBarView(
                 controller: _tabs,
@@ -3080,9 +3253,9 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Type any grammar topic you want to practise:',
-                          style: TextStyle(
+                        Text(
+                          'Type any $_langName grammar topic you want to practise:',
+                          style: const TextStyle(
                             fontSize: 13,
                             color: AppTokens.textSecondary,
                           ),
@@ -3095,8 +3268,9 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                             color: AppTokens.textPrimary,
                           ),
                           decoration: InputDecoration(
-                            hintText:
-                                'e.g. Konjunktiv II, Passiv, Relativsätze…',
+                            hintText: _isGerman
+                                ? 'e.g. Konjunktiv II, Passiv, Relativsätze…'
+                                : 'e.g. Present Perfect, Conditionals, Passive…',
                             hintStyle: const TextStyle(
                               color: AppTokens.textMuted,
                               fontSize: 14,
@@ -3111,13 +3285,13 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                               borderRadius: BorderRadius.circular(
                                 AppTokens.radiusMd,
                               ),
-                              borderSide: BorderSide(color: AppTokens.border),
+                              borderSide: const BorderSide(color: AppTokens.border),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(
                                 AppTokens.radiusMd,
                               ),
-                              borderSide: BorderSide(color: AppTokens.border),
+                              borderSide: const BorderSide(color: AppTokens.border),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(
@@ -3191,7 +3365,7 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               decoration: BoxDecoration(
                 color: AppTokens.bgCard,
-                border: Border(top: BorderSide(color: AppTokens.border)),
+                border: const Border(top: BorderSide(color: AppTokens.border)),
               ),
               child: Row(
                 children: [
@@ -3202,7 +3376,7 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                       label: const Text('AI decides'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTokens.textSecondary,
-                        side: BorderSide(color: AppTokens.border),
+                        side: const BorderSide(color: AppTokens.border),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(

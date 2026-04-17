@@ -17,17 +17,21 @@ const String kDefaultPhrase =
     'ich bin sehr technikaffin: Ich arbeite sicher mit Computern. '
     'verschiedenen Programmen und habe praktische Erfahrung in der Anwendungsentwicklung. '
     'Deshalb lerne ich neue Software und Systeme – wie CRM-Tools oder Ticketing-Systeme – sehr schnell';
+
 const kDefaultPhraseByLang = <String, String>{
   'de': 'Ich möchte mein Deutsch verbessern. '
-        'Deshalb übe ich jeden Tag neue Sätze. '
-        'Mit der Zeit werde ich immer besser.',
+      'Deshalb übe ich jeden Tag neue Sätze. '
+      'Mit der Zeit werde ich immer besser.',
   'en': 'I want to improve my English. '
-        'That is why I practise new sentences every day. '
-        'Over time I will get better and better.',
+      'That is why I practise new sentences every day. '
+      'Over time I will get better and better.',
 };
 
-String defaultPhraseFor(String lang) =>
-    kDefaultPhraseByLang[lang] ?? kDefaultPhrase;
+String defaultPhraseFor(String lang) {
+  assert(lang == 'de' || lang == 'en', 'Unsupported lang: $lang');
+  return kDefaultPhraseByLang[lang] ?? kDefaultPhraseByLang['de']!;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Models
 // ─────────────────────────────────────────────────────────────────────────────
@@ -82,6 +86,9 @@ List<ScriptLine> parseScript(String script) {
 
 class ConversationAiService {
   static Future<String> generateScriptFromText(String text) async {
+    final lang = AppConfig.learningLang;
+    final langName = lang == 'en' ? 'English' : 'German';
+
     final prompt =
         'Convert the text below into a realistic dialogue between two people (A and B).\n\n'
         'Rules:\n'
@@ -90,7 +97,7 @@ class ConversationAiService {
         '- B asks questions/reactions to guide A\n'
         '- Each line starts with A: or B:\n'
         '- One or two sentences per line max\n'
-        '- Same language as the text\n'
+        '- Language: $langName ONLY\n'
         '- 10 to 20 lines total\n'
         '- Output ONLY the A:/B: lines, nothing else\n\n'
         'Text:\n\n$text';
@@ -122,7 +129,7 @@ class _ConversationSetupScreenState extends State<ConversationSetupScreen> {
     });
     try {
       final script = await ConversationAiService.generateScriptFromText(
-        widget.initialPhrase ?? kDefaultPhrase,
+        widget.initialPhrase ?? defaultPhraseFor(AppConfig.learningLang),
       );
       if (mounted) setState(() => _scriptController.text = script);
     } catch (e) {
@@ -696,7 +703,6 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       _waitingForUser = true;
     });
     _scrollToBottom();
-    // Re-request focus — keeps keyboard open across question transitions
     _inputFocusNode.requestFocus();
   }
 
@@ -720,12 +726,12 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
     MarkingResult result;
     if (_markingMode == MarkingMode.ai) {
-    result = await MarkingService.markWithAi(
-  correctAnswer: expected,    
-  userAnswer: userText,
-  exerciseType: 'conversation',
-  sentenceContext: 'grammar_only',
-);
+      result = await MarkingService.markWithAi(
+        correctAnswer: expected,
+        userAnswer: userText,
+        exerciseType: 'conversation',
+        sentenceContext: 'grammar_only',
+      );
     } else {
       result = MarkingService.markLocal(
         correctAnswer: expected,
@@ -885,7 +891,7 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true, // lets sheet grow with keyboard
+      isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: AppTokens.bgCard,
       shape: const RoundedRectangleBorder(
@@ -1042,8 +1048,6 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       ),
     );
   }
-
-  // ── Show hint ──────────────────────────────────────────────────────────────
 
   // ── Build ──────────────────────────────────────────────────────────────────
 
@@ -1310,14 +1314,12 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                // Skip
                 IconButton(
                   onPressed: isActive ? _skip : null,
                   icon: const Icon(Icons.skip_next_rounded),
                   color: AppTokens.textMuted,
                   tooltip: 'Skip this line',
                 ),
-                // Text field
                 Expanded(
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 300),
@@ -1385,7 +1387,6 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                 ),
 
                 const SizedBox(width: 6),
-                // Discuss
                 _CircleBtn(
                   icon: Icons.chat_bubble_outline_rounded,
                   color: AppTokens.teal,
@@ -1393,7 +1394,6 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
                   tooltip: 'ناقش مع AI',
                 ),
                 const SizedBox(width: 6),
-                // Send
                 _CircleBtn(
                   icon: Icons.send_rounded,
                   color: AppTokens.accent,
@@ -1506,19 +1506,14 @@ class _DiscussionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // viewInsets.bottom = keyboard height — rebuilds automatically as keyboard
-    // opens/closes because MediaQuery is inherited and updates the widget tree.
     final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
 
     return Padding(
-      // This single padding pushes the entire sheet above the keyboard.
       padding: EdgeInsets.only(bottom: keyboardHeight),
       child: SizedBox(
-        // 60% of screen height for the sheet content itself
         height: MediaQuery.of(context).size.height * 0.60,
         child: Column(
           children: [
-            // ── Handle ──────────────────────────────────────────────────
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Container(
@@ -1530,7 +1525,6 @@ class _DiscussionSheet extends StatelessWidget {
                 ),
               ),
             ),
-            // ── Header ──────────────────────────────────────────────────
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
               child: Row(
@@ -1568,7 +1562,6 @@ class _DiscussionSheet extends StatelessWidget {
               ),
             ),
             const Divider(height: 1, color: AppTokens.border),
-            // ── Panel fills remaining space ──────────────────────────────
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1588,7 +1581,7 @@ class _DiscussionSheet extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Inline Discussion Panel (used inside the bottom sheet)
+// Inline Discussion Panel
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _InlineDiscussionPanel extends StatefulWidget {
@@ -1618,7 +1611,6 @@ class _InlineDiscussionPanelState extends State<_InlineDiscussionPanel> {
   @override
   void initState() {
     super.initState();
-    // Open keyboard immediately when the panel mounts
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _focusNode.requestFocus(),
     );
@@ -1647,6 +1639,10 @@ class _InlineDiscussionPanelState extends State<_InlineDiscussionPanel> {
         .map((m) => '${m.isUser ? "الطالب" : "المدرس"}: ${m.text}')
         .join('\n');
 
+    // ── language-aware closing instruction ──────────────────────────────
+    final lang = AppConfig.learningLang;
+    final langWord = lang == 'en' ? 'الإنجليزية' : 'الألمانية';
+
     try {
       final reply = await AiService.ask('''
 ${_buildSystemPrompt()}
@@ -1658,7 +1654,7 @@ $history
 الطالب: $text
 
 رد بجملة أو جملتين بالعامية المصرية — بسيط وودي زي واتساب، من غير شرح طويل أو نقط.
-استخدم مصطلحات الألمانية بالإنجليزي لو لزم.
+استخدم مصطلحات $langWord بالحروف الأصلية لو لزم.
 ''');
       _addAi(reply.trim());
     } catch (_) {
@@ -1668,9 +1664,17 @@ $history
     }
   }
 
-  String _buildSystemPrompt() =>
-      '''
-أنت صاحب بيساعد طالب مصري يتعلم ألماني — مش محاضر أكاديمي.
+  String _buildSystemPrompt() {
+    final lang = AppConfig.learningLang;
+    final isGerman = lang == 'de';
+
+    final languageLine = isGerman
+        ? 'الطالب بيتعلم ألماني. شرح القواعد بالعامية المصرية وبالألماني لو لزم.'
+        : 'الطالب بيتعلم إنجليزي. شرح القواعد بالعامية المصرية وبالإنجليزي لو لزم.';
+
+    return '''
+أنت صاحب بيساعد طالب مصري — مش محاضر أكاديمي.
+$languageLine
 بتكلمه بالعامية المصرية زي ما بتكلم صاحبك. جملة أو جملتين بالكتير، من غير قوائم أو شرح طويل.
 
 ─── سياق التمرين ───
@@ -1679,6 +1683,7 @@ ${widget.sentenceContext}
 ${widget.correctAnswer != null ? 'السطر الحالي: ${widget.correctAnswer}' : ''}
 ${widget.userAnswer != null ? 'إجابة الطالب: ${widget.userAnswer}' : '(لسه مجاوبش)'}
 ''';
+  }
 
   void _addAi(String text) {
     if (!mounted) return;
@@ -1702,7 +1707,6 @@ ${widget.userAnswer != null ? 'إجابة الطالب: ${widget.userAnswer}' : 
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // Message list
         Expanded(
           child: ListView.builder(
             controller: _scroll,
@@ -1715,7 +1719,6 @@ ${widget.userAnswer != null ? 'إجابة الطالب: ${widget.userAnswer}' : 
             },
           ),
         ),
-        // Input
         const Divider(height: 1, color: AppTokens.border),
         Padding(
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
@@ -2161,7 +2164,7 @@ class _ResultBubbleState extends State<_ResultBubble>
   Widget build(BuildContext context) {
     final result = widget.msg.markingResult!;
     final expected = widget.msg.expectedText!;
-    
+
     final isCorrect = result.correct;
     final color = isCorrect ? AppTokens.teal : AppTokens.danger;
     final hasArabic = !isCorrect && result.arabicExplanation.isNotEmpty;
@@ -2293,9 +2296,7 @@ class _ResultBubbleState extends State<_ResultBubble>
                           color: fg,
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          decoration: strike
-                              ? TextDecoration.lineThrough
-                              : null,
+                          decoration: strike ? TextDecoration.lineThrough : null,
                           decorationColor: fg,
                         ),
                       ),
@@ -2316,38 +2317,44 @@ class _ResultBubbleState extends State<_ResultBubble>
                 ),
               ),
 
-          // Corrected sentence (grammar-only mode)
-if (!isCorrect && result.correctedSentence.isNotEmpty) ...[
-  const Divider(height: 1, color: AppTokens.border),
-  const Padding(
-    padding: EdgeInsets.fromLTRB(12, 8, 12, 2),
-    child: Text(
-      'Corrected:',
-      style: TextStyle(fontSize: 10, color: AppTokens.textMuted),
-    ),
-  ),
-  Padding(
-    padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-    child: Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTokens.teal.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-        border: Border.all(color: AppTokens.teal.withOpacity(0.25)),
-      ),
-      child: TappableWordText(
-        text: result.correctedSentence,
-        style: const TextStyle(
-          color: AppTokens.teal,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          height: 1.4,
-        ),
-      ),
-    ),
-  ),
-],
+            // Corrected sentence (grammar-only mode)
+            if (!isCorrect && result.correctedSentence.isNotEmpty) ...[
+              const Divider(height: 1, color: AppTokens.border),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 8, 12, 2),
+                child: Text(
+                  'Corrected:',
+                  style: TextStyle(fontSize: 10, color: AppTokens.textMuted),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTokens.teal.withOpacity(0.07),
+                    borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                    border: Border.all(
+                      color: AppTokens.teal.withOpacity(0.25),
+                    ),
+                  ),
+                  child: TappableWordText(
+                    text: result.correctedSentence,
+                    style: const TextStyle(
+                      color: AppTokens.teal,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+
             // Arabic explanation
             if (hasArabic) ...[
               const Divider(height: 1, color: AppTokens.border),
@@ -2430,11 +2437,7 @@ if (!isCorrect && result.correctedSentence.isNotEmpty) ...[
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Pinned hint bar
-// ─────────────────────────────────────────────────────────────────────────────
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Pinned hint bar — two-section: Tip (German) | Arabic translation
+// Pinned hint bar — two-section: Tip (target lang) | Arabic translation
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _PinnedHintBar extends StatefulWidget {
@@ -2474,7 +2477,6 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
   @override
   void didUpdateWidget(_PinnedHintBar old) {
     super.didUpdateWidget(old);
-    // Collapse both sections when the question changes
     if (old.germanText != widget.germanText) {
       _tipCtrl.reverse();
       _arabicCtrl.reverse();
@@ -2515,11 +2517,9 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // ── Two toggle buttons side by side ───────────────────────────
           IntrinsicHeight(
             child: Row(
               children: [
-                // ── Tip (German) ────────────────────────────────────────
                 Expanded(
                   child: _HintToggleBtn(
                     icon: Icons.lightbulb_outline_rounded,
@@ -2530,7 +2530,6 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
                     borderRight: true,
                   ),
                 ),
-                // ── Arabic translation ───────────────────────────────────
                 Expanded(
                   child: _HintToggleBtn(
                     icon: Icons.translate_rounded,
@@ -2545,7 +2544,7 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
             ),
           ),
 
-          // ── Tip content (German sentence) ──────────────────────────────
+          // Tip content
           SizeTransition(
             sizeFactor: _tipAnim,
             child: Container(
@@ -2588,7 +2587,7 @@ class _PinnedHintBarState extends State<_PinnedHintBar>
             ),
           ),
 
-          // ── Arabic content ─────────────────────────────────────────────
+          // Arabic content
           SizeTransition(
             sizeFactor: _arabicAnim,
             child: Container(
@@ -2985,7 +2984,6 @@ class _CircleBtn extends StatelessWidget {
           shape: const CircleBorder(),
           child: ExcludeFocusTraversal(
             child: InkWell(
-              // onTapDown fires before Flutter processes focus — keyboard stays open
               onTapDown: disabled ? null : (_) => onPressed?.call(),
               child: Icon(icon, size: 18, color: fg),
             ),

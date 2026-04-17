@@ -1,6 +1,7 @@
 // import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:ramotrainer/consts.dart';
 // import 'package:http/http.dart' as http;
 import 'package:ramotrainer/dictionary_service.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
@@ -389,35 +390,46 @@ class _ArabicTextCard extends StatelessWidget {
 class _ExplainService {
   _ExplainService._();
 
- static Future<String> explainMeaning(String phrase, String url) async {
-  final prompt =
-      'أنت مدرس لغة بتشرح بالعامية المصرية البسيطة.\n\n'
-      'اشرح الجملة دي لطالب بيتعلم:\n"$phrase"\n\n'
-      '1. المعنى العام: اشرح معنى الجملة بالمصري البسيط\n'
-      '2. الكلمات الصعبة: لو فيه كلمات صعبة، اشرحها بكلام سهل\n'
-      '3. بتتقال امتى: امتى بنستخدم الجملة دي في الكلام\n\n'
-      'اكتب بالعامية المصرية، وكأنك بتكلم صاحبك، من غير كلام رسمي أو معقد.';
+  static Future<String> explainMeaning(String phrase, String url) async {
+    final isEnglish = AppConfig.learningLang == 'en';
+    final langLabel = isEnglish ? 'الإنجليزي' : 'الألماني';
 
-  return _generate(prompt);
-}
+    final prompt =
+        'أنت مدرس $langLabel بتشرح بالعامية المصرية البسيطة.\n\n'
+        'اشرح الجملة دي لطالب بيتعلم $langLabel:\n"$phrase"\n\n'
+        '1. المعنى العام: اشرح معنى الجملة بالمصري البسيط\n'
+        '2. الكلمات الصعبة: لو فيه كلمات صعبة، اشرحها بكلام سهل\n'
+        '3. بتتقال امتى: امتى بنستخدم الجملة دي في الكلام\n\n'
+        'اكتب بالعامية المصرية، وكأنك بتكلم صاحبك، من غير كلام رسمي أو معقد.';
 
-static Future<String> explainGrammar(String phrase, String url) async {
-  final prompt =
-      'أنت مدرس لغة بتشرح القواعد بالعامية المصرية البسيطة.\n\n'
-      'حلل الجملة دي:\n"$phrase"\n\n'
-      '1. نوع الجملة: إيه نوعها؟ (خبر / سؤال / أمر)\n'
-      '2. الزمن: بتتكلم عن امتى؟ (دلوقتي / الماضي / المستقبل) وازاي اتعمل الزمن ده\n'
-      '3. تركيب مهم: لو فيه حاجة في التركيب لازم يعرفها، اشرحها ببساطة\n'
-      '4. نصيحة: قوله حاجة مهمة يفضل يعرفها عن الجملة دي\n\n'
-      'اكتب بالعامية المصرية، وكأنك بتكلم صاحبك، من غير كلام رسمي أو معقد.';
+    return _generate(prompt);
+  }
 
-  return _generate(prompt);
-}
-static Future<String> _generate(String prompt) async {
+  static Future<String> explainGrammar(String phrase, String url) async {
+    final isEnglish = AppConfig.learningLang == 'en';
+    final langLabel = isEnglish ? 'الإنجليزي' : 'الألماني';
+    final grammarHint = isEnglish
+        ? 'tenses, articles, prepositions, phrasal verbs'
+        : 'der/die/das, Kasus, Verb, Präposition';
+
+    final prompt =
+        'أنت مدرس $langLabel بتشرح القواعد بالعامية المصرية البسيطة.\n\n'
+        'حلل الجملة دي:\n"$phrase"\n\n'
+        '1. نوع الجملة: إيه نوعها؟ (خبر / سؤال / أمر)\n'
+        '2. الزمن: بتتكلم عن امتى؟ (دلوقتي / الماضي / المستقبل) وازاي اتعمل الزمن ده\n'
+        '3. تركيب مهم ($grammarHint): لو فيه حاجة في التركيب لازم يعرفها، اشرحها ببساطة\n'
+        '4. نصيحة: قوله حاجة مهمة يفضل يعرفها عن الجملة دي\n\n'
+        'اكتب بالعامية المصرية، وكأنك بتكلم صاحبك، من غير كلام رسمي أو معقد.';
+
+    return _generate(prompt);
+  }
+
+  static Future<String> _generate(String prompt) async {
     final text = await AiService.ask(prompt);
     if (text.isEmpty) throw Exception('Empty AI response');
     return text;
   }
+
   static String _extractText(Map<String, dynamic> data) {
     try {
       final candidates = data['candidates'] as List?;

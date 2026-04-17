@@ -85,6 +85,10 @@ class _InterviewQuestionScreenState extends State<InterviewQuestionScreen> {
   }
 
   Future<void> _generate() async {
+    final langName = AppConfig.learningLang == 'de' ? 'German' : 'English';
+final langCountry = AppConfig.learningLang == 'de'
+    ? 'a German-speaking country'
+    : 'an English-speaking country';
     final item = _ctrl.text.trim();
     if (item.isEmpty) return;
     final aboutMe = _notesCtrl.text.trim();
@@ -95,7 +99,7 @@ class _InterviewQuestionScreenState extends State<InterviewQuestionScreen> {
     });
     try {
       final a = await AiService.ask('''
-You are a German interview coach.
+You are a $langName interview coach.\n
 ${aboutMe.isNotEmpty ? '''
 The following is personal background info about the candidate — use it to personalize the answer:
 <candidate_info>
@@ -111,14 +115,14 @@ $extraContext
 The user will give you one item: it may be a question, an answer, or both.
 Your job:
 1. Identify the interview question (if it is an answer, infer the matching question).
-2. Write a single, natural, professional model answer in German for that question.
-   - 3 to 5 sentences.
-   - Suitable for a job interview in a German-speaking country.
+2. Write a single, natural, professional model answer in $langName for that question.
+   - 3 to 5 sentences.\n'
+   - Suitable for a job interview in $langCountry.
    - Sound confident, clear, and human — not robotic.
    - If candidate info is provided, weave relevant details naturally into the answer.
    - If extra context is provided, reflect it naturally in the answer.
    - Start DIRECTLY with the answer. NEVER begin with filler words like
-     "Gerne", "Natürlich", "Selbstverständlich", "Sicher", or any similar opener.
+   "Gerne", "Natürlich", "Selbstverständlich", "Sicher", "Sure", "Of course", "Certainly", or any similar opener.
 3. Output ONLY the model answer. No label, no preamble, no explanation.
 
 Item:
@@ -251,8 +255,8 @@ $item
               color: AppTokens.textPrimary, size: 18),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Interview Answer',
+        title:  Text(
+          AppConfig.learningLang == 'de' ? 'German Interview Answer' : 'English Interview Answer',
           style: TextStyle(
             color: AppTokens.textPrimary,
             fontWeight: FontWeight.w700,

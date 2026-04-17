@@ -163,21 +163,23 @@ void _loadIntoEditor() {
       _exampleError = null;
     });
 
-    final prompt = '''
-أنت مدرس ألماني بيكتب فقرة تعليمية للمتعلمين.
+    final isGerman = AppConfig.learningLang == 'de';
+final targetLang = isGerman ? 'German' : 'English';
+final prompt = '''
+أنت مدرس ${isGerman ? 'ألماني' : 'إنجليزي'} بيكتب فقرة تعليمية للمتعلمين.
 
-اكتب فقرة ألمانية قصيرة (3-5 جمل) تستخدم فيها الكلمات دي كلها:
+اكتب فقرة ${isGerman ? 'ألمانية' : 'إنجليزية'} قصيرة (3-5 جمل) تستخدم فيها الكلمات دي كلها:
 ${_wordListStr()}
 
 ثم ترجمها للعربية.
 
 قواعد:
-- استخدم كل الكلمات العشرة بدون استثناء
+- استخدم كل الكلمات بدون استثناء
 - الأسلوب طبيعي ومنطقي ومترابط
-- لو الكلمة اسم، استخدمها بالـ article الصح
+${isGerman ? '- لو الكلمة اسم، استخدمها بالـ article الصح' : ''}
 
 رد بـ JSON فقط (من غير markdown):
-{"german":"الفقرة الألمانية","arabic":"الترجمة العربية"}
+{"target":"الفقرة بالـ $targetLang","arabic":"الترجمة العربية"}
 ''';
 
     try {
@@ -185,8 +187,8 @@ ${_wordListStr()}
       final json = _extractJson(raw);
       if (mounted) {
         setState(() {
-          _aiExample = (json['german'] as String? ?? '').trim();
-          _aiExampleAr = (json['arabic'] as String? ?? '').trim();
+          _aiExample = (json['target'] as String? ?? '').trim();
+_aiExampleAr = (json['arabic'] as String? ?? '').trim();
           _generatingExample = false;
         });
       }
@@ -209,8 +211,9 @@ ${_wordListStr()}
     setState(() { _marking = true; _markingResult = null; });
     _inputFocus.unfocus();
 
-    final prompt = '''
-أنت مدرس ألماني بيصحح فقرة طالب مصري.
+   final isGerman = AppConfig.learningLang == 'de';
+final prompt = '''
+أنت مدرس ${isGerman ? 'ألماني' : 'إنجليزي'} بيصحح فقرة طالب مصري.
 
 الكلمات المطلوبة (${_selected.length} كلمة):
 ${_wordListStr()}
@@ -599,7 +602,7 @@ style: TextStyle(
                        SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'اكتب فقرة ألمانية قصيرة (3-5 جمل) تستخدم فيها الكلمات دي كلها (${_selected.length} كلمة):',
+                          'اكتب فقرة ${AppConfig.learningLang == 'de' ? 'ألمانية' : 'إنجليزية'} قصيرة (3-5 جمل) تستخدم فيها الكلمات دي كلها (${_selected.length} كلمة):',
                           style: TextStyle(fontSize: 13,
                               color: AppTokens.teal, height: 1.5),
                           textDirection: TextDirection.rtl,
@@ -622,7 +625,7 @@ style: TextStyle(
                   style: const TextStyle(fontSize: 14,
                       color: AppTokens.textPrimary, height: 1.6),
                   decoration: InputDecoration(
-                    hintText: 'Write your German paragraph here…',
+                   hintText: 'Write your ${AppConfig.learningLang == 'de' ? 'German' : 'English'} paragraph here…',
                     hintStyle: const TextStyle(fontSize: 13,
                         color: AppTokens.textMuted),
                     filled: true,

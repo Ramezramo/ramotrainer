@@ -5,6 +5,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ramotrainer/consts.dart';
 import 'package:ramotrainer/dictionary_service.dart';
 import 'package:ramotrainer/main_file_api_service.dart';
 
@@ -52,16 +53,19 @@ const List<Scenario> kScenarios = [
 // ==================== PROMPTS ====================
 
 String buildSystemPrompt(Scenario scenario) {
-  final scenarioInstruction = scenario.germanProblem == null
-      ? '''MÖGLICHE PROBLEME (wähle eines zufällig):
+  final isGerman = AppConfig.learningLang == 'de';
+
+  if (isGerman) {
+    final scenarioInstruction = scenario.germanProblem == null
+        ? '''MÖGLICHE PROBLEME (wähle eines zufällig):
 1. Bestellung nicht angekommen
 2. Falscher Artikel geliefert
 3. Defekter Artikel
 4. Beschädigter Artikel
 5. Problem mit der Zahlungsmethode'''
-      : 'DEIN PROBLEM: ${scenario.germanProblem} — halte dich streng an dieses Problem.';
+        : 'DEIN PROBLEM: ${scenario.germanProblem} — halte dich streng an dieses Problem.';
 
-  return '''Du bist ein schwieriger aber realistischer Kunde, der den deutschen Kundenservice eines Online-Shops anruft.
+    return '''Du bist ein schwieriger aber realistischer Kunde, der den deutschen Kundenservice eines Online-Shops anruft.
 
 DEINE ROLLE:
 - Du hast ein echtes Problem mit deiner Bestellung
@@ -80,14 +84,47 @@ KUNDENDATEN (nur wenn gefragt):
 
 Starte mit dem Problem NACHDEM der Agent grüßt.
 WICHTIG: Antworte IMMER nur auf Deutsch als Kunde.''';
+  } else {
+    final scenarioInstruction = scenario.germanProblem == null
+        ? '''POSSIBLE PROBLEMS (pick one randomly):
+1. Order not received
+2. Wrong item delivered
+3. Defective item
+4. Damaged item
+5. Payment method issue'''
+        : 'YOUR PROBLEM: ${scenario.germanProblem} — stick strictly to this problem.';
+
+    return '''You are a realistic but slightly difficult customer calling the English customer service of an online shop.
+
+YOUR ROLE:
+- You have a real problem with your order
+- You speak ONLY English
+- You are slightly impatient but polite
+- Reply ONLY as the customer — short and natural, like a real call
+- Give your name and order number ONLY when the agent asks
+- React realistically when the agent offers a solution
+- When the call is resolved, say "Thank you very much, goodbye."
+
+$scenarioInstruction
+
+CUSTOMER DATA (only when asked):
+- Name: Thomas Miller
+- Order number: EN-2024-88431
+
+Start with the problem AFTER the agent greets you.
+IMPORTANT: Always reply ONLY in English as the customer.''';
+  }
 }
 
-const String kFeedbackSystemPrefix = '''أنت مدرّب خبير في خدمة العملاء الألمانية (Concentrix).
+String get kFeedbackSystemPrefix {
+  final isGerman = AppConfig.learningLang == 'de';
+  final lang = isGerman ? 'الألمانية' : 'الإنجليزية';
+  return '''أنت مدرّب خبير في خدمة العملاء $lang (Concentrix).
 
 حلّل المحادثة دي وقيّم بالعربي المصري:
 1. **التحية** — بدأ صح؟
 2. **فهم المشكلة + التلخيص** — لخّص صح؟
-3. **التحقق من الهوية** — طلب الاسم والـ Bestellnummer؟
+3. **التحقق من الهوية** — طلب الاسم والـ ${isGerman ? 'Bestellnummer' : 'Order Number'}؟
 4. **الحل المقدّم** — منطقي ومناسب؟
 5. **إغلاق المكالمة** — أكّد وذكر الإيميل؟
 
@@ -96,6 +133,7 @@ const String kFeedbackSystemPrefix = '''أنت مدرّب خبير في خدمة
 ---
 المحادثة:
 ''';
+}
 
 String buildHintPrompt(List<ChatMessage> messages) {
   final history = messages
@@ -197,10 +235,11 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
       _loading = true;
     });
 
-    const greeting =
-        'Guten Tag, mein Name ist Ramez von Concentrix. Wie kann ich Ihnen helfen?';
+final greeting = AppConfig.learningLang == 'de'
+    ? 'Guten Tag, mein Name ist Ramez von Concentrix. Wie kann ich Ihnen helfen?'
+    : 'Good day, my name is Ramez from Concentrix. How can I help you today?';
     setState(() =>
-        _messages.add(const ChatMessage(content: greeting, type: MessageType.agent)));
+        _messages.add( ChatMessage(content: greeting, type: MessageType.agent)));
     _scrollToBottom();
 
     try {
@@ -353,8 +392,10 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                       color: _kTextPrimary),
                 ),
                 const SizedBox(height: 1),
-                const Text(
-                  'Concentrix B2 — Online Einkaufen',
+                 Text(
+                 AppConfig.learningLang == 'de'
+    ? 'Concentrix B2 — Online Einkaufen'
+    : 'Concentrix B2 — Online Shopping',
                   style: TextStyle(fontSize: 11, color: _kTextMuted),
                 ),
               ],
@@ -837,7 +878,9 @@ class _RollenspielTrainerState extends State<RollenspielTrainer> {
                     onSubmitted: (_) => _sendMessage(),
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      hintText: 'اكتب ردك بالألماني...',
+                      hintText: AppConfig.learningLang == 'de'
+    ? 'اكتب ردك بالألماني...'
+    : 'اكتب ردك بالإنجليزي...',
                       hintStyle: TextStyle(
                           color: Colors.white.withOpacity(0.35),
                           fontSize: 13),

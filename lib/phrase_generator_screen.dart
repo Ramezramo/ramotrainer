@@ -262,8 +262,10 @@ class _PhraseGeneratorScreenState extends State<PhraseGeneratorScreen>
   final _lineCountCtrl     = TextEditingController(text: '5');
   final _customGrammarCtrl = TextEditingController();
 
-  String _language = 'German';
-  String _level    = 'B1';
+String get _language =>
+    AppConfig.learningLang == 'en' ? 'English' : 'German';
+
+String _level = 'B1';
 
   List<_GrammarFocus> _grammarList = [];
 
@@ -330,13 +332,13 @@ class _PhraseGeneratorScreenState extends State<PhraseGeneratorScreen>
     _grammarList = [...newList, ...customRules];
   }
 
-  void _setLanguage(String lang) {
-    setState(() {
-      _language = lang;
-      _topicSuggestions = null;
-      _rebuildGrammarList();
-    });
-  }
+  // void _setLanguage(String lang) {
+  //   setState(() {
+  //     _language = lang;
+  //     _topicSuggestions = null;
+  //     _rebuildGrammarList();
+  //   });
+  // }
 
   void _setLevel(String level) {
     setState(() {
@@ -544,7 +546,7 @@ class _PhraseGeneratorScreenState extends State<PhraseGeneratorScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildLanguageSection(),
+              // _buildLanguageSection(),
               const SizedBox(height: 14),
               _buildLevelSection(),
               const SizedBox(height: 14),
@@ -604,44 +606,44 @@ class _PhraseGeneratorScreenState extends State<PhraseGeneratorScreen>
 
   // ── Language ──────────────────────────────────────────────────────────────
 
-  Widget _buildLanguageSection() => _SectionCard(
-    icon: Icons.language_rounded,
-    iconColor: AppTokens.accent,
-    title: 'Language',
-    child: Row(
-      children: ['German', 'English'].map((lang) {
-        final sel = _language == lang;
-        final isLast = lang == 'English';
-        return Expanded(
-          child: GestureDetector(
-            onTap: () => _setLanguage(lang),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              margin: EdgeInsets.only(right: isLast ? 0 : 8),
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              decoration: BoxDecoration(
-                color: sel ? AppTokens.accent.withOpacity(0.15) : AppTokens.bgElevated,
-                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-                border: Border.all(
-                  color: sel ? AppTokens.accent.withOpacity(0.5) : AppTokens.border,
-                  width: sel ? 1.5 : 1,
-                ),
-              ),
-              child: Center(
-                child: Text(lang,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
-                    color: sel ? AppTokens.accent : AppTokens.textSecondary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      }).toList(),
-    ),
-  );
+  // Widget _buildLanguageSection() => _SectionCard(
+  //   icon: Icons.language_rounded,
+  //   iconColor: AppTokens.accent,
+  //   title: 'Language',
+  //   child: Row(
+  //     children: ['German', 'English'].map((lang) {
+  //       final sel = _language == lang;
+  //       final isLast = lang == 'English';
+  //       return Expanded(
+  //         child: GestureDetector(
+  //           onTap: () => _setLanguage(lang),
+  //           child: AnimatedContainer(
+  //             duration: const Duration(milliseconds: 180),
+  //             margin: EdgeInsets.only(right: isLast ? 0 : 8),
+  //             padding: const EdgeInsets.symmetric(vertical: 11),
+  //             decoration: BoxDecoration(
+  //               color: sel ? AppTokens.accent.withOpacity(0.15) : AppTokens.bgElevated,
+  //               borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+  //               border: Border.all(
+  //                 color: sel ? AppTokens.accent.withOpacity(0.5) : AppTokens.border,
+  //                 width: sel ? 1.5 : 1,
+  //               ),
+  //             ),
+  //             child: Center(
+  //               child: Text(lang,
+  //                 style: TextStyle(
+  //                   fontSize: 14,
+  //                   fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+  //                   color: sel ? AppTokens.accent : AppTokens.textSecondary,
+  //                 ),
+  //               ),
+  //             ),
+  //           ),
+  //         ),
+        // );
+      // }).toList(),
+    // ),
+  // );
 
   // ── CEFR Level ────────────────────────────────────────────────────────────
 

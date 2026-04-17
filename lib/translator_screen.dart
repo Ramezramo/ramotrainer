@@ -101,42 +101,44 @@ class TranslatorService {
     bool reversed = false,
   }) async {
     final isSingleWord = !text.contains(' ');
+    final lang = AppConfig.learningLang;
+    final targetLangLabel = lang == 'en' ? 'English' : 'German';
 
     final String prompt;
 
     if (reversed) {
       prompt = isSingleWord
-          ? '''You are an Arabic-German dictionary assistant.
-Translate this Arabic word to German.
+          ? '''You are an Arabic-$targetLangLabel dictionary assistant.
+Translate this Arabic word to $targetLangLabel.
 
 Word: "$text"
 
 Respond ONLY in valid JSON (no markdown, no extra text):
 {
-  "translation": "Die deutsche Übersetzung",
+  "translation": "The $targetLangLabel translation here",
   "context": "noun / verb / adjective / phrase",
   "alternatives": [
     {"text": "Alternative 1", "note": "in formal context"},
     {"text": "Alternative 2", "note": "in informal context"}
   ]
 }'''
-          : '''You are an Arabic-German translation assistant.
-Translate the following Arabic text to German naturally and accurately.
+          : '''You are an Arabic-$targetLangLabel translation assistant.
+Translate the following Arabic text to $targetLangLabel naturally and accurately.
 
 Text: "$text"
 
 Respond ONLY in valid JSON (no markdown, no extra text):
 {
-  "translation": "Die deutsche Übersetzung hier",
+  "translation": "The $targetLangLabel translation here",
   "context": "formal sentence / informal / question / etc.",
   "alternatives": [
-    {"text": "Alternative Übersetzung", "note": "different style"}
+    {"text": "Alternative translation", "note": "different style"}
   ]
 }''';
     } else {
       prompt = isSingleWord
-          ? '''You are a German-Arabic dictionary assistant.
-Translate this German word to Arabic.
+          ? '''You are a $targetLangLabel-Arabic dictionary assistant.
+Translate this $targetLangLabel word to Arabic.
 
 Word: "$text"
 
@@ -149,8 +151,8 @@ Respond ONLY in valid JSON (no markdown, no extra text):
     {"text": "ترجمة بديلة 2", "note": "في سياق عامي"}
   ]
 }'''
-          : '''You are a German-Arabic translation assistant.
-Translate the following German text to Arabic naturally and accurately.
+          : '''You are a $targetLangLabel-Arabic translation assistant.
+Translate the following $targetLangLabel text to Arabic naturally and accurately.
 
 Text: "$text"
 
@@ -183,16 +185,18 @@ Respond ONLY in valid JSON (no markdown, no extra text):
   }
 
   static Future<Map<String, String>> generatePhrase(String word) async {
+    final lang = AppConfig.learningLang;
+    final isGerman = lang == 'de';
     final prompt =
-        '''You are a German language teacher. Do the following for the word "$word":
-1. If it is a noun, detect its article (der / die / das). Otherwise leave article empty.
-2. Create a short, natural example sentence in German using the word.
+        '''You are a ${isGerman ? 'German' : 'English'} language teacher. Do the following for the word "$word":
+1. ${isGerman ? 'If it is a noun, detect its article (der / die / das). Otherwise leave article empty.' : 'Leave article empty always.'}
+2. Create a short, natural example sentence in ${isGerman ? 'German' : 'English'} using the word.
 3. Translate that sentence to Arabic.
 
 Respond ONLY in valid JSON (no markdown, no extra text):
 {
-  "article": "der",
-  "de": "German sentence here",
+  "article": "${isGerman ? 'der' : ''}",
+  "de": "${isGerman ? 'German' : 'English'} sentence here",
   "ar": "الجملة بالعربية هنا"
 }''';
 
@@ -220,24 +224,27 @@ Respond ONLY in valid JSON (no markdown, no extra text):
     List<String> words,
   ) async {
     final wordList = words.map((w) => '"$w"').join(', ');
+    final lang = AppConfig.learningLang;
+    final isGerman = lang == 'de';
+    final langLabel = isGerman ? 'German' : 'English';
     final prompt =
-        '''You are a German-Arabic dictionary assistant. Process each of these German entries: $wordList
+        '''You are a $langLabel-Arabic dictionary assistant. Process each of these $langLabel entries: $wordList
 
 Rules for each entry:
-1. If it is a SINGLE NOUN → detect its article (der / die / das). Otherwise leave "article" as empty string.
-2. If it looks like a TYPO or misspelling (e.g. "offt", "zet") → silently correct it and use the corrected form as "word".
+1. ${isGerman ? 'If it is a SINGLE NOUN → detect its article (der / die / das). Otherwise leave "article" as empty string.' : 'Always leave "article" as empty string.'}
+2. If it looks like a TYPO or misspelling → silently correct it and use the corrected form as "word".
 3. If it is a PHRASE or MULTI-WORD EXPRESSION → leave "article" empty, translate the whole phrase naturally.
 4. Translate to Arabic. Keep translation SHORT (1-4 words max).
-5. Write a VERY SHORT example sentence in German (max 8 words).
+5. Write a VERY SHORT example sentence in $langLabel (max 8 words).
 6. Translate that example sentence to Arabic (keep it short too).
 
 Respond ONLY in valid JSON array (no markdown, no extra text):
 [
   {
     "word": "corrected or original entry",
-    "article": "die",
+    "article": "${isGerman ? 'die' : ''}",
     "translation": "الترجمة",
-    "de": "Short German sentence.",
+    "de": "Short $langLabel sentence.",
     "ar": "جملة قصيرة."
   }
 ]''';
@@ -434,6 +441,8 @@ class _TranslatorScreenState extends State<TranslatorScreen>
               });
             }
 
+            final isGerman = AppConfig.learningLang == 'de';
+
             return AlertDialog(
               backgroundColor: cs.surface,
               shape: RoundedRectangleBorder(
@@ -467,7 +476,7 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'German phrase',
+                            '${isGerman ? 'German' : 'English'} phrase',
                             style: TextStyle(
                               fontSize: 11,
                               color: cs.onSurfaceVariant,
@@ -684,11 +693,14 @@ class _TranslatorScreenState extends State<TranslatorScreen>
 
   // ── Translate Tab ─────────────────────────────────────────────────────────
   Widget _buildTranslateTab(ColorScheme cs) {
+    final isGerman = AppConfig.learningLang == 'de';
+    final learnFlag = isGerman ? '🇩🇪' : '🇬🇧';
+    final learnLabel = isGerman ? 'German' : 'English';
     final sourceLang = _reversed
         ? const _LangBadge(flag: '🇪🇬', label: 'Arabic')
-        : const _LangBadge(flag: '🇩🇪', label: 'German');
+        : _LangBadge(flag: learnFlag, label: learnLabel);
     final targetLang = _reversed
-        ? const _LangBadge(flag: '🇩🇪', label: 'German')
+        ? _LangBadge(flag: learnFlag, label: learnLabel)
         : const _LangBadge(flag: '🇪🇬', label: 'Arabic');
 
     final inputDirection = _reversed ? TextDirection.rtl : TextDirection.ltr;
@@ -740,7 +752,9 @@ class _TranslatorScreenState extends State<TranslatorScreen>
                     decoration: InputDecoration(
                       hintText: _reversed
                           ? 'أدخل كلمة أو جملة عربية...'
-                          : 'Enter German word or sentence...',
+                          : isGerman
+                              ? 'Enter German word or sentence...'
+                              : 'Enter English word or sentence...',
                       hintStyle: TextStyle(color: cs.onSurfaceVariant),
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.all(16),
@@ -979,7 +993,11 @@ class _TranslatorScreenState extends State<TranslatorScreen>
       itemBuilder: (context, i) {
         final entry = _history[i];
         final isSingleWord = !entry.sourceText.contains(' ');
-        final directionLabel = entry.reversed ? '🇪🇬→🇩🇪' : '🇩🇪→🇪🇬';
+        final isGerman = AppConfig.learningLang == 'de';
+        final learnFlag = isGerman ? '🇩🇪' : '🇬🇧';
+        final directionLabel = entry.reversed
+            ? '🇪🇬→$learnFlag'
+            : '$learnFlag→🇪🇬';
 
         return GestureDetector(
           onTap: () {
@@ -1185,7 +1203,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
         .where((e) => !wordSet.contains(e.word.toLowerCase()))
         .toList();
 
-    await TranslationHistoryService.clear(); 
+    await TranslationHistoryService.clear();
     for (final entry in updated) {
       await TranslationHistoryService.save(entry);
     }
@@ -1395,6 +1413,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
     final translationCtrl = TextEditingController(text: item.arabicTranslation);
     final deCtrl = TextEditingController(text: item.exampleDe);
     final arCtrl = TextEditingController(text: item.exampleAr);
+    final isGerman = AppConfig.learningLang == 'de';
 
     showDialog(
       context: context,
@@ -1414,9 +1433,11 @@ class _BulkAddTabState extends State<_BulkAddTab> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _dialogLabel('Article (der / die / das)', cs),
-                _dialogField(articleCtrl, cs),
-                const SizedBox(height: 12),
+                if (isGerman) ...[
+                  _dialogLabel('Article (der / die / das)', cs),
+                  _dialogField(articleCtrl, cs),
+                  const SizedBox(height: 12),
+                ],
                 _dialogLabel('Arabic translation', cs),
                 Directionality(
                   textDirection: TextDirection.rtl,
@@ -1427,7 +1448,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _dialogLabel('German example sentence', cs),
+                _dialogLabel('${isGerman ? 'German' : 'English'} example sentence', cs),
                 _dialogField(deCtrl, cs, maxLines: 2),
                 const SizedBox(height: 12),
                 _dialogLabel('Arabic example sentence', cs),
@@ -1515,6 +1536,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
         .where((i) => i.state == BulkItemState.error)
         .toList();
     final selectedCount = doneItems.where((i) => i.selected).length;
+    final isGerman = AppConfig.learningLang == 'de';
 
     return Column(
       children: [
@@ -1590,7 +1612,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Paste German words or phrases separated by commas.\nAI will translate each, generate an article and example sentence, then you review before saving.',
+                    'Paste ${isGerman ? 'German' : 'English'} words or phrases separated by commas.\nAI will translate each, generate ${isGerman ? 'an article and ' : ''}an example sentence, then you review before saving.',
                     style: TextStyle(
                       fontSize: 12,
                       color: cs.onSurfaceVariant,
@@ -1609,7 +1631,9 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                       minLines: 6,
                       style: TextStyle(fontSize: 15, color: cs.onSurface),
                       decoration: InputDecoration(
-                        hintText: 'Schule, Buch, Wie üblich, übernehmen, ...',
+                        hintText: isGerman
+                            ? 'Schule, Buch, Wie üblich, übernehmen, ...'
+                            : 'school, book, as usual, take over, ...',
                         hintStyle: TextStyle(color: cs.onSurfaceVariant),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.all(16),
@@ -1809,6 +1833,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
     final isError = item.state == BulkItemState.error;
     final isDone = item.state == BulkItemState.done;
     final isPending = item.state == BulkItemState.pending;
+    final isGerman = AppConfig.learningLang == 'de';
 
     Color borderColor = Colors.transparent;
     if (isDone && item.selected) borderColor = cs.primary.withOpacity(0.4);
@@ -1870,7 +1895,7 @@ class _BulkAddTabState extends State<_BulkAddTab> {
                 children: [
                   Row(
                     children: [
-                      if (isDone && item.article.isNotEmpty)
+                      if (isDone && isGerman && item.article.isNotEmpty)
                         Text(
                           '${item.article} ',
                           style: TextStyle(
@@ -2073,8 +2098,6 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
 
   void _confirm() {
     final ordered = _allWords.where((w) => _selected.contains(w)).toList();
-    // Pass selected words to parent — import them into the text field
-    // and register them for deferred deletion (happens only after commit)
     widget.onImport(ordered);
     widget.onDelete(ordered);
     Navigator.pop(context);
@@ -2299,7 +2322,6 @@ class _HistoryPickerSheetState extends State<_HistoryPickerSheet> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Info note about deferred deletion
                     if (total > 0)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
