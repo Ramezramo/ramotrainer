@@ -69,10 +69,11 @@ static Future<void> loadLearningLang() async {
   learningLang = prefs.getString(_kLearningLang) ?? 'de';
 }
 
+
 static Future<void> saveLearningLang(String lang) async {
-  learningLang = lang;
+  learningLang = lang; // ← update static field immediately
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setString(_kLearningLang, lang);
+  await prefs.setString('learning_lang', lang);
 }
   static Future<void> loadSavedUrl() async {
     final prefs = await SharedPreferences.getInstance();

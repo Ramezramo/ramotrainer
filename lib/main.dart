@@ -28,7 +28,7 @@ import 'dictionary_service.dart';
 import 'phrase_explain_screen.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Entry point
+// TextEntry model
 // ─────────────────────────────────────────────────────────────────────────────
 
 class TextEntry {
@@ -45,49 +45,95 @@ class TextEntry {
   final String label;
 
   TextEntry copyWith({String? text, String? label}) => TextEntry(
-        id: id,
-        text: text ?? this.text,
-        createdAt: createdAt,
-        label: label ?? this.label,
-      );
+    id: id,
+    text: text ?? this.text,
+    createdAt: createdAt,
+    label: label ?? this.label,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'text': text,
-        'createdAt': createdAt.toIso8601String(),
-        'label': label,
-      };
+    'id': id,
+    'text': text,
+    'createdAt': createdAt.toIso8601String(),
+    'label': label,
+  };
 
   factory TextEntry.fromJson(Map<String, dynamic> j) => TextEntry(
-        id: j['id'] as String,
-        text: j['text'] as String,
-        createdAt: DateTime.parse(j['createdAt'] as String),
-        label: (j['label'] as String?) ?? '',
-      );
+    id: j['id'] as String,
+    text: j['text'] as String,
+    createdAt: DateTime.parse(j['createdAt'] as String),
+    label: (j['label'] as String?) ?? '',
+  );
 
   factory TextEntry.create(String text, {String label = ''}) => TextEntry(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        text: text,
-        createdAt: DateTime.now(),
-        label: label,
-      );
+    id: DateTime.now().millisecondsSinceEpoch.toString(),
+    text: text,
+    createdAt: DateTime.now(),
+    label: label,
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Services (unchanged logic)
+// PhrasePairService  — bidirectional DE ↔ EN pairing
 // ─────────────────────────────────────────────────────────────────────────────
 
+class PhrasePairService {
+  PhrasePairService._();
+
+  static const _kKey = 'phrase_pairs';
+
+  /// Returns the paired phrase for [text], or null if none exists.
+  static Future<String?> getPair(String text) async {
+    final map = await _load();
+    return map[text.trim()];
+  }
+
+  /// Links [textA] ↔ [textB] bidirectionally.
+  static Future<void> setPair(String textA, String textB) async {
+    final map = await _load();
+    map[textA.trim()] = textB.trim();
+    map[textB.trim()] = textA.trim();
+    await _persist(map);
+  }
+
+  /// Removes all pairs that involve [text].
+  static Future<void> removePairsFor(String text) async {
+    final map = await _load();
+    final pair = map.remove(text.trim());
+    if (pair != null) map.remove(pair);
+    await _persist(map);
+  }
+
+  static Future<Map<String, String>> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kKey);
+    if (raw == null || raw.isEmpty) return {};
+    return Map<String, String>.from(jsonDecode(raw) as Map);
+  }
+
+  static Future<void> _persist(Map<String, String> map) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kKey, jsonEncode(map));
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TextHistoryService
+// ─────────────────────────────────────────────────────────────────────────────
 class TextHistoryService {
   TextHistoryService._();
-  static const _kKey = 'text_history';
   static const _kMaxEntries = 50;
+
+  static String get _key => 'text_history_${AppConfig.learningLang}';
 
   static Future<List<TextEntry>> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_kKey);
+    final raw = prefs.getString(_key);
     if (raw == null || raw.isEmpty) return [];
     final list = jsonDecode(raw) as List;
-    return list.map((e) => TextEntry.fromJson(e as Map<String, dynamic>)).toList();
+    return list
+        .map((e) => TextEntry.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   static Future<void> record(String text) async {
@@ -106,22 +152,30 @@ class TextHistoryService {
 
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_kKey);
+    await prefs.remove(_key);
   }
 
   static Future<void> _persist(List<TextEntry> entries) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kKey, jsonEncode(entries.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+      _key,
+      jsonEncode(entries.map((e) => e.toJson()).toList()),
+    );
   }
 }
 
-// i want to separate all the files that stores the new phrase and gets the starred phrases and history in a separate file
-
+// ─────────────────────────────────────────────────────────────────────────────
+// Entry point
+// ─────────────────────────────────────────────────────────────────────────────
 
 void main() {
   MediaKit.ensureInitialized();
   runApp(const PhraseTrainerApp());
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PlayerService
+// ─────────────────────────────────────────────────────────────────────────────
 
 enum PlayerSource { saved, history }
 
@@ -209,7 +263,7 @@ class PhraseTrainerApp extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// App Loader
+// App Loader  ← UPDATED: holds current lang as state; passes key + callback
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _AppLoader extends StatefulWidget {
@@ -220,6 +274,7 @@ class _AppLoader extends StatefulWidget {
 
 class _AppLoaderState extends State<_AppLoader> {
   bool _ready = false;
+  String _lang = ''; // tracks current lang so key can change
 
   @override
   void initState() {
@@ -227,11 +282,24 @@ class _AppLoaderState extends State<_AppLoader> {
     _init();
   }
 
-Future<void> _init() async {
-  await AppConfig.loadSavedUrl();
-  await AppConfig.loadLearningLang(); // ← add this
-  if (mounted) setState(() => _ready = true);
-}
+  Future<void> _init() async {
+    await AppConfig.loadSavedUrl();
+    await AppConfig.loadLearningLang();
+    if (mounted) {
+      setState(() {
+        _ready = true;
+        _lang = AppConfig.learningLang;
+      });
+    }
+  }
+
+  /// Called by HomeScreen after it has persisted the new language.
+  /// Changing [_lang] gives HomeScreen a new ValueKey, which makes
+  /// Flutter tear down the old widget tree and build a fresh one —
+  /// identical to a cold app restart on that language.
+  void _onLangChanged(String newLang) {
+    if (mounted) setState(() => _lang = newLang);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -245,29 +313,47 @@ Future<void> _init() async {
         ),
       );
     }
-    return const HomeScreen();
+    return HomeScreen(
+      key: ValueKey(_lang), // ← forces full rebuild on lang switch
+      onLangChanged: _onLangChanged, // ← callback so HomeScreen can notify us
+    );
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// SavedTextsService
+// ─────────────────────────────────────────────────────────────────────────────
+
 class SavedTextsService {
   SavedTextsService._();
-  static const _kKey = 'saved_texts';
-  // In SavedTextsService
+  static Future<List<TextEntry>> loadForLang(String lang) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('saved_texts_$lang');
+    if (raw == null || raw.isEmpty) return [];
+    final list = jsonDecode(raw) as List;
+    return list
+        .map((e) => TextEntry.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  static String get _key => 'saved_texts_${AppConfig.learningLang}';
+
   static Future<void> updateText(String id, String newText) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(_kKey) ?? [];
-    final updated = raw.map((s) {
-      final entry = TextEntry.fromJson(jsonDecode(s));
-      if (entry.id == id)
-        return jsonEncode(entry.copyWith(text: newText).toJson());
-      return s;
+    final raw = prefs.getString(_key);
+    if (raw == null || raw.isEmpty) return;
+    final list = jsonDecode(raw) as List;
+    final updated = list.map((e) {
+      final entry = TextEntry.fromJson(e as Map<String, dynamic>);
+      if (entry.id == id) return entry.copyWith(text: newText).toJson();
+      return entry.toJson();
     }).toList();
-    await prefs.setStringList(_kKey, updated);
+    await prefs.setString(_key, jsonEncode(updated));
   }
 
   static Future<List<TextEntry>> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_kKey);
+    final raw = prefs.getString(_key);
     if (raw == null || raw.isEmpty) return [];
     final list = jsonDecode(raw) as List;
     return list
@@ -304,23 +390,30 @@ class SavedTextsService {
 
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_kKey);
+    await prefs.remove(_key);
   }
 
   static Future<void> _persist(List<TextEntry> entries) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      _kKey,
+      _key,
       jsonEncode(entries.map((e) => e.toJson()).toList()),
     );
   }
 }
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Home Screen
+// Home Screen  ← UPDATED: accepts onLangChanged callback
 // ─────────────────────────────────────────────────────────────────────────────
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    required this.onLangChanged, // ← NEW
+  });
+
+  final ValueChanged<String> onLangChanged; // ← NEW
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -335,7 +428,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool? _serverOnline;
   bool _isSaved = false;
   int? _sentenceCountOverride;
-String _learningLang = AppConfig.learningLang;
+  String _learningLang = AppConfig.learningLang;
   List<TextEntry> _playerEntries = [];
   int _playerIndex = 0;
   PlayerSource _playerSource = PlayerSource.saved;
@@ -348,12 +441,107 @@ String _learningLang = AppConfig.learningLang;
     _initPlayer();
     _loadSentenceCount();
   }
-Future<void> _toggleLearningLang() async {
-  final next = _learningLang == 'de' ? 'en' : 'de';
-  await AppConfig.saveLearningLang(next);
-  if (mounted) setState(() => _learningLang = next);
-  await _loadPhrase();  
-}
+
+  // ── Language toggle ────────────────────────────────────────────────────────
+  // Saves the new lang (and paired phrase if any), then notifies _AppLoader
+  // which changes HomeScreen's key → full widget tree teardown + rebuild.
+  Future<void> _toggleLearningLang() async {
+    final currentText = _phraseController.text.trim();
+    final targetLang = _learningLang == 'de' ? 'en' : 'de';
+
+    final pair = currentText.isNotEmpty
+        ? await PhrasePairService.getPair(currentText)
+        : null;
+
+    await AppConfig.saveLearningLang(targetLang);
+
+    final prefs = await SharedPreferences.getInstance();
+
+    if (pair != null && pair.isNotEmpty) {
+      await prefs.setString('saved_phrase_$targetLang', pair);
+    } else {
+      // ← pass targetLang explicitly, NOT AppConfig.learningLang
+      final prefs2 = await SharedPreferences.getInstance();
+      final raw = prefs2.getString('saved_texts_$targetLang');
+      List<TextEntry> starred = [];
+      if (raw != null && raw.isNotEmpty) {
+        final list = jsonDecode(raw) as List;
+        starred = list
+            .map((e) => TextEntry.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      if (starred.isNotEmpty) {
+        await prefs.setString('saved_phrase_$targetLang', starred.first.text);
+      } else {
+        await prefs.remove('saved_phrase_$targetLang');
+      }
+    }
+
+    if (mounted) widget.onLangChanged(targetLang);
+  }
+
+  // ── Phrase-pair toggle (editor card 🔀 button) ─────────────────────────────
+  Future<void> _togglePhraseLang(String currentText) async {
+    final text = _phraseController.text.trim();
+    if (text.isEmpty) return;
+
+    final pair = await PhrasePairService.getPair(text);
+
+    if (pair != null) {
+      final otherLang = _learningLang == 'de' ? 'en' : 'de';
+      await AppConfig.saveLearningLang(otherLang);
+      // Pre-save the paired phrase for the target lang
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('saved_phrase_$otherLang', pair);
+      // Full rebuild via parent key change
+      if (mounted) widget.onLangChanged(otherLang);
+      return;
+    }
+
+    // No pair yet — ask the user for the other-language version
+    final otherLang = _learningLang == 'de' ? 'en' : 'de';
+    final flag = otherLang == 'de' ? '🇩🇪' : '🇬🇧';
+    final langName = otherLang == 'de' ? 'German' : 'English';
+
+    final ctrl = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: 'Add $flag $langName version',
+        subtitle: 'Paste or type the $langName translation of this phrase',
+        child: AppTextField(
+          controller: ctrl,
+          hintText: 'Enter the $langName phrase…',
+          autofocus: true,
+          onSubmitted: (_) => Navigator.pop(ctx, ctrl.text.trim()),
+        ),
+        actions: [
+          DialogButton(label: 'Cancel', onTap: () => Navigator.pop(ctx, null)),
+          DialogButton(
+            label: 'Link & Switch',
+            filled: true,
+            onTap: () => Navigator.pop(ctx, ctrl.text.trim()),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null || result.isEmpty) return;
+
+    // Persist the bidirectional pair
+    await PhrasePairService.setPair(text, result);
+
+    // Pre-save the new phrase for the target lang, then rebuild
+    await AppConfig.saveLearningLang(otherLang);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saved_phrase_$otherLang', result);
+
+    if (mounted) {
+      widget.onLangChanged(otherLang);
+    }
+  }
+
   Future<void> _loadSentenceCount() async {
     final prefs = await SharedPreferences.getInstance();
     final val = prefs.getInt(_kSentenceCountKey);
@@ -366,22 +554,27 @@ Future<void> _toggleLearningLang() async {
       MaterialPageRoute(builder: (_) => const GeminiSettingsScreen()),
     );
   }
+
   void _openPhraseBuilder() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) =>  PhraseBuilderScreen(onLoadPhrase: _loadFromEntry)),
+      MaterialPageRoute(
+        builder: (_) => PhraseBuilderScreen(onLoadPhrase: _loadFromEntry),
+      ),
     );
   }
+
   void _openSentenceChecker() {
     final phrase = _phraseController.text.trim();
     if (phrase.isEmpty) return;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => SentenceCheckerScreen(
-        initialText: phrase,
-        )),
+      MaterialPageRoute(
+        builder: (_) => SentenceCheckerScreen(initialText: phrase),
+      ),
     );
   }
+
   void _openDailyLesson() async {
     await Navigator.push(
       context,
@@ -390,41 +583,44 @@ Future<void> _toggleLearningLang() async {
       ),
     );
   }
-    void _openPdfConvertor() async {
+
+  void _openPdfConvertor() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const ExportPdfPage(),
-      ),
+      MaterialPageRoute(builder: (_) => const ExportPdfPage()),
     );
   }
+
   void _openHowToSay() async {
     await Navigator.push(
       context,
+      MaterialPageRoute(builder: (_) => const HowToSay()),
+    );
+  }
+
+  void _openInterviewQuestion() async {
+    await Navigator.push(
+      context,
       MaterialPageRoute(
-        builder: (_) => const HowToSay(),
+        builder: (_) => InterviewQuestionScreen(onLoadPhrase: _loadFromEntry),
       ),
     );
   }
-void _openInterviewQuestion() async {
-  await Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => InterviewQuestionScreen(onLoadPhrase: _loadFromEntry),
-    ),
-  );
-}
+
   void _openYoutubeTrainerScreen() async {
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => YoutubeTrainerScreen()),
     );
   }
- void _openRollenSpiel(){
-   Navigator.push(
-     context,
-     MaterialPageRoute(builder: (_) => RollenspielTrainer()),
-   );}
+
+  void _openRollenSpiel() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => RollenspielTrainer()),
+    );
+  }
+
   Future<void> _saveSentenceCount(int? val) async {
     final prefs = await SharedPreferences.getInstance();
     if (val == null) {
@@ -484,19 +680,26 @@ void _openInterviewQuestion() async {
     await _savePhrase(entry.text);
   }
 
-Future<void> _loadPhrase() async {
-  final prefs = await SharedPreferences.getInstance();
-  final saved = prefs.getString(_kPhraseKey);
-  if (mounted) {
-    setState(() {
-      _phraseController.text =
-          (saved != null && saved.isNotEmpty)
-              ? saved
-              : defaultPhraseFor(_learningLang);   // ← lang-aware default
-    });
+  Future<void> _loadPhrase() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_kPhraseKey);
+
+    String phraseToLoad;
+
+    if (saved != null && saved.isNotEmpty) {
+      phraseToLoad = saved;
+    } else {
+      final starred = await SavedTextsService.load();
+      phraseToLoad = starred.isNotEmpty
+          ? starred.first.text
+          : defaultPhraseFor(_learningLang);
+    }
+
+    if (mounted) {
+      setState(() => _phraseController.text = phraseToLoad);
+    }
+    await _refreshSavedState();
   }
-  await _refreshSavedState();
-}
 
   Future<void> _savePhrase(String value) async {
     final prefs = await SharedPreferences.getInstance();
@@ -587,9 +790,7 @@ Future<void> _loadPhrase() async {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PhraseGeneratorScreen(
-          onImport: _loadFromEntry, // loads the AI text into the phrase bar
-        ),
+        builder: (_) => PhraseGeneratorScreen(onImport: _loadFromEntry),
       ),
     );
   }
@@ -647,8 +848,6 @@ Future<void> _loadPhrase() async {
     _savePhrase(text);
   }
 
-  /// Called by _PhraseEditorCard both on close AND immediately after AI reshape.
-  /// The setState here is what makes SentenceInfo / SentenceChips update in real time.
   void _onPhraseCommitted(String text) {
     setState(() {
       _phraseController.text = text;
@@ -725,18 +924,11 @@ Future<void> _loadPhrase() async {
 
   @override
   Widget build(BuildContext context) {
-    // Always split the actual current text (updated after AI reshape via onCommit)
     final sentences = splitIntoSentences(_phraseController.text);
     final hasPhrase = _phraseController.text.trim().isNotEmpty;
 
-    // If user has set a sentence count override, show that number in the UI
-    // instead of the natural split count. The actual text is already reshaped
-    // by the AI to match that count, so training will use the correct sentences.
-    final displayCount = _sentenceCountOverride ?? sentences.length;
     final displaySentences = _sentenceCountOverride != null
-        ? splitIntoSentences(
-            _phraseController.text,
-          ) // re-split the reshaped text
+        ? splitIntoSentences(_phraseController.text)
         : sentences;
 
     return Scaffold(
@@ -748,15 +940,15 @@ Future<void> _loadPhrase() async {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Header ──────────────────────────────────────────────────
+              // ── Header ────────────────────────────────────────────────
               _HomeHeader(
-  onDictionaryTap: _openDictionary,
-  learningLang: _learningLang,
-  onLangToggle: _toggleLearningLang,
-),
+                onDictionaryTap: _openDictionary,
+                learningLang: _learningLang,
+                onLangToggle: _toggleLearningLang,
+              ),
               const SizedBox(height: 16),
 
-              // ── Server status ────────────────────────────────────────────
+              // ── Server status ──────────────────────────────────────────
               ServerStatusBanner(
                 serverOnline: _serverOnline,
                 onTap: _checkServer,
@@ -764,6 +956,8 @@ Future<void> _loadPhrase() async {
                 onEditUrl: _showEditUrlDialog,
               ),
               const SizedBox(height: 12),
+
+              // ── Tools grid ────────────────────────────────────────────
               _ToolsGrid(
                 enabled: const {
                   AppTool.interviewQuestion,
@@ -777,18 +971,15 @@ Future<void> _loadPhrase() async {
                   AppTool.pdfConvertor,
                   AppTool.phraseBuilder,
                   AppTool.sentenceChecker,
-
-                  // AppTool.grammarCheck, // coming soon
                 },
                 onTap: (tool) {
                   switch (tool) {
                     case AppTool.sentenceChecker:
                       _openSentenceChecker();
                     case AppTool.pdfConvertor:
-                        _openPdfConvertor();
+                      _openPdfConvertor();
                     case AppTool.phraseBuilder:
-                        _openPhraseBuilder();
-
+                      _openPhraseBuilder();
                     case AppTool.howToSay:
                       _openHowToSay();
                     case AppTool.interviewQuestion:
@@ -816,7 +1007,8 @@ Future<void> _loadPhrase() async {
                 },
               ),
               const SizedBox(height: 16),
-              // ── Phrase editor card (inline expand) ─────────────────────
+
+              // ── Phrase editor card ─────────────────────────────────────
               _PhraseEditorCard(
                 initialText: _phraseController.text,
                 isSaved: _isSaved,
@@ -838,18 +1030,19 @@ Future<void> _loadPhrase() async {
                 sentenceCountOverride: _sentenceCountOverride,
                 onSentenceCountChanged: _saveSentenceCount,
                 serverOnline: _serverOnline ?? false,
+                learningLang: _learningLang,
+                onTogglePhraseLang: _togglePhraseLang,
               ),
 
               if (hasPhrase) ...[
                 const SizedBox(height: 12),
-                // Use the actual sentences from reshaped text
                 SentenceInfo(sentences: displaySentences),
                 const SizedBox(height: 6),
                 SentenceChips(count: displaySentences.length),
               ],
               const SizedBox(height: 16),
 
-              // ── Primary actions ──────────────────────────────────────────────────
+              // ── Primary actions ────────────────────────────────────────
               GridView.extent(
                 maxCrossAxisExtent: 130,
                 padding: EdgeInsets.zero,
@@ -898,9 +1091,6 @@ Future<void> _loadPhrase() async {
                   ),
                 ],
               ),
-              
-
-             
             ],
           ),
         ),
@@ -912,6 +1102,7 @@ Future<void> _loadPhrase() async {
 // ─────────────────────────────────────────────────────────────────────────────
 // Tools Grid
 // ─────────────────────────────────────────────────────────────────────────────
+
 enum AppTool {
   sentenceChecker,
   phraseBuilder,
@@ -931,6 +1122,7 @@ enum AppTool {
   savedTexts,
   dictionary,
 }
+
 class _ToolsGrid extends StatelessWidget {
   const _ToolsGrid({
     required this.onTap,
@@ -942,7 +1134,6 @@ class _ToolsGrid extends StatelessWidget {
       AppTool.dictionary,
       AppTool.howToSay,
       AppTool.interviewQuestion,
-
     },
   });
 
@@ -950,21 +1141,60 @@ class _ToolsGrid extends StatelessWidget {
   final Set<AppTool> enabled;
 
   static const _tools = [
-    (AppTool.wordCoach, 'Word Coach', Icons.fitness_center_rounded, AppTokens.accent),
+    (
+      AppTool.wordCoach,
+      'Word Coach',
+      Icons.fitness_center_rounded,
+      AppTokens.accent,
+    ),
     (AppTool.translator, 'Translator', Icons.translate_rounded, AppTokens.teal),
-    (AppTool.interviewQuestion, 'Interview Q', Icons.question_answer_rounded, AppTokens.teal),
-    (AppTool.howToSay, 'How to Say', Icons.volume_up_rounded, AppTokens.tealSoft),
-    (AppTool.rollenSpiel, 'Rollen Spiel', Icons.forum_rounded, AppTokens.orange),
+    (
+      AppTool.interviewQuestion,
+      'Interview Q',
+      Icons.question_answer_rounded,
+      AppTokens.teal,
+    ),
+    (
+      AppTool.howToSay,
+      'How to Say',
+      Icons.volume_up_rounded,
+      AppTokens.tealSoft,
+    ),
+    (
+      AppTool.rollenSpiel,
+      'Rollen Spiel',
+      Icons.forum_rounded,
+      AppTokens.orange,
+    ),
     (AppTool.pdfConvertor, 'Expert PDF', Icons.forum_rounded, AppTokens.orange),
-    (AppTool.phraseBuilder, 'Phrase Builder', Icons.auto_awesome_rounded, AppTokens.orange),
-    (AppTool.sentenceChecker, 'Sentence Checker', Icons.check_rounded, AppTokens.blue),
-
+    (
+      AppTool.phraseBuilder,
+      'Phrase Builder',
+      Icons.auto_awesome_rounded,
+      AppTokens.orange,
+    ),
+    (
+      AppTool.sentenceChecker,
+      'Sentence Checker',
+      Icons.check_rounded,
+      AppTokens.blue,
+    ),
     (AppTool.grammarCheck, 'Grammar', Icons.spellcheck_rounded, AppTokens.blue),
-    (AppTool.pronunciation, 'Pronounce', Icons.record_voice_over_rounded, AppTokens.teal),
+    (
+      AppTool.pronunciation,
+      'Pronounce',
+      Icons.record_voice_over_rounded,
+      AppTokens.teal,
+    ),
     (AppTool.flashcards, 'Flashcards', Icons.style_rounded, AppTokens.gold),
     (AppTool.notes, 'Notes', Icons.edit_note_rounded, AppTokens.textSecondary),
     (AppTool.quiz, 'Quiz', Icons.quiz_rounded, AppTokens.orange),
-    (AppTool.streak, 'Streak', Icons.local_fire_department_rounded, AppTokens.danger),
+    (
+      AppTool.streak,
+      'Streak',
+      Icons.local_fire_department_rounded,
+      AppTokens.danger,
+    ),
     (AppTool.history, 'History', Icons.history_rounded, AppTokens.blue),
     (AppTool.savedTexts, 'Saved Texts', Icons.star_rounded, AppTokens.gold),
     (AppTool.dictionary, 'Dictionary', Icons.menu_book_rounded, AppTokens.gold),
@@ -972,7 +1202,6 @@ class _ToolsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 1. Filter the list first so we know the exact count
     final activeTools = _tools.where((t) => enabled.contains(t.$1)).toList();
 
     return LayoutBuilder(
@@ -1053,6 +1282,7 @@ class _ToolChip extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Primary action button
 // ─────────────────────────────────────────────────────────────────────────────
+
 class PrimaryActionButton extends StatelessWidget {
   const PrimaryActionButton({
     required this.label,
@@ -1099,7 +1329,7 @@ class PrimaryActionButton extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 20, // smaller icon
+              size: 20,
               color: isPrimary && !disabled ? Colors.white : effectiveColor,
             ),
             const SizedBox(height: 5),
@@ -1120,13 +1350,17 @@ class PrimaryActionButton extends StatelessWidget {
     );
   }
 }
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Home Header
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.onDictionaryTap  ,  required this.learningLang,       // ← new
-    required this.onLangToggle,  });
+  const _HomeHeader({
+    required this.onDictionaryTap,
+    required this.learningLang,
+    required this.onLangToggle,
+  });
   final VoidCallback onDictionaryTap;
   final String learningLang;
   final VoidCallback onLangToggle;
@@ -1139,7 +1373,6 @@ class _HomeHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(0, 56, 0, 8),
       child: Row(
         children: [
-          // Logo mark
           Container(
             width: 48,
             height: 48,
@@ -1189,7 +1422,6 @@ class _HomeHeader extends StatelessWidget {
               ],
             ),
           ),
-          // ── Language chip ────────────────────────────────────────────
           GestureDetector(
             onTap: onLangToggle,
             child: AnimatedContainer(
@@ -1232,12 +1464,11 @@ class _HomeHeader extends StatelessWidget {
         ],
       ),
     );
-  
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Phrase Editor Card  (StatefulWidget — inline expand with undo/redo/find-replace/AI)
+// Phrase Editor Card
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _PhraseEditorCard extends StatefulWidget {
@@ -1258,6 +1489,8 @@ class _PhraseEditorCard extends StatefulWidget {
     required this.sentenceCountOverride,
     required this.onSentenceCountChanged,
     required this.serverOnline,
+    required this.learningLang,
+    required this.onTogglePhraseLang,
   });
 
   final String initialText;
@@ -1266,7 +1499,6 @@ class _PhraseEditorCard extends StatefulWidget {
   final VoidCallback onExplain;
   final VoidCallback onAiDiscussion;
   final VoidCallback onAiInterviewPrompt;
-
   final ValueChanged<String> onCommit;
   final int playerTotal;
   final int playerIndex;
@@ -1277,6 +1509,8 @@ class _PhraseEditorCard extends StatefulWidget {
   final int? sentenceCountOverride;
   final ValueChanged<int?> onSentenceCountChanged;
   final bool serverOnline;
+  final String learningLang;
+  final Future<void> Function(String currentText) onTogglePhraseLang;
 
   @override
   State<_PhraseEditorCard> createState() => _PhraseEditorCardState();
@@ -1287,20 +1521,19 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
   final FocusNode _focusNode = FocusNode();
   bool _expanded = false;
 
-  // Undo/redo stacks
   final List<String> _undoStack = [];
   final List<String> _redoStack = [];
   static const _kMaxStack = 100;
 
-  // Find & replace
   bool _showFindReplace = false;
   final TextEditingController _findCtrl = TextEditingController();
   final TextEditingController _replaceCtrl = TextEditingController();
   int _findMatchCount = 0;
 
-  // AI sentence reshape
   bool _aiReshaping = false;
   final TextEditingController _countCtrl = TextEditingController();
+
+  bool _pairSwitching = false;
 
   @override
   void initState() {
@@ -1320,6 +1553,8 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
           _expanded = false;
           _showFindReplace = false;
         });
+      } else {
+        setState(() {});
       }
     }
     if (old.sentenceCountOverride != widget.sentenceCountOverride) {
@@ -1337,12 +1572,18 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
     super.dispose();
   }
 
-  // ── Expand / collapse ──────────────────────────────────────────────────────
-
   void _open() {
     setState(() => _expanded = true);
     _focusNode.requestFocus();
     if (_undoStack.isEmpty) _undoStack.add(_ctrl.text);
+  }
+
+  void _newPhrase() {
+    _pushUndo(_ctrl.text);
+    _ctrl.clear();
+    setState(() => _showFindReplace = false);
+    _focusNode.requestFocus();
+    widget.onCommit('');
   }
 
   void _close() {
@@ -1353,8 +1594,6 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
     });
     widget.onCommit(_ctrl.text);
   }
-
-  // ── Undo / Redo ────────────────────────────────────────────────────────────
 
   void _pushUndo(String text) {
     if (_undoStack.isNotEmpty && _undoStack.last == text) return;
@@ -1384,14 +1623,10 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
     setState(() {});
   }
 
-  // ── Find & Replace ─────────────────────────────────────────────────────────
-
   void _updateFindCount() {
     final q = _findCtrl.text;
     if (q.isEmpty) {
-      setState(() {
-        _findMatchCount = 0;
-      });
+      setState(() => _findMatchCount = 0);
       return;
     }
     final count = RegExp(
@@ -1431,8 +1666,6 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
     widget.onCommit(newText);
   }
 
-  // ── AI reshape ─────────────────────────────────────────────────────────────
-
   Future<void> _aiReshape() async {
     final countText = _countCtrl.text.trim();
     final count = countText.isEmpty ? null : int.tryParse(countText);
@@ -1457,9 +1690,7 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
       _pushUndo(_ctrl.text);
       final result = await AiService.reshapeIntoSentences(_ctrl.text, count);
       if (!mounted) return;
-      // Update local text field
       setState(() => _ctrl.text = result);
-      // Notify parent IMMEDIATELY so sentence chips / info rebuild in HomeScreen
       widget.onSentenceCountChanged(count);
       widget.onCommit(result);
       if (mounted) {
@@ -1474,16 +1705,25 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
         );
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('AI reshape failed — try again')),
         );
+      }
     } finally {
       if (mounted) setState(() => _aiReshaping = false);
     }
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
+  Future<void> _handlePairToggle() async {
+    if (_pairSwitching) return;
+    setState(() => _pairSwitching = true);
+    try {
+      await widget.onTogglePhraseLang(_ctrl.text);
+    } finally {
+      if (mounted) setState(() => _pairSwitching = false);
+    }
+  }
 
   Color get _playerColor => widget.playerSource == PlayerSource.saved
       ? AppTokens.gold
@@ -1496,8 +1736,6 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
     final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
     return '$words words · ${text.length} chars';
   }
-
-  // ── Build ──────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -1533,13 +1771,15 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
             _buildAiReshapeBar(),
           ],
           Container(height: 1, color: AppTokens.border),
-          
         ],
       ),
     );
   }
 
   Widget _buildTopBar() {
+    final isDE = widget.learningLang == 'de';
+    final otherFlag = isDE ? '🇬🇧' : '🇩🇪';
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
       child: Row(
@@ -1588,11 +1828,65 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
                 tooltip: 'Explain in Arabic',
               ),
               const SizedBox(width: 2),
+              _pairSwitching
+                  ? const SizedBox(
+                      width: 32,
+                      height: 32,
+                      child: Center(
+                        child: SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppTokens.orange,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Tooltip(
+                      message: isDE
+                          ? 'Switch to English version'
+                          : 'Switch to German version',
+                      child: GestureDetector(
+                        onTap: _handlePairToggle,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTokens.orange.withOpacity(0.10),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: AppTokens.orange.withOpacity(0.30),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                otherFlag,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              const SizedBox(width: 3),
+                              const Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 13,
+                                color: AppTokens.orange,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+              const SizedBox(width: 2),
               maunIconBtn(
                 icon: widget.isSaved
                     ? Icons.star_rounded
                     : Icons.star_outline_rounded,
-                color: widget.isSaved ? AppTokens.gold : AppTokens.textSecondary,
+                color: widget.isSaved
+                    ? AppTokens.gold
+                    : AppTokens.textSecondary,
                 onTap: widget.onToggleSaved,
                 tooltip: widget.isSaved ? 'Remove from saved' : 'Save',
               ),
@@ -1617,34 +1911,35 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
       ),
     );
   }
-Widget _buildCollapsedPreview() {
-  final bool isEmpty = _ctrl.text.trim().isEmpty;
 
-  return GestureDetector(
-    // Keep the main tap if you want it to still open the editor
-    onTap: isEmpty ? _open : null, 
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-      child: isEmpty
-          ? Text(
-              'Tap to enter a phrase…',
-              style: TextStyle(
-                color: AppTokens.textMuted,
-                fontSize: 15,
-                height: 1.6,
+  Widget _buildCollapsedPreview() {
+    final bool isEmpty = _ctrl.text.trim().isEmpty;
+
+    return GestureDetector(
+      onTap: isEmpty ? _open : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        child: isEmpty
+            ? Text(
+                'Tap to enter a phrase…',
+                style: TextStyle(
+                  color: AppTokens.textMuted,
+                  fontSize: 15,
+                  height: 1.6,
+                ),
+              )
+            : TappableWordText(
+                text: _ctrl.text,
+                style: const TextStyle(
+                  fontSize: 16,
+                  color: AppTokens.textPrimary,
+                  height: 1.5,
+                ),
               ),
-            )
-          : TappableWordText(
-              text: _ctrl.text,
-              style: const TextStyle(
-                fontSize: 16, // Adjusted to match your UI feel
-                color: AppTokens.textPrimary,
-                height: 1.5,
-              ),
-            ),
-    ),
-  );
-}
+      ),
+    );
+  }
+
   Widget _buildEditorToolbar() {
     final canUndo = _undoStack.length >= 2;
     final canRedo = _redoStack.isNotEmpty;
@@ -1679,6 +1974,19 @@ Widget _buildCollapsedPreview() {
             enabled: true,
             active: _showFindReplace,
             onTap: () => setState(() => _showFindReplace = !_showFindReplace),
+          ),
+          Container(
+            width: 1,
+            height: 20,
+            color: AppTokens.border,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+          ),
+          // ← NEW
+          ToolbarBtn(
+            icon: Icons.add_rounded,
+            label: 'New',
+            enabled: true,
+            onTap: _newPhrase,
           ),
           Container(
             width: 1,
@@ -2047,7 +2355,7 @@ Widget _buildCollapsedPreview() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Shared list item widgets
+// EntryCard
 // ─────────────────────────────────────────────────────────────────────────────
 
 class EntryCard extends StatelessWidget {
@@ -2080,7 +2388,6 @@ class EntryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ── Main content ──────────────────────────────────────────────
           InkWell(
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(AppTokens.radiusMd),
@@ -2091,7 +2398,6 @@ class EntryCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Left accent line
                   Container(
                     width: 3,
                     height: 40,
@@ -2170,8 +2476,6 @@ class EntryCard extends StatelessWidget {
               ),
             ),
           ),
-
-          // ── Load button ───────────────────────────────────────────────
           Container(height: 1, color: AppTokens.border),
           InkWell(
             borderRadius: const BorderRadius.vertical(

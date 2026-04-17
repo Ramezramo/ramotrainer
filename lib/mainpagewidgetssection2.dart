@@ -988,6 +988,9 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
 
+  // ── Use AppConfig.learningLang as the static source of truth ─────────────
+  String get _lang => AppConfig.learningLang;
+
   List<TextEntry> get _filteredEntries {
     if (_searchQuery.isEmpty) return _entries;
     final q = _searchQuery.toLowerCase();
@@ -1013,7 +1016,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   }
 
   Future<void> _load() async {
-    final entries = await TextHistoryService.load();
+    final entries = await TextHistoryService.load();     // ← lang-scoped
     if (mounted)
       setState(() {
         _entries = entries;
@@ -1065,7 +1068,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   }
 
   Future<void> _delete(String id) async {
-    await TextHistoryService.delete(id);
+    await TextHistoryService.delete(id);               // ← lang-scoped
     setState(() {
       _entries.removeWhere((e) => e.id == id);
       _selectedIds.remove(id);
@@ -1079,7 +1082,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     );
     if (!confirmed) return;
     for (final id in List<String>.from(_selectedIds))
-      await TextHistoryService.delete(id);
+      await TextHistoryService.delete(id);          // ← lang-scoped
     setState(() {
       _entries.removeWhere((e) => _selectedIds.contains(e.id));
       _selectedIds.clear();
@@ -1090,7 +1093,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   Future<void> _clearAll() async {
     final confirmed = await confirmDelete(context, 'Clear all history?');
     if (!confirmed) return;
-    await TextHistoryService.clear();
+    await TextHistoryService.clear();                    // ← lang-scoped
     if (mounted)
       setState(() {
         _entries = [];
@@ -1100,12 +1103,12 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   }
 
   Future<void> _saveToImportant(TextEntry entry) async {
-    final already = await SavedTextsService.isSaved(entry.text);
+    final already = await SavedTextsService.isSaved(entry.text);  // ← lang-scoped
     if (already) {
       _snack('Already in saved texts');
       return;
     }
-    await SavedTextsService.save(entry.text);
+    await SavedTextsService.save(entry.text);          // ← lang-scoped
     _snack('Saved ⭐');
   }
 
@@ -1115,8 +1118,8 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
         .toList();
     int count = 0;
     for (final e in selected) {
-      if (!await SavedTextsService.isSaved(e.text)) {
-        await SavedTextsService.save(e.text);
+      if (!await SavedTextsService.isSaved(e.text)) { // ← lang-scoped
+        await SavedTextsService.save(e.text);          // ← lang-scoped
         count++;
       }
     }
@@ -1199,9 +1202,12 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final displayed = _filteredEntries;
+    // ── Language label shown in the app bar ───────────────────────────────
+    final langLabel = _lang == 'de' ? '🇩🇪 DE' : '🇬🇧 EN';
+
     return Scaffold(
       backgroundColor: AppTokens.bgDeep,
-      appBar: _selecting ? _selectAppBar() : _normalAppBar(),
+      appBar: _selecting ? _selectAppBar() : _normalAppBar(langLabel),
       bottomNavigationBar: _selecting ? _bottomBar() : null,
       body: _loading
           ? const Center(
@@ -1263,7 +1269,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     );
   }
 
-  PreferredSizeWidget _normalAppBar() => AppBar(
+  PreferredSizeWidget _normalAppBar(String langLabel) => AppBar(
     backgroundColor: AppTokens.bgCard,
     elevation: 0,
     surfaceTintColor: Colors.transparent,
@@ -1287,13 +1293,26 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
             size: 16,
           ),
         ),
-        const SizedBox(width: 10),
-        const Text(
-          'History',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: AppTokens.textPrimary,
+        const SizedBox(width: 8),
+        // ── Shows which language bucket is currently displayed ──────────
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: (_lang == 'de' ? AppTokens.accent : AppTokens.teal)
+                .withOpacity(0.12),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: (_lang == 'de' ? AppTokens.accent : AppTokens.teal)
+                  .withOpacity(0.35),
+            ),
+          ),
+          child: Text(
+            langLabel,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: _lang == 'de' ? AppTokens.accent : AppTokens.teal,
+            ),
           ),
         ),
       ],
@@ -1343,7 +1362,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
       ),
     ),
     actions: [
-      // ── Interview button in app bar ──────────────────────────────────
       IconButton(
         icon: const Icon(Icons.record_voice_over_rounded, size: 20),
         color: AppTokens.teal,
@@ -1400,7 +1418,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
             ),
           ),
           const SizedBox(width: 6),
-          // ── Interview button in bottom bar ───────────────────────────
           Expanded(
             child: BottomBarBtn(
               label: 'Interview',
@@ -1425,7 +1442,6 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     ),
   );
 }
-
 class SelectableCard extends StatelessWidget {
   const SelectableCard({
     required this.entry,
@@ -1804,6 +1820,9 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
 
+  // ── Use AppConfig.learningLang as the static source of truth ─────────────
+  String get _lang => AppConfig.learningLang;
+
   List<TextEntry> get _filteredEntries {
     if (_searchQuery.isEmpty) return _entries;
     final q = _searchQuery.toLowerCase();
@@ -1835,7 +1854,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   }
 
   Future<void> _load() async {
-    final entries = await SavedTextsService.load();
+    final entries = await SavedTextsService.load();   // ← lang-scoped
     if (mounted)
       setState(() {
         _entries = entries;
@@ -1847,6 +1866,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     _selecting = true;
     _selectedIds.clear();
   });
+
   void _exitSelectMode() => setState(() {
     _selecting = false;
     _selectedIds.clear();
@@ -1885,7 +1905,8 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     if (!mounted) return;
     _snack('All ${_entries.length} texts copied');
   }
-    Future<void> _copyAllWithDivider() async {
+
+  Future<void> _copyAllWithDivider() async {
     await Clipboard.setData(
       ClipboardData(text: _entries.map((e) => e.text).join('\n>>>\n')),
     );
@@ -1894,7 +1915,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   }
 
   Future<void> _delete(String id) async {
-    await SavedTextsService.delete(id);
+    await SavedTextsService.delete(id);             // ← lang-scoped
     setState(() {
       _entries.removeWhere((e) => e.id == id);
       _selectedIds.remove(id);
@@ -1908,7 +1929,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     );
     if (!confirmed) return;
     for (final id in List<String>.from(_selectedIds))
-      await SavedTextsService.delete(id);
+      await SavedTextsService.delete(id);           // ← lang-scoped
     setState(() {
       _entries.removeWhere((e) => _selectedIds.contains(e.id));
       _selectedIds.clear();
@@ -1919,7 +1940,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   Future<void> _clearAll() async {
     final confirmed = await confirmDelete(context, 'Remove all saved texts?');
     if (!confirmed) return;
-    await SavedTextsService.clear();
+    await SavedTextsService.clear();                  // ← lang-scoped
     if (mounted)
       setState(() {
         _entries = [];
@@ -1951,7 +1972,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
       ),
     );
     if (result == null) return;
-    await SavedTextsService.updateLabel(entry.id, result);
+    await SavedTextsService.updateLabel(entry.id, result);  // ← lang-scoped
     final idx = _entries.indexWhere((e) => e.id == entry.id);
     if (idx != -1 && mounted)
       setState(() => _entries[idx] = _entries[idx].copyWith(label: result));
@@ -1981,7 +2002,8 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
       backgroundColor: Colors.transparent,
       builder: (_) => MultiPhraseSheet(
         onSave: (phrases) async {
-          for (final p in phrases) await SavedTextsService.save(p);
+          for (final p in phrases)
+            await SavedTextsService.save(p);        // ← lang-scoped
         },
       ),
     );
@@ -2042,9 +2064,12 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   @override
   Widget build(BuildContext context) {
     final displayed = _filteredEntries;
+    // ── Language label shown in the app bar ───────────────────────────────
+    final langLabel = _lang == 'de' ? '🇩🇪 DE' : '🇬🇧 EN';
+
     return Scaffold(
       backgroundColor: AppTokens.bgDeep,
-      appBar: _selecting ? _selectAppBar() : _normalAppBar(),
+      appBar: _selecting ? _selectAppBar() : _normalAppBar(langLabel),
       bottomNavigationBar: _selecting ? _bottomBar() : null,
       body: _loading
           ? const Center(
@@ -2079,7 +2104,8 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
                               const SizedBox(height: 8),
                           itemBuilder: (ctx, i) {
                             final entry = displayed[i];
-                            final isSelected = _selectedIds.contains(entry.id);
+                            final isSelected =
+                                _selectedIds.contains(entry.id);
                             if (_selecting)
                               return SelectableCard(
                                 entry: entry,
@@ -2107,7 +2133,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     );
   }
 
-  PreferredSizeWidget _normalAppBar() => AppBar(
+  PreferredSizeWidget _normalAppBar(String langLabel) => AppBar(
     backgroundColor: AppTokens.bgCard,
     elevation: 0,
     surfaceTintColor: Colors.transparent,
@@ -2131,25 +2157,33 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
             size: 16,
           ),
         ),
-        // const SizedBox(width: 10),
-        // const Text(
-        //   'Saved Texts',
-        //   style: TextStyle(
-        //     fontSize: 17,
-        //     fontWeight: FontWeight.w700,
-        //     color: AppTokens.textPrimary,
-        //   ),
-        // ),
+        const SizedBox(width: 8),
+        // ── Shows which language bucket is currently displayed ──────────
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: (_lang == 'de' ? AppTokens.accent : AppTokens.teal)
+                .withOpacity(0.12),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: (_lang == 'de' ? AppTokens.accent : AppTokens.teal)
+                  .withOpacity(0.35),
+            ),
+          ),
+          child: Text(
+            langLabel,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: _lang == 'de' ? AppTokens.accent : AppTokens.teal,
+            ),
+          ),
+        ),
       ],
     ),
     actions: [
       if (_entries.isNotEmpty) ...[
-        // AppBarBtn(
-        //   icon: Icons.copy_all_rounded,
-        //   tooltip: 'Copy all',
-        //   onTap: _copyAll,
-        // ),
-                AppBarBtn(
+        AppBarBtn(
           icon: Icons.copy_sharp,
           tooltip: 'Copy all with >>> divider',
           onTap: _copyAllWithDivider,
@@ -2187,7 +2221,9 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
       onPressed: _exitSelectMode,
     ),
     title: Text(
-      _selectedIds.isEmpty ? 'Select texts' : '${_selectedIds.length} selected',
+      _selectedIds.isEmpty
+          ? 'Select texts'
+          : '${_selectedIds.length} selected',
       style: const TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w700,
@@ -2195,7 +2231,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
       ),
     ),
     actions: [
-      // ── Interview button in app bar ──────────────────────────────────
       IconButton(
         icon: const Icon(Icons.record_voice_over_rounded, size: 20),
         color: AppTokens.teal,
@@ -2241,7 +2276,6 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
             ),
           ),
           const SizedBox(width: 6),
-          // ── Interview button in bottom bar ───────────────────────────
           Expanded(
             child: BottomBarBtn(
               label: 'Interview',
