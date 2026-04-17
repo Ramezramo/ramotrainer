@@ -156,6 +156,10 @@ class AiService {
       'https://generativelanguage.googleapis.com/v1beta/models';
   static const String _gimMdelName = 'gemini-2.5-flash';
 
+  // Retry configuration
+  static const int _attemptsPerToken = 3;
+  static const Duration _baseRetryDelay = Duration(seconds: 2);
+
   // ── URL builders ───────────────────────────────────────────────────────────
 
   static Uri get _customServerUri => Uri.parse(
@@ -177,7 +181,7 @@ class AiService {
         return false;
       }
       try {
-        final result = await _generateGemini('ping', maxRetries: 1);
+        final result = await _generateGemini('ping', maxRotations: 1);
         _serverAvailable = result.isNotEmpty;
       } catch (_) {
         _serverAvailable = false;
@@ -268,7 +272,7 @@ class AiService {
     return _generateCustomServer(prompt);
   }
 
-  // ── Custom-server generate ─────────────────────────────────────────────────
+  // ── Custom-server generate with 503 + network retry ───────────────────────
 
   static Future<String> _generateCustomServer(String prompt) async {
     final body = jsonEncode({
@@ -280,29 +284,64 @@ class AiService {
         },
       ],
     });
-    final res = await http
-        .post(
-          _customServerUri,
-          headers: const {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: body,
-        )
-        .timeout(const Duration(seconds: 90));
-    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-    final text =
-        _extractText(jsonDecode(res.body) as Map<String, dynamic>);
-    if (text.isEmpty) throw Exception('Empty AI response');
-    _serverAvailable = true;
-    return text;
+
+    for (var attempt = 0; attempt < _attemptsPerToken; attempt++) {
+      if (attempt > 0) {
+        final delay = _baseRetryDelay * (1 << (attempt - 1)); // 2s, 4s
+        debugPrint(
+            '[AiService] Custom server retry in ${delay.inSeconds}s '
+            '(attempt ${attempt + 1}/$_attemptsPerToken)…');
+        await Future.delayed(delay);
+      }
+
+      try {
+        final res = await http
+            .post(
+              _customServerUri,
+              headers: const {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: body,
+            )
+            .timeout(const Duration(seconds: 90));
+
+        // 503 = server overloaded — retry same server
+        if (res.statusCode == 503) {
+          debugPrint(
+              '[AiService] Custom server 503 (attempt ${attempt + 1}/$_attemptsPerToken), retrying…');
+          continue;
+        }
+
+        if (res.statusCode != 200) {
+          throw Exception('HTTP ${res.statusCode}');
+        }
+
+        final text =
+            _extractText(jsonDecode(res.body) as Map<String, dynamic>);
+        if (text.isEmpty) throw Exception('Empty AI response');
+        _serverAvailable = true;
+        return text;
+      } on Exception catch (e) {
+        // Network / timeout error
+        if (attempt == _attemptsPerToken - 1) {
+          // Last attempt — propagate
+          rethrow;
+        }
+        debugPrint(
+            '[AiService] Custom server network error (attempt ${attempt + 1}): $e, retrying…');
+      }
+    }
+
+    throw Exception(
+        'Custom server unreachable after $_attemptsPerToken attempts');
   }
 
-  // ── Gemini generate with auto-rotation ────────────────────────────────────
+  // ── Gemini generate with per-token 503 retry + token rotation ─────────────
 
   static Future<String> _generateGemini(
     String prompt, {
-    int maxRetries = 10,
+    int maxRotations = 10,
   }) async {
     final body = jsonEncode({
       'contents': [
@@ -314,28 +353,89 @@ class AiService {
       ],
     });
 
-    for (var attempt = 0; attempt < maxRetries; attempt++) {
+    for (var rotation = 0; rotation < maxRotations; rotation++) {
       final token = await GeminiTokenManager.currentToken();
       if (token == null || token.isEmpty) {
         throw Exception('No Gemini API tokens configured');
       }
 
-      http.Response res;
-      try {
-        res = await http
-            .post(
-              _geminiUri(token),
-              headers: const {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-              },
-              body: body,
-            )
-            .timeout(const Duration(seconds: 90));
-      } catch (e) {
-        throw Exception('Network error: $e');
+      // ── Per-token retry loop: handles 503 and transient network errors ──
+      http.Response? res;
+      Exception? lastNetworkError;
+
+      for (var tokenAttempt = 0;
+          tokenAttempt < _attemptsPerToken;
+          tokenAttempt++) {
+        if (tokenAttempt > 0) {
+          final delay =
+              _baseRetryDelay * (1 << (tokenAttempt - 1)); // 2s, 4s
+          debugPrint(
+              '[AiService] Retrying same token in ${delay.inSeconds}s '
+              '(token attempt ${tokenAttempt + 1}/$_attemptsPerToken)…');
+          await Future.delayed(delay);
+        }
+
+        try {
+          res = await http
+              .post(
+                _geminiUri(token),
+                headers: const {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                },
+                body: body,
+              )
+              .timeout(const Duration(seconds: 90));
+          lastNetworkError = null;
+        } on Exception catch (e) {
+          // Socket / timeout — retry same token
+          lastNetworkError = e;
+          res = null;
+          debugPrint(
+              '[AiService] Network error on token attempt '
+              '${tokenAttempt + 1}/$_attemptsPerToken: $e');
+          continue;
+        }
+
+        if (res!.statusCode == 200) {
+          // Success — break inner loop
+          break;
+        }
+
+        if (res.statusCode == 503) {
+          // Server overloaded — retry same token
+          debugPrint(
+              '[AiService] Gemini 503 (token attempt '
+              '${tokenAttempt + 1}/$_attemptsPerToken), retrying same token…');
+          res = null;
+          continue;
+        }
+
+        // Any other non-200 (quota, auth, etc.) — exit inner loop immediately
+        break;
       }
 
+      // ── Evaluate result after per-token retries ────────────────────────
+
+      // All retries exhausted due to network errors — rethrow
+      if (res == null && lastNetworkError != null) {
+        throw Exception(
+            'Network error after $_attemptsPerToken attempts: $lastNetworkError');
+      }
+
+      // All retries exhausted due to repeated 503 — rotate to next token
+      if (res == null) {
+        debugPrint(
+            '[AiService] Token failed $_attemptsPerToken times with 503, rotating to next token…');
+        final next = await GeminiTokenManager.rotateToNext();
+        if (next == null) {
+          throw Exception(
+              'All Gemini API tokens exhausted (repeated 503). Try again later.');
+        }
+        continue; // outer loop: try next token
+      }
+
+      // 200 → parse and return
       if (res.statusCode == 200) {
         final text =
             _extractText(jsonDecode(res.body) as Map<String, dynamic>);
@@ -344,13 +444,15 @@ class AiService {
         return text;
       }
 
+      // 429 or 403-quota → rotate immediately (no retries needed)
       final isQuota = res.statusCode == 429 ||
           (res.statusCode == 403 &&
               res.body.toLowerCase().contains('quota'));
 
       if (isQuota) {
         debugPrint(
-            '[AiService] Quota hit on current token (HTTP ${res.statusCode}), rotating…');
+            '[AiService] Quota hit on current token '
+            '(HTTP ${res.statusCode}), rotating immediately…');
         final next = await GeminiTokenManager.rotateToNext();
         if (next == null) {
           throw Exception(
@@ -359,10 +461,11 @@ class AiService {
         continue;
       }
 
+      // Unrecoverable error
       throw Exception('Gemini HTTP ${res.statusCode}: ${res.body}');
     }
 
-    throw Exception('Gemini: exceeded max rotation attempts');
+    throw Exception('Gemini: exceeded max token rotations ($maxRotations)');
   }
 
   // ── Shared helpers ─────────────────────────────────────────────────────────

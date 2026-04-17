@@ -31,6 +31,93 @@ import 'phrase_explain_screen.dart';
 // Entry point
 // ─────────────────────────────────────────────────────────────────────────────
 
+class TextEntry {
+  const TextEntry({
+    required this.id,
+    required this.text,
+    required this.createdAt,
+    this.label = '',
+  });
+
+  final String id;
+  final String text;
+  final DateTime createdAt;
+  final String label;
+
+  TextEntry copyWith({String? text, String? label}) => TextEntry(
+        id: id,
+        text: text ?? this.text,
+        createdAt: createdAt,
+        label: label ?? this.label,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'text': text,
+        'createdAt': createdAt.toIso8601String(),
+        'label': label,
+      };
+
+  factory TextEntry.fromJson(Map<String, dynamic> j) => TextEntry(
+        id: j['id'] as String,
+        text: j['text'] as String,
+        createdAt: DateTime.parse(j['createdAt'] as String),
+        label: (j['label'] as String?) ?? '',
+      );
+
+  factory TextEntry.create(String text, {String label = ''}) => TextEntry(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        text: text,
+        createdAt: DateTime.now(),
+        label: label,
+      );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Services (unchanged logic)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class TextHistoryService {
+  TextHistoryService._();
+  static const _kKey = 'text_history';
+  static const _kMaxEntries = 50;
+
+  static Future<List<TextEntry>> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kKey);
+    if (raw == null || raw.isEmpty) return [];
+    final list = jsonDecode(raw) as List;
+    return list.map((e) => TextEntry.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  static Future<void> record(String text) async {
+    if (text.trim().isEmpty) return;
+    final entries = await load();
+    entries.removeWhere((e) => e.text.trim() == text.trim());
+    entries.insert(0, TextEntry.create(text));
+    await _persist(entries.take(_kMaxEntries).toList());
+  }
+
+  static Future<void> delete(String id) async {
+    final entries = await load();
+    entries.removeWhere((e) => e.id == id);
+    await _persist(entries);
+  }
+
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kKey);
+  }
+
+  static Future<void> _persist(List<TextEntry> entries) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kKey, jsonEncode(entries.map((e) => e.toJson()).toList()));
+  }
+}
+
+// i want to separate all the files that stores the new phrase and gets the starred phrases and history in a separate file
+
+
 void main() {
   MediaKit.ensureInitialized();
   runApp(const PhraseTrainerApp());
@@ -140,10 +227,11 @@ class _AppLoaderState extends State<_AppLoader> {
     _init();
   }
 
-  Future<void> _init() async {
-    await AppConfig.loadSavedUrl();
-    if (mounted) setState(() => _ready = true);
-  }
+Future<void> _init() async {
+  await AppConfig.loadSavedUrl();
+  await AppConfig.loadLearningLang(); // ← add this
+  if (mounted) setState(() => _ready = true);
+}
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +326,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _kPhraseKey = 'saved_phrase';
+  String get _kPhraseKey => 'saved_phrase_$_learningLang';
 
   static const _kSentenceCountKey = 'sentence_count_override';
 
@@ -247,7 +335,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool? _serverOnline;
   bool _isSaved = false;
   int? _sentenceCountOverride;
-
+String _learningLang = AppConfig.learningLang;
   List<TextEntry> _playerEntries = [];
   int _playerIndex = 0;
   PlayerSource _playerSource = PlayerSource.saved;
@@ -260,7 +348,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _initPlayer();
     _loadSentenceCount();
   }
-
+Future<void> _toggleLearningLang() async {
+  final next = _learningLang == 'de' ? 'en' : 'de';
+  await AppConfig.saveLearningLang(next);
+  if (mounted) setState(() => _learningLang = next);
+  await _loadPhrase();  
+}
   Future<void> _loadSentenceCount() async {
     final prefs = await SharedPreferences.getInstance();
     final val = prefs.getInt(_kSentenceCountKey);
@@ -391,18 +484,19 @@ void _openInterviewQuestion() async {
     await _savePhrase(entry.text);
   }
 
-  Future<void> _loadPhrase() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_kPhraseKey);
-    if (mounted) {
-      setState(() {
-        _phraseController.text = (saved != null && saved.isNotEmpty)
-            ? saved
-            : kDefaultPhrase;
-      });
-    }
-    await _refreshSavedState();
+Future<void> _loadPhrase() async {
+  final prefs = await SharedPreferences.getInstance();
+  final saved = prefs.getString(_kPhraseKey);
+  if (mounted) {
+    setState(() {
+      _phraseController.text =
+          (saved != null && saved.isNotEmpty)
+              ? saved
+              : defaultPhraseFor(_learningLang);   // ← lang-aware default
+    });
   }
+  await _refreshSavedState();
+}
 
   Future<void> _savePhrase(String value) async {
     final prefs = await SharedPreferences.getInstance();
@@ -655,7 +749,11 @@ void _openInterviewQuestion() async {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Header ──────────────────────────────────────────────────
-              _HomeHeader(onDictionaryTap: _openDictionary),
+              _HomeHeader(
+  onDictionaryTap: _openDictionary,
+  learningLang: _learningLang,
+  onLangToggle: _toggleLearningLang,
+),
               const SizedBox(height: 16),
 
               // ── Server status ────────────────────────────────────────────
@@ -1027,11 +1125,16 @@ class PrimaryActionButton extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.onDictionaryTap});
+  const _HomeHeader({required this.onDictionaryTap  ,  required this.learningLang,       // ← new
+    required this.onLangToggle,  });
   final VoidCallback onDictionaryTap;
+  final String learningLang;
+  final VoidCallback onLangToggle;
 
   @override
   Widget build(BuildContext context) {
+    final isDE = learningLang == 'de';
+    final chipColor = isDE ? AppTokens.accent : AppTokens.teal;
     return Container(
       padding: const EdgeInsets.fromLTRB(0, 56, 0, 8),
       child: Row(
@@ -1086,6 +1189,40 @@ class _HomeHeader extends StatelessWidget {
               ],
             ),
           ),
+          // ── Language chip ────────────────────────────────────────────
+          GestureDetector(
+            onTap: onLangToggle,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: chipColor.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: chipColor.withOpacity(0.35)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    isDE ? '🇩🇪' : '🇬🇧',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    isDE ? 'DE' : 'EN',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: chipColor,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.swap_horiz_rounded, size: 12, color: chipColor),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
           maunIconBtn(
             icon: Icons.menu_book_rounded,
             color: AppTokens.gold,
@@ -1095,6 +1232,7 @@ class _HomeHeader extends StatelessWidget {
         ],
       ),
     );
+  
   }
 }
 

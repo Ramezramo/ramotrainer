@@ -60,7 +60,20 @@ class AppConfig {
   static String baseUrl = 'http://192.168.1.8:8080';
   static const String modelName = 'gemini-pro';
   static const _kUrlKey = 'server_base_url';
+// ── Learning language ────────────────────────────────────────────────────────
+static const _kLearningLang = 'learning_lang';
+static String learningLang = 'de'; // 'de' | 'en'
 
+static Future<void> loadLearningLang() async {
+  final prefs = await SharedPreferences.getInstance();
+  learningLang = prefs.getString(_kLearningLang) ?? 'de';
+}
+
+static Future<void> saveLearningLang(String lang) async {
+  learningLang = lang;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString(_kLearningLang, lang);
+}
   static Future<void> loadSavedUrl() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_kUrlKey);
@@ -73,93 +86,3 @@ class AppConfig {
     await prefs.setString(_kUrlKey, url);
   }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Domain — TextEntry
-// ─────────────────────────────────────────────────────────────────────────────
-
-class TextEntry {
-  const TextEntry({
-    required this.id,
-    required this.text,
-    required this.createdAt,
-    this.label = '',
-  });
-
-  final String id;
-  final String text;
-  final DateTime createdAt;
-  final String label;
-
-  TextEntry copyWith({String? text, String? label}) => TextEntry(
-        id: id,
-        text: text ?? this.text,
-        createdAt: createdAt,
-        label: label ?? this.label,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'text': text,
-        'createdAt': createdAt.toIso8601String(),
-        'label': label,
-      };
-
-  factory TextEntry.fromJson(Map<String, dynamic> j) => TextEntry(
-        id: j['id'] as String,
-        text: j['text'] as String,
-        createdAt: DateTime.parse(j['createdAt'] as String),
-        label: (j['label'] as String?) ?? '',
-      );
-
-  factory TextEntry.create(String text, {String label = ''}) => TextEntry(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        text: text,
-        createdAt: DateTime.now(),
-        label: label,
-      );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Services (unchanged logic)
-// ─────────────────────────────────────────────────────────────────────────────
-
-class TextHistoryService {
-  TextHistoryService._();
-  static const _kKey = 'text_history';
-  static const _kMaxEntries = 50;
-
-  static Future<List<TextEntry>> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_kKey);
-    if (raw == null || raw.isEmpty) return [];
-    final list = jsonDecode(raw) as List;
-    return list.map((e) => TextEntry.fromJson(e as Map<String, dynamic>)).toList();
-  }
-
-  static Future<void> record(String text) async {
-    if (text.trim().isEmpty) return;
-    final entries = await load();
-    entries.removeWhere((e) => e.text.trim() == text.trim());
-    entries.insert(0, TextEntry.create(text));
-    await _persist(entries.take(_kMaxEntries).toList());
-  }
-
-  static Future<void> delete(String id) async {
-    final entries = await load();
-    entries.removeWhere((e) => e.id == id);
-    await _persist(entries);
-  }
-
-  static Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_kKey);
-  }
-
-  static Future<void> _persist(List<TextEntry> entries) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kKey, jsonEncode(entries.map((e) => e.toJson()).toList()));
-  }
-}
-
-

@@ -17,7 +17,17 @@ const String kDefaultPhrase =
     'ich bin sehr technikaffin: Ich arbeite sicher mit Computern. '
     'verschiedenen Programmen und habe praktische Erfahrung in der Anwendungsentwicklung. '
     'Deshalb lerne ich neue Software und Systeme – wie CRM-Tools oder Ticketing-Systeme – sehr schnell';
+const kDefaultPhraseByLang = <String, String>{
+  'de': 'Ich möchte mein Deutsch verbessern. '
+        'Deshalb übe ich jeden Tag neue Sätze. '
+        'Mit der Zeit werde ich immer besser.',
+  'en': 'I want to improve my English. '
+        'That is why I practise new sentences every day. '
+        'Over time I will get better and better.',
+};
 
+String defaultPhraseFor(String lang) =>
+    kDefaultPhraseByLang[lang] ?? kDefaultPhrase;
 // ─────────────────────────────────────────────────────────────────────────────
 // Models
 // ─────────────────────────────────────────────────────────────────────────────
