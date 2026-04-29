@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:ramotrainer/Interview_question_screen.dart';
 import 'package:ramotrainer/consts.dart';
+import 'package:ramotrainer/conversation_youtube.dart';
 import 'package:ramotrainer/daily_lesson_screen.dart';
 import 'package:ramotrainer/expert_pdf.dart' hide TextEntry;
 import 'package:ramotrainer/gemini_settings_screen.dart';
@@ -18,11 +19,12 @@ import 'package:ramotrainer/phrase_with_ten_words.dart';
 import 'package:ramotrainer/rollen_spiel.dart';
 import 'package:ramotrainer/sentence_checker.dart';
 import 'package:ramotrainer/serverstatus.dart';
+import 'package:ramotrainer/shadwing.dart';
 import 'package:ramotrainer/translator_screen.dart';
+import 'package:ramotrainer/versant.dart';
 import 'package:ramotrainer/word_coach_screen.dart';
 import 'package:ramotrainer/youtube_trainer_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'conversation_screen.dart';
 import 'dictionary_service.dart';
 import 'phrase_explain_screen.dart';
@@ -590,6 +592,12 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(builder: (_) => const ExportPdfPage()),
     );
   }
+  void _openVersant() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) =>  VersantApp()),
+    );
+  }
 
   void _openHowToSay() async {
     await Navigator.push(
@@ -613,7 +621,12 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(builder: (_) => YoutubeTrainerScreen()),
     );
   }
-
+  void _openConversationRecordScreen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ConversationPracticeScreen()),
+    );
+  }
   void _openRollenSpiel() {
     Navigator.push(
       context,
@@ -971,9 +984,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   AppTool.pdfConvertor,
                   AppTool.phraseBuilder,
                   AppTool.sentenceChecker,
+                  AppTool.versant,
+                  // AppTool.conversationWithVideoRecord,
                 },
                 onTap: (tool) {
                   switch (tool) {
+                    case AppTool.conversationWithVideoRecord:
+                      _openConversationRecordScreen();
+
+                    case AppTool.versant:
+                      _openVersant();
                     case AppTool.sentenceChecker:
                       _openSentenceChecker();
                     case AppTool.pdfConvertor:
@@ -1104,6 +1124,7 @@ class _HomeScreenState extends State<HomeScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 enum AppTool {
+  conversationWithVideoRecord,
   sentenceChecker,
   phraseBuilder,
   pdfConvertor,
@@ -1111,6 +1132,7 @@ enum AppTool {
   translator,
   rollenSpiel,
   grammarCheck,
+  versant,
   howToSay,
   pronunciation,
   interviewQuestion,
@@ -1141,6 +1163,13 @@ class _ToolsGrid extends StatelessWidget {
   final Set<AppTool> enabled;
 
   static const _tools = [
+    (AppTool.conversationWithVideoRecord, 'Conv. + Video', Icons.video_call_rounded, AppTokens.textMuted),
+        (
+      AppTool.versant,
+      'Shadowing',
+      Icons.volume_up_rounded,
+      AppTokens.teal,
+    ),
     (
       AppTool.wordCoach,
       'Word Coach',

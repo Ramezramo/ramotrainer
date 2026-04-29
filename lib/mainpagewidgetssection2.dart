@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ramotrainer/shadwing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:ramotrainer/ai_discussion_panel.dart';
 import 'package:ramotrainer/consts.dart';
@@ -1016,7 +1017,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   }
 
   Future<void> _load() async {
-    final entries = await TextHistoryService.load();     // ← lang-scoped
+    final entries = await TextHistoryService.load(); // ← lang-scoped
     if (mounted)
       setState(() {
         _entries = entries;
@@ -1068,7 +1069,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   }
 
   Future<void> _delete(String id) async {
-    await TextHistoryService.delete(id);               // ← lang-scoped
+    await TextHistoryService.delete(id); // ← lang-scoped
     setState(() {
       _entries.removeWhere((e) => e.id == id);
       _selectedIds.remove(id);
@@ -1082,7 +1083,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     );
     if (!confirmed) return;
     for (final id in List<String>.from(_selectedIds))
-      await TextHistoryService.delete(id);          // ← lang-scoped
+      await TextHistoryService.delete(id); // ← lang-scoped
     setState(() {
       _entries.removeWhere((e) => _selectedIds.contains(e.id));
       _selectedIds.clear();
@@ -1093,7 +1094,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   Future<void> _clearAll() async {
     final confirmed = await confirmDelete(context, 'Clear all history?');
     if (!confirmed) return;
-    await TextHistoryService.clear();                    // ← lang-scoped
+    await TextHistoryService.clear(); // ← lang-scoped
     if (mounted)
       setState(() {
         _entries = [];
@@ -1103,12 +1104,14 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
   }
 
   Future<void> _saveToImportant(TextEntry entry) async {
-    final already = await SavedTextsService.isSaved(entry.text);  // ← lang-scoped
+    final already = await SavedTextsService.isSaved(
+      entry.text,
+    ); // ← lang-scoped
     if (already) {
       _snack('Already in saved texts');
       return;
     }
-    await SavedTextsService.save(entry.text);          // ← lang-scoped
+    await SavedTextsService.save(entry.text); // ← lang-scoped
     _snack('Saved ⭐');
   }
 
@@ -1118,8 +1121,9 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
         .toList();
     int count = 0;
     for (final e in selected) {
-      if (!await SavedTextsService.isSaved(e.text)) { // ← lang-scoped
-        await SavedTextsService.save(e.text);          // ← lang-scoped
+      if (!await SavedTextsService.isSaved(e.text)) {
+        // ← lang-scoped
+        await SavedTextsService.save(e.text); // ← lang-scoped
         count++;
       }
     }
@@ -1442,6 +1446,7 @@ class _TextHistoryScreenState extends State<TextHistoryScreen> {
     ),
   );
 }
+
 class SelectableCard extends StatelessWidget {
   const SelectableCard({
     required this.entry,
@@ -1529,7 +1534,6 @@ class AppBarBtn extends StatelessWidget {
     onPressed: onTap,
   );
 }
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Storage tile
@@ -1854,7 +1858,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   }
 
   Future<void> _load() async {
-    final entries = await SavedTextsService.load();   // ← lang-scoped
+    final entries = await SavedTextsService.load(); // ← lang-scoped
     if (mounted)
       setState(() {
         _entries = entries;
@@ -1915,7 +1919,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   }
 
   Future<void> _delete(String id) async {
-    await SavedTextsService.delete(id);             // ← lang-scoped
+    await SavedTextsService.delete(id); // ← lang-scoped
     setState(() {
       _entries.removeWhere((e) => e.id == id);
       _selectedIds.remove(id);
@@ -1929,7 +1933,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
     );
     if (!confirmed) return;
     for (final id in List<String>.from(_selectedIds))
-      await SavedTextsService.delete(id);           // ← lang-scoped
+      await SavedTextsService.delete(id); // ← lang-scoped
     setState(() {
       _entries.removeWhere((e) => _selectedIds.contains(e.id));
       _selectedIds.clear();
@@ -1940,7 +1944,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
   Future<void> _clearAll() async {
     final confirmed = await confirmDelete(context, 'Remove all saved texts?');
     if (!confirmed) return;
-    await SavedTextsService.clear();                  // ← lang-scoped
+    await SavedTextsService.clear(); // ← lang-scoped
     if (mounted)
       setState(() {
         _entries = [];
@@ -1972,7 +1976,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
       ),
     );
     if (result == null) return;
-    await SavedTextsService.updateLabel(entry.id, result);  // ← lang-scoped
+    await SavedTextsService.updateLabel(entry.id, result); // ← lang-scoped
     final idx = _entries.indexWhere((e) => e.id == entry.id);
     if (idx != -1 && mounted)
       setState(() => _entries[idx] = _entries[idx].copyWith(label: result));
@@ -2003,7 +2007,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
       builder: (_) => MultiPhraseSheet(
         onSave: (phrases) async {
           for (final p in phrases)
-            await SavedTextsService.save(p);        // ← lang-scoped
+            await SavedTextsService.save(p); // ← lang-scoped
         },
       ),
     );
@@ -2104,8 +2108,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
                               const SizedBox(height: 8),
                           itemBuilder: (ctx, i) {
                             final entry = displayed[i];
-                            final isSelected =
-                                _selectedIds.contains(entry.id);
+                            final isSelected = _selectedIds.contains(entry.id);
                             if (_selecting)
                               return SelectableCard(
                                 entry: entry,
@@ -2221,9 +2224,7 @@ class _SavedTextsScreenState extends State<SavedTextsScreen> {
       onPressed: _exitSelectMode,
     ),
     title: Text(
-      _selectedIds.isEmpty
-          ? 'Select texts'
-          : '${_selectedIds.length} selected',
+      _selectedIds.isEmpty ? 'Select texts' : '${_selectedIds.length} selected',
       style: const TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w700,
@@ -2368,7 +2369,8 @@ class _PreviewDialogState extends State<PreviewDialog> {
   @override
   Widget build(BuildContext context) {
     return AppDialog(
-      title: 'Save ${widget.phrases.length} phrase${widget.phrases.length == 1 ? '' : 's'}?',
+      title:
+          'Save ${widget.phrases.length} phrase${widget.phrases.length == 1 ? '' : 's'}?',
       actions: [
         DialogButton(
           label: 'Cancel',
@@ -2377,7 +2379,10 @@ class _PreviewDialogState extends State<PreviewDialog> {
         DialogButton(
           label: 'Save all',
           filled: true,
-          onTap: () => Navigator.pop(context, _reversed ? widget.phrases.reversed.toList() : null),
+          onTap: () => Navigator.pop(
+            context,
+            _reversed ? widget.phrases.reversed.toList() : null,
+          ),
         ),
       ],
       child: Column(
@@ -2413,7 +2418,10 @@ class _PreviewDialogState extends State<PreviewDialog> {
               separatorBuilder: (_, __) =>
                   const Divider(height: 1, color: AppTokens.border),
               itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 2,
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -3775,6 +3783,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
+      // floatingActionButton: ShadowingFab(
+      //   sentence: _queue[_currentIndex].$2,
+      //   langCode: AppConfig.learningLang,
+      // ),
       backgroundColor: AppTokens.bgDeep,
       appBar: AppBar(
         backgroundColor: AppTokens.bgCard,
@@ -3835,69 +3847,75 @@ class _TrainingScreenState extends State<TrainingScreen> {
           child: Divider(height: 1, color: AppTokens.border),
         ),
       ),
-      body: Column(
+      body: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 6,
-                backgroundColor: AppTokens.bgElevated,
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppTokens.accent,
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '${_currentIndex + 1} / ${_queue.length}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppTokens.textMuted,
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 6,
+                    backgroundColor: AppTokens.bgElevated,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppTokens.accent,
+                    ),
                   ),
                 ),
-                Text(
-                  '${(progress * 100).round()}%',
-                  style: const TextStyle(fontSize: 11, color: AppTokens.accent),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ExerciseCard(
-                key: ValueKey('$_currentIndex-$sentence-$type'),
-                sentence: sentence,
-                type: type,
-                markingMode: _markingMode,
-                onResult: _onResult,
-                onNextSentence: () {
-                  final currentSentence = _queue[_currentIndex].$2;
-                  setState(() {
-                    // Find the next index where the sentence changes
-                    int next = _currentIndex + 1;
-                    while (next < _queue.length &&
-                        _queue[next].$2 == currentSentence) {
-                      next++;
-                    }
-                    if (next < _queue.length) {
-                      _currentIndex = next;
-                    } else {
-                      _sessionComplete = true;
-                    }
-                  });
-                },
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${_currentIndex + 1} / ${_queue.length}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTokens.textMuted,
+                      ),
+                    ),
+                    Text(
+                      '${(progress * 100).round()}%',
+                      style: const TextStyle(fontSize: 11, color: AppTokens.accent),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ExerciseCard(
+                    key: ValueKey('$_currentIndex-$sentence-$type'),
+                    sentence: sentence,
+                    type: type,
+                    markingMode: _markingMode,
+                    onResult: _onResult,
+                    onNextSentence: () {
+                      final currentSentence = _queue[_currentIndex].$2;
+                      setState(() {
+                        // Find the next index where the sentence changes
+                        int next = _currentIndex + 1;
+                        while (next < _queue.length &&
+                            _queue[next].$2 == currentSentence) {
+                          next++;
+                        }
+                        if (next < _queue.length) {
+                          _currentIndex = next;
+                        } else {
+                          _sessionComplete = true;
+                        }
+                      });
+                    },
+                  ),
+                ),
+              ),
+            ],
           ),
+          ShadowingFab(sentence: _queue[_currentIndex].$2,
+        langCode: AppConfig.learningLang,),
         ],
       ),
     );
@@ -4295,15 +4313,16 @@ class _ExerciseCardState extends State<ExerciseCard> {
                   height: 1.6,
                 ),
               )
-            :TappableWordText(
-  text: _displayText,
-  style: const TextStyle(
-    fontSize: 18,
-    color: AppTokens.textPrimary,
-    height: 1.6,
-    fontFamily: 'monospace', // Maintains the distinct monospaced look
-  ),
-),
+            : TappableWordText(
+                text: _displayText,
+                style: const TextStyle(
+                  fontSize: 18,
+                  color: AppTokens.textPrimary,
+                  height: 1.6,
+                  fontFamily:
+                      'monospace', // Maintains the distinct monospaced look
+                ),
+              ),
       ],
     ),
   );
@@ -5286,5 +5305,3 @@ class TextEntryCard extends StatelessWidget {
     return card;
   }
 }
-
-
