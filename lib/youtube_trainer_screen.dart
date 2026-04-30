@@ -114,7 +114,7 @@ class VideoHistoryEntry {
 }
 
 class VideoHistoryService {
-  static const _kKey = 'video_watch_history';
+  static String get _kKey => 'video_watch_history_${AppConfig.learningLang}';
   static const _maxEntries = 50;
 
   static Future<List<VideoHistoryEntry>> load() async {
@@ -214,9 +214,10 @@ class SrtParser {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class TranslationHistoryService {
-  static const _kKey = 'subtitle_translation_history';
+  static String get _kKey => 'subtitle_translation_history_${AppConfig.learningLang}';
 
   static Future<List<SubtitleHistory>> load() async {
+    await AppConfig.loadLearningLang(); // ensure lang is loaded
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kKey);
     if (raw == null) return [];
@@ -1438,14 +1439,14 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
 
   Future<void> _loadOffset() async {
     final prefs = await SharedPreferences.getInstance();
-    final key = 'subtitle_offset_${widget.videoPath ?? widget.videoUrl}';
+    final key = 'subtitle_offset_${AppConfig.learningLang}_${widget.videoPath ?? widget.videoUrl}';
     final saved = prefs.getInt(key);
     if (saved != null && mounted) setState(() => _subtitleOffsetMs = saved);
   }
 
   Future<void> _saveOffset() async {
     final prefs = await SharedPreferences.getInstance();
-    final key = 'subtitle_offset_${widget.videoPath ?? widget.videoUrl}';
+    final key = 'subtitle_offset_${AppConfig.learningLang}_${widget.videoPath ?? widget.videoUrl}';
     await prefs.setInt(key, _subtitleOffsetMs);
   }
 

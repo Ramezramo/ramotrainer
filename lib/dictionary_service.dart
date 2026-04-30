@@ -199,6 +199,8 @@ static String get _storageKey =>
 
   static Future<List<DictionaryEntry>> loadDictionary() async {
     try {
+    await AppConfig.loadLearningLang(); // ensure lang is loaded
+    
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
       if (raw == null) return [];
@@ -269,9 +271,10 @@ static String get _storageKey =>
 // ── Translation History Service ───────────────────────────────────────────
 class TranslationHistoryService {
   static String get _storageKey =>
-    'phrase_trainer_history_${AppConfig.learningLang}';
+      'phrase_trainer_history_${AppConfig.learningLang}';
 
   static Future<List<DictionaryEntry>> loadHistory() async {
+    await AppConfig.loadLearningLang(); // ensure lang is loaded
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
@@ -284,7 +287,6 @@ class TranslationHistoryService {
       return [];
     }
   }
-
   /// Auto-saves every translation. Repeated lookups move to top.
   static Future<void> recordLookup(TranslationResult result) async {
     final existing = await loadHistory();
