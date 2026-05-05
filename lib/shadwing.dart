@@ -403,19 +403,40 @@ class _ShadowSheetState extends State<_ShadowSheet>
     await _stopAndPlay();
   }
 
-  Future<void> _stopAndPlay() async {
-    // Stop recorder while still showing recording UI — no processing limbo
-    await _recorder.stopRecorder();
+Future<void> _stopAndPlay() async {
+  // Stop recorder while still showing recording UI — no processing limbo
+  await _recorder.stopRecorder();
 
-    if (!mounted) return;
+  if (!mounted) return;
 
-    if (_recordingPath == null || !File(_recordingPath!).existsSync()) {
+  // Validate file exists
+  if (_recordingPath == null || !File(_recordingPath!).existsSync()) {
+    setState(() => _phase = _Phase.ready);
+    return;
+  }
+
+  // Validate file is not empty/corrupted (must be at least 1 KB)
+  final fileSize = File(_recordingPath!).lengthSync();
+  if (fileSize < 1024) {
+    File(_recordingPath!).deleteSync();
+    _recordingPath = null;
+    if (mounted) {
       setState(() => _phase = _Phase.ready);
-      return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('التسجيل قصير جداً — اضغط مع الاستمرار وتكلّم'),
+          backgroundColor: Color(0xFFEF5350),
+          duration: Duration(seconds: 2),
+        ),
+      );
     }
+    return;
+  }
 
-    // Jump straight to playback
-    setState(() => _phase = _Phase.playback);
+  // Jump straight to playback
+  setState(() => _phase = _Phase.playback);
+
+  try {
     await _playerSub?.cancel();
     await _player.setFilePath(_recordingPath!);
     await _player.play();
@@ -427,7 +448,25 @@ class _ShadowSheetState extends State<_ShadowSheet>
         HapticFeedback.mediumImpact();
       }
     });
+  } catch (e) {
+    // Playback failed — clean up and let user try again
+    if (_recordingPath != null) {
+      final f = File(_recordingPath!);
+      if (f.existsSync()) f.deleteSync();
+      _recordingPath = null;
+    }
+    if (mounted) {
+      setState(() => _phase = _Phase.ready);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذّر تشغيل التسجيل — حاول مجدداً'),
+          backgroundColor: Color(0xFFEF5350),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
+}
 
   Future<void> _replayUser() async {
     if (_recordingPath == null) return;

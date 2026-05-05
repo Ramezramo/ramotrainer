@@ -20,6 +20,7 @@ import 'package:ramotrainer/rollen_spiel.dart';
 import 'package:ramotrainer/sentence_checker.dart';
 import 'package:ramotrainer/serverstatus.dart';
 import 'package:ramotrainer/shadwing.dart';
+import 'package:ramotrainer/shadowing_full_phrase_screen.dart';
 import 'package:ramotrainer/translator_screen.dart';
 import 'package:ramotrainer/versant.dart';
 import 'package:ramotrainer/word_coach_screen.dart';
@@ -853,6 +854,15 @@ class _HomeScreenState extends State<HomeScreen> {
     _push(PhraseChatScreen(phrase: phrase));
   }
 
+  void _openShadowing() {
+    final phrase = _phraseController.text.trim();
+    if (phrase.isEmpty) return;
+    _push(ShadowingFullPhraseScreen(
+      phrase: phrase,
+      langCode: AppConfig.learningLang,
+    ));
+  }
+
   void _loadFromEntry(String text) {
     setState(() {
       _phraseController.text = text;
@@ -1109,6 +1119,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: AppTokens.teal,
                     onPressed: _openYoutubeTrainerScreen,
                   ),
+                  PrimaryActionButton(
+                    label: 'Shadowing',
+                    icon: Icons.mic_none_rounded,
+                    color: const Color(0xFF6C63FF),
+                    onPressed: hasPhrase ? _openShadowing : null,
+                  ),
                 ],
               ),
             ],
@@ -1166,7 +1182,7 @@ class _ToolsGrid extends StatelessWidget {
     (AppTool.conversationWithVideoRecord, 'Conv. + Video', Icons.video_call_rounded, AppTokens.textMuted),
         (
       AppTool.versant,
-      'Shadowing',
+      'Vercant',
       Icons.volume_up_rounded,
       AppTokens.teal,
     ),
