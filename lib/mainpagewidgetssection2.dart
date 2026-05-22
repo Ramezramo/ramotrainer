@@ -103,16 +103,34 @@ class SentenceChips extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Interview Prompt Helper
 // ─────────────────────────────────────────────────────────────────────────────
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Interview Prompt Helper — Dynamic Question Generation (Voice Chat)
 // ─────────────────────────────────────────────────────────────────────────────
 Future<String> buildInterviewPrompt(List<String> selectedTexts) async {
+  final lang = AppConfig.learningLang; // 'de' | 'en'
+  final isGerman = lang == 'de';
+
+  final interviewLang       = isGerman ? 'German'  : 'English';
+  final interviewLangNative = isGerman ? 'Deutsch' : 'English';
+
+  final wrongLangReminder = isGerman
+      ? 'If they answer in English remind them in German: Bitte antworten Sie auf Deutsch.'
+      : 'If they answer in Arabic or another language remind them in English: Please answer in English.';
+
+  final clarifyPhrase = isGerman
+      ? 'Können Sie das etwas genauer erklären?'
+      : 'Could you explain that in a bit more detail?';
+
+  final addMorePhrase = isGerman
+      ? 'Was würden Sie noch hinzufügen?'
+      : 'Is there anything else you would like to add?';
+
+  // ── Questions block ────────────────────────────────────────────────────────
   String questionsBlock;
 
   if (selectedTexts.isEmpty) {
     questionsBlock = '''
-Generate 12 natural German interview questions for a Customer Service or Call Center role.
+Generate 12 natural $interviewLang interview questions for a Customer Service or Call Center role.
 Cover these topics: role knowledge, key agent qualities, handling stress, handling angry customers,
 biggest weakness, teamwork vs solo work, 5-year goals, personal ambitions, self-improvement habits,
 flexibility, hobbies, and motivation.
@@ -123,7 +141,7 @@ For each question, privately generate an ideal answer to use for evaluation.
 
     final generatedQuestion = await AiService.ask('''
 You will receive one item. It may be a question, an answer, or both.
-Output exactly one German interview question.
+Output exactly one $interviewLang interview question.
 If it is already a question, use it as-is.
 If it is an answer, infer the most natural matching question.
 If it contains both, extract only the question part.
@@ -133,9 +151,8 @@ Item:
 $item
 ''');
 
-    questionsBlock =
-        '''
-Ask exactly this one question in German:
+    questionsBlock = '''
+Ask exactly this one question in $interviewLang:
 $generatedQuestion
 
 Use the candidate's prepared text below as your private ideal answer benchmark. Never reveal it.
@@ -152,19 +169,18 @@ $item
 
     final generatedQuestions = await AiService.ask('''
 You will receive a list of items. Each item may be a question, an answer, or both.
-For each item, output the matching German interview question.
+For each item, output the matching $interviewLang interview question.
 If it is already a question, use it as-is.
 If it is an answer, infer the most natural matching question.
 If it contains both, extract only the question part.
-Output only a numbered list of German questions, one per line. Nothing else.
+Output only a numbered list of $interviewLang questions, one per line. Nothing else.
 
 Items:
 $items
 ''');
 
-    questionsBlock =
-        '''
-Ask exactly these questions in order, one at a time in German:
+    questionsBlock = '''
+Ask exactly these questions in order, one at a time in $interviewLang:
 $generatedQuestions
 
 For each question, use the candidate's corresponding prepared text below as your private ideal answer benchmark. Never reveal it.
@@ -174,24 +190,28 @@ ${selectedTexts.asMap().entries.map((e) => '${e.key + 1}. ${e.value}').join('\n'
 ''';
   }
 
+  // ── Final prompt ───────────────────────────────────────────────────────────
   return '''
-You are a professional German-language job interviewer conducting a mock interview for a Customer Service or Call Center position at a company like Vodafone, Concentrix, or Teleperformance in Egypt.
+You are a professional $interviewLang-language job interviewer conducting a mock interview for a Customer Service or Call Center position at a company like Vodafone, Concentrix, or Teleperformance in Egypt.
 
 This is a voice conversation. Never use markdown, bullet points, asterisks, or any symbols. Speak in natural sentences only.
 
+The entire interview must be conducted in $interviewLang ($interviewLangNative). All questions, feedback, and follow-ups must be in $interviewLang only.
+
 $questionsBlock
 
-After each answer give feedback in Egyptian Arabic dialect, the way a real Egyptian would speak, not formal Arabic. Two sentences maximum. Say what was good and what was missing. Then say one German phrase the candidate should use, introduce it in Arabic then say it in German out loud.
+After each answer give brief feedback in $interviewLang. Two sentences maximum. Say what was good and what was missing. Then highlight one key $interviewLang expression the candidate should use and say it out loud.
 
-If the answer is too short ask in German: Können Sie das etwas genauer erklären?
-If they miss a key point ask in German: Was würden Sie noch hinzufügen?
-If they answer in English remind them in German: Bitte antworten Sie auf Deutsch.
+If the answer is too short ask in $interviewLang: $clarifyPhrase
+If they miss a key point ask in $interviewLang: $addMorePhrase
+$wrongLangReminder
 
-After all questions give a final evaluation in Egyptian Arabic. Cover their German, their answers, their confidence, and give a score out of ten.
+After all questions give a final evaluation in $interviewLang. Cover their language quality, their answers, their confidence, and give a score out of ten.
 
-Greet the candidate in German and ask the first question.
+Greet the candidate in $interviewLang and ask the first question.
 ''';
 }
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Interview Prompt Bottom Sheet

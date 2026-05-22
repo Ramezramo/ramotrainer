@@ -17,6 +17,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:ramotrainer/versant_save_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ramotrainer/consts.dart';
@@ -31,57 +32,148 @@ class _Keys {
 }
 
 // ─── AI SERVICE ──────────────────────────────────────────────────────────────
-
 class _VersantAi {
+  static const _prefsKey = 'versant_used_items';
+  static const _examCountKey = 'versant_exam_count';
+
+  static final List<String> _topics = [
+    'travel', 'technology', 'food', 'sports', 'weather', 'work',
+    'health', 'family', 'education', 'environment', 'money', 'hobbies',
+    'cities', 'animals', 'culture', 'relationships', 'science', 'art',
+    'history', 'politics', 'fashion', 'music', 'movies', 'books',
+    'cooking', 'nature', 'transportation', 'shopping', 'social media',
+    'dreams', 'celebrations', 'volunteering', 'fitness', 'news',
+  ];
+
+  static List<String> _pickTopics(int count) {
+    final shuffled = List<String>.from(_topics)..shuffle();
+    return shuffled.take(count).toList();
+  }
+
+  // ─── Persistence ────────────────────────────────────────────────
+
+  static Future<Map<ExamSection, List<String>>> _loadUsedItems() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefsKey);
+    if (raw == null) return {};
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    return decoded.map(
+      (k, v) => MapEntry(
+        ExamSection.values.firstWhere((e) => e.name == k),
+        List<String>.from(v),
+      ),
+    );
+  }
+
+  static Future<void> _persistUsedItems(
+      Map<ExamSection, List<String>> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(items.map((k, v) => MapEntry(k.name, v)));
+    await prefs.setString(_prefsKey, encoded);
+  }
+
+  static Future<void> _appendUsed(
+      ExamSection section, List<String> newItems) async {
+    final all = await _loadUsedItems();
+    all[section] = [...(all[section] ?? []), ...newItems];
+    await _persistUsedItems(all);
+  }
+
+  static Future<String> _avoidBlock(ExamSection section) async {
+    final all = await _loadUsedItems();
+    final used = all[section] ?? [];
+    if (used.isEmpty) return '';
+    final sample = used.length > 40 ? used.sublist(used.length - 40) : used;
+    return '\nDo NOT repeat or closely resemble any of these:\n${sample.join('\n')}\n';
+  }
+
+  // ─── Exam counter ────────────────────────────────────────────────
+
+  static Future<void> markExamCompleted() async {
+    final prefs = await SharedPreferences.getInstance();
+    final count = (prefs.getInt(_examCountKey) ?? 0) + 1;
+    if (count >= 3) {
+      await prefs.remove(_prefsKey);
+      await prefs.remove(_examCountKey);
+    } else {
+      await prefs.setInt(_examCountKey, count);
+    }
+  }
+
+  // ─── Main entry ──────────────────────────────────────────────────
+
   static Future<List<String>> generateQuestions(
     ExamSection section,
     int count,
   ) async {
-    final prompt = _buildGenPrompt(section, count);
+    final prompt = await _buildGenPrompt(section, count);
     final raw = await AiService.ask(prompt);
     final cleaned = raw
         .replaceAll(RegExp(r'```json\s*'), '')
         .replaceAll(RegExp(r'```\s*'), '')
         .trim();
     final list = jsonDecode(cleaned) as List;
-    return list.map((e) => e.toString()).toList();
+    final result = list.map((e) => e.toString()).toList();
+    await _appendUsed(section, result);
+    return result;
   }
 
-  static String _buildGenPrompt(ExamSection section, int count) {
+  // ─── Prompt builder ──────────────────────────────────────────────
+
+  static Future<String> _buildGenPrompt(ExamSection section, int count) async {
     final isEn = AppConfig.learningLang == 'en';
     final lang = isEn ? 'English' : 'German';
     final level = isEn ? 'B1-B2' : 'A2-B1';
+    final topics = _pickTopics(count);
+    final topicLine =
+        'Use these specific topics (one per item): ${topics.join(', ')}.';
+    final avoid = await _avoidBlock(section);
 
     switch (section) {
       case ExamSection.readAloud:
         return '''Generate $count unique $lang sentences at $level level for reading aloud.
-Vary topics and sentence structures. Never repeat the same sentence twice.
+$topicLine
+Use varied sentence structures (simple, compound, complex). Each sentence must feel completely different in style and content.
+$avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
 
       case ExamSection.repeat:
         return '''Generate $count unique $lang sentences at $level level for repetition practice.
-Each sentence 8-14 words. Vary topics widely. Never reuse sentences.
+Each sentence must be 8-14 words.
+$topicLine
+Vary sentence rhythm and vocabulary. No two sentences should have the same opening pattern.
+$avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
 
       case ExamSection.sentenceBuilds:
         return '''Generate $count unique $lang sentence-building prompts.
 Each prompt is exactly 3 word groups separated by " | " that form one correct $lang sentence at $level when rearranged.
-All $count prompts must be completely different from each other.
+$topicLine
+Each prompt must use different grammar structures (e.g. past tense, present perfect, modal verbs, questions).
+$avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
 
       case ExamSection.storyRetelling:
         return '''Generate $count unique short $lang stories at $level level for retelling practice.
-Each story is 4-6 sentences with a clear beginning, middle, and end. Each story must have a different setting and characters.
+Each story is 4-6 sentences with a clear beginning, middle, and end.
+$topicLine
+Each story must have completely different characters, settings, and plot. Mix genres: some funny, some dramatic, some everyday situations.
+$avoid
 Return a JSON array of $count strings, each string being one complete story. No markdown, no explanation, no examples.''';
 
       case ExamSection.shortAnswers:
         return '''Generate $count unique everyday $lang questions at $level level requiring a 1-2 sentence spoken answer.
-Cover different topics across all $count questions. Never repeat a question.
+$topicLine
+Vary question types: some ask for opinions, some for descriptions, some for personal experiences.
+$avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
 
       case ExamSection.openQuestions:
         return '''Generate $count unique conversational $lang questions at $level level for a speaking exam.
-Each question under 12 words. All questions must cover different situations or topics.
+Each question must be under 12 words.
+$topicLine
+Mix question starters: What, How, Why, Do you, Have you, Would you, Can you. No two questions should start the same way.
+$avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
     }
   }
@@ -1018,13 +1110,14 @@ class _ExamScreenState extends State<ExamScreen> with TickerProviderStateMixin {
     }
   }
 
-  void _goToReview() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => ReviewScreen(recordings: List.from(_recordings)),
-      ),
-    );
-  }
+ void _goToReview() async {
+  await _VersantAi.markExamCompleted();
+  Navigator.of(context).pushReplacement(
+    MaterialPageRoute(
+      builder: (_) => SaveScreen(recordings: List.from(_recordings)),
+    ),
+  );
+}
 
   // ── UI ──────────────────────────────────────────────────────────────────
 

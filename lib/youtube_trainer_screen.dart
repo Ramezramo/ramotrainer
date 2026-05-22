@@ -2263,8 +2263,8 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _WordTranslationSheet(
-        word: word,
+      builder: (_) => WordTranslationSheet(
+        initialWord: word,
         subtitle: fullSubtitle,
         prevSubtitle: prevSubtitle,
         nextSubtitle: nextSubtitle,
@@ -2742,15 +2742,17 @@ class _TappableSubtitleText extends StatelessWidget {
   }
 }
 
-class _WordTranslationSheet extends StatefulWidget {
-  const _WordTranslationSheet({
-    required this.word,
+class WordTranslationSheet extends StatefulWidget {
+  const WordTranslationSheet({
+    super.key,
+    required this.initialWord,
     required this.subtitle,
     required this.onSaveToDictionary,
-    this.prevSubtitle, // ← sentence before
-    this.nextSubtitle, // ← sentence after
+    this.prevSubtitle,
+    this.nextSubtitle,
   });
-  final String word;
+ 
+  final String initialWord;
   final String subtitle;
   final String? prevSubtitle;
   final String? nextSubtitle;
@@ -2758,96 +2760,174 @@ class _WordTranslationSheet extends StatefulWidget {
     String word,
     String googleTranslation,
     String? aiTranslation,
-  )
-  onSaveToDictionary;
-
+  ) onSaveToDictionary;
+ 
   @override
-  State<_WordTranslationSheet> createState() => _WordTranslationSheetState();
+  State<WordTranslationSheet> createState() => _WordTranslationSheetState();
 }
-
-class _WordTranslationSheetState extends State<_WordTranslationSheet> {
+ 
+class _WordTranslationSheetState extends State<WordTranslationSheet> {
+  late String _selectedPhrase;
   String? _googleTranslation;
-  String? _aiTranslation;
-  bool _loadingGoogle = true;
+  List<String> _aiMeanings = [];
+  int _aiActiveMeaning = 0;
+  bool _loadingGoogle = false;
   bool _loadingAi = false;
+  bool _aiShown = false;
   bool _saved = false;
-
+ 
+  // Tracks which token is highlighted (single-word tap)
+  String? _highlightedToken;
+ 
   @override
   void initState() {
     super.initState();
+    _selectedPhrase = widget.initialWord;
     _fetchGoogle();
   }
-
+ 
+  // ── Fetch ──────────────────────────────────────────────────────────────────
+ 
   Future<void> _fetchGoogle() async {
-    final result = await GoogleTranslateService.translate(widget.word);
+    if (_selectedPhrase.isEmpty) return;
+    setState(() {
+      _loadingGoogle = true;
+      _googleTranslation = null;
+      _aiMeanings = [];
+      _aiShown = false;
+      _saved = false;
+    });
+ 
+    final result = await GoogleTranslateService.translate(_selectedPhrase);
     if (!mounted) return;
     setState(() {
       _googleTranslation = result;
       _loadingGoogle = false;
     });
+ 
     await TranslationHistoryService.save(
       SubtitleHistory(
-        word: widget.word,
+        word: _selectedPhrase,
         subtitle: widget.subtitle,
         googleTranslation: result,
         timestamp: DateTime.now(),
       ),
     );
   }
-
+ 
   Future<void> _fetchAi() async {
     setState(() => _loadingAi = true);
     try {
-      // Build a rich context prompt with surrounding sentences
       final buffer = StringBuffer();
-      buffer.writeln('Explain the word "${widget.word}" in Arabic.');
+      buffer.writeln('أجب بالعربية فقط. كن موجزاً جداً.');
       buffer.writeln('');
-      buffer.writeln('Context (3 sentences from a video subtitle):');
+      buffer.writeln('السياق (من ترجمة فيديو):');
       if (widget.prevSubtitle != null && widget.prevSubtitle!.isNotEmpty) {
-        buffer.writeln('Before: "${widget.prevSubtitle}"');
+        buffer.writeln('قبلها: "${widget.prevSubtitle}"');
       }
-      buffer.writeln('Current: "${widget.subtitle}"');
+      buffer.writeln('الجملة: "${widget.subtitle}"');
       if (widget.nextSubtitle != null && widget.nextSubtitle!.isNotEmpty) {
-        buffer.writeln('After: "${widget.nextSubtitle}"');
+        buffer.writeln('بعدها: "${widget.nextSubtitle}"');
       }
       buffer.writeln('');
       buffer.writeln(
-        'Give a clear explanation in Arabic in exactly 4 lines:\n'
-        '1. What the word means in this context\n'
-        '2. Why it is used here\n'
-        '3. Any grammar or usage note\n'
-        '4. A simple Arabic example sentence using it',
+        'للكلمة أو العبارة "$_selectedPhrase":\n'
+        '1. اذكر ما يصل إلى 3 معاني مختلفة، كل معنى في سطر يبدأ بـ MEANING:\n'
+        '2. سطر واحد يبدأ بـ ACTIVE: يحتوي فقط على رقم المعنى المناسب للجملة (1 أو 2 أو 3).\n'
+        'لا تضف أي شيء آخر.',
       );
-
+ 
       final result = await AiService.ask(buffer.toString());
       if (!mounted) return;
-      setState(() => _aiTranslation = result);
+ 
+      final lines = result.split('\n');
+      final meanings = <String>[];
+      int active = 0;
+      for (final line in lines) {
+        final trimmed = line.trim();
+        if (trimmed.startsWith('MEANING:')) {
+          meanings.add(trimmed.replaceFirst('MEANING:', '').trim());
+        } else if (trimmed.startsWith('ACTIVE:')) {
+          final n = int.tryParse(trimmed.replaceFirst('ACTIVE:', '').trim());
+          if (n != null) active = (n - 1).clamp(0, 2);
+        }
+      }
+ 
+      setState(() {
+        _aiMeanings = meanings;
+        _aiActiveMeaning = active;
+        _aiShown = true;
+      });
+ 
       await TranslationHistoryService.updateAiTranslation(
-        widget.word,
+        _selectedPhrase,
         widget.subtitle,
-        result,
+        meanings.join(' | '),
       );
     } catch (_) {
-      if (mounted) setState(() => _aiTranslation = 'AI translation failed.');
+      if (mounted) {
+        setState(() {
+          _aiMeanings = ['فشل تحميل شرح الذكاء الاصطناعي.'];
+          _aiShown = true;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loadingAi = false);
     }
   }
-
+ 
   Future<void> _save() async {
     await widget.onSaveToDictionary(
-      widget.word,
+      _selectedPhrase,
       _googleTranslation ?? '',
-      _aiTranslation,
+      _aiMeanings.isEmpty ? null : _aiMeanings.join(' | '),
     );
     if (mounted) setState(() => _saved = true);
   }
-
+ 
+  // ── Selection helpers ──────────────────────────────────────────────────────
+ 
+  void _onTokenTapped(String token) {
+    final clean = token.replaceAll(RegExp(r"[^a-zA-Z'\-]"), '').trim();
+    if (clean.isEmpty) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _selectedPhrase = clean;
+      _highlightedToken = clean;
+    });
+    _fetchGoogle();
+  }
+ 
+  void _onPhraseSelected(String phrase) {
+    final clean = phrase.trim();
+    if (clean.isEmpty || clean == _selectedPhrase) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _selectedPhrase = clean;
+      _highlightedToken = null;
+    });
+    _fetchGoogle();
+  }
+ 
+  void _clearSelection() {
+    setState(() {
+      _selectedPhrase = widget.initialWord;
+      _highlightedToken = widget.initialWord;
+      _googleTranslation = null;
+      _aiMeanings = [];
+      _aiShown = false;
+      _saved = false;
+    });
+    _fetchGoogle();
+  }
+ 
+  // ── Build ──────────────────────────────────────────────────────────────────
+ 
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
-
+ 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Container(
@@ -2862,7 +2942,7 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Drag handle ───────────────────────────────────────
+              // ── Drag handle ─────────────────────────────────────
               Center(
                 child: Container(
                   width: 40,
@@ -2874,16 +2954,16 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
                 ),
               ),
               const SizedBox(height: 16),
-
-              // ── Word + action buttons ─────────────────────────────
+ 
+              // ── Selected phrase + actions ────────────────────────
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Text(
-                      widget.word,
+                      _selectedPhrase,
                       style: const TextStyle(
-                        fontSize: 24,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                         color: AppTokens.textPrimary,
                         letterSpacing: -0.3,
@@ -2894,9 +2974,7 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
                   if (_saved)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
+                          horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: AppTokens.teal.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(10),
@@ -2904,11 +2982,8 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.check_rounded,
-                            size: 14,
-                            color: AppTokens.teal,
-                          ),
+                          Icon(Icons.check_rounded,
+                              size: 14, color: AppTokens.teal),
                           SizedBox(width: 4),
                           Text(
                             'Saved',
@@ -2923,28 +2998,33 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
                     )
                   else
                     IconButton(
-                      icon: const Icon(
-                        Icons.menu_book_rounded,
-                        size: 22,
-                        color: AppTokens.gold,
-                      ),
+                      icon: const Icon(Icons.menu_book_rounded,
+                          size: 22, color: AppTokens.gold),
                       tooltip: 'Save to Dictionary',
                       onPressed: _loadingGoogle ? null : _save,
                     ),
                   IconButton(
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 20,
-                      color: AppTokens.textSecondary,
-                    ),
+                    icon: Icon(Icons.close_rounded,
+                        size: 20, color: AppTokens.textSecondary),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
-
+ 
+              const SizedBox(height: 4),
+ 
+              // ── Hint ────────────────────────────────────────────
+              Text(
+                'Tap a word or drag to select a phrase',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppTokens.textMuted.withOpacity(0.6),
+                ),
+              ),
+ 
               const SizedBox(height: 10),
-
-              // ── Context box: prev + current (highlighted) + next ──
+ 
+              // ── Selectable context box ───────────────────────────
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
@@ -2956,88 +3036,78 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Previous sentence (dimmed)
+                    // Previous sentence
                     if (widget.prevSubtitle != null &&
                         widget.prevSubtitle!.isNotEmpty) ...[
-                      Text(
-                        widget.prevSubtitle!,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppTokens.textMuted.withOpacity(0.6),
-                          height: 1.5,
-                          fontStyle: FontStyle.italic,
-                        ),
+                      _SelectableSentence(
+                        text: widget.prevSubtitle!,
+                        dimmed: true,
+                        highlightedToken: _highlightedToken,
+                        onTokenTap: _onTokenTapped,
+                        onPhraseSelected: _onPhraseSelected,
                       ),
                       const SizedBox(height: 6),
                     ],
-                    // Current sentence (highlighted)
+ 
+                    // Current sentence (highlighted container)
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
+                          horizontal: 10, vertical: 7),
                       decoration: BoxDecoration(
                         color: AppTokens.teal.withOpacity(0.08),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: AppTokens.teal.withOpacity(0.3),
-                        ),
+                            color: AppTokens.teal.withOpacity(0.3)),
                       ),
-                      child: Text(
-                        widget.subtitle,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: AppTokens.textPrimary,
-                          height: 1.55,
-                          fontStyle: FontStyle.italic,
-                          fontWeight: FontWeight.w500,
-                        ),
+                      child: _SelectableSentence(
+                        text: widget.subtitle,
+                        dimmed: false,
+                        highlightedToken: _highlightedToken,
+                        onTokenTap: _onTokenTapped,
+                        onPhraseSelected: _onPhraseSelected,
                       ),
                     ),
-                    // Next sentence (dimmed)
+ 
+                    // Next sentence
                     if (widget.nextSubtitle != null &&
                         widget.nextSubtitle!.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      Text(
-                        widget.nextSubtitle!,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppTokens.textMuted.withOpacity(0.6),
-                          height: 1.5,
-                          fontStyle: FontStyle.italic,
-                        ),
+                      _SelectableSentence(
+                        text: widget.nextSubtitle!,
+                        dimmed: true,
+                        highlightedToken: _highlightedToken,
+                        onTokenTap: _onTokenTapped,
+                        onPhraseSelected: _onPhraseSelected,
                       ),
                     ],
                   ],
                 ),
               ),
-
+ 
               const SizedBox(height: 16),
-
-              // ── Google Translate ──────────────────────────────────
+ 
+              // ── Google Translate ─────────────────────────────────
               _TranslationBlock(
                 label: '🌐  Google Translate',
                 translation: _googleTranslation,
                 loading: _loadingGoogle,
                 color: AppTokens.blue,
               ),
-
+ 
               const SizedBox(height: 12),
-
-              // ── AI explanation ────────────────────────────────────
-              if (_aiTranslation != null)
-                _TranslationBlock(
-                  label: '✦  AI Explanation',
-                  translation: _aiTranslation,
-                  loading: _loadingAi,
-                  color: AppTokens.teal,
+ 
+              // ── AI Explanation ───────────────────────────────────
+              if (_aiShown && _aiMeanings.isNotEmpty)
+                _AiMeaningsBlock(
+                  meanings: _aiMeanings,
+                  activeMeaning: _aiActiveMeaning,
                 )
               else
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: _loadingAi ? null : _fetchAi,
+                    onPressed: _loadingAi || _loadingGoogle ? null : _fetchAi,
                     icon: _loadingAi
                         ? const SizedBox(
                             width: 15,
@@ -3057,7 +3127,8 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       foregroundColor: AppTokens.teal,
-                      side: BorderSide(color: AppTokens.teal.withOpacity(0.45)),
+                      side:
+                          BorderSide(color: AppTokens.teal.withOpacity(0.45)),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -3071,7 +3142,117 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
     );
   }
 }
-
+ 
+// ─────────────────────────────────────────────────────────────────────────────
+// Selectable sentence — tap a token or drag to select a phrase
+// ─────────────────────────────────────────────────────────────────────────────
+ 
+class _SelectableSentence extends StatelessWidget {
+  const _SelectableSentence({
+    required this.text,
+    required this.dimmed,
+    required this.highlightedToken,
+    required this.onTokenTap,
+    required this.onPhraseSelected,
+  });
+ 
+  final String text;
+  final bool dimmed;
+  final String? highlightedToken;
+  final void Function(String token) onTokenTap;
+  final void Function(String phrase) onPhraseSelected;
+ 
+  @override
+  Widget build(BuildContext context) {
+    return SelectableText.rich(
+      TextSpan(
+        children: _buildSpans(context),
+      ),
+      onSelectionChanged: (selection, cause) {
+        if (selection.isCollapsed) return;
+        final start = selection.start.clamp(0, text.length);
+        final end = selection.end.clamp(0, text.length);
+        if (start >= end) return;
+        final phrase = text.substring(start, end).trim();
+        if (phrase.split(' ').length > 1) {
+          onPhraseSelected(phrase);
+        }
+      },
+      style: TextStyle(
+        fontSize: dimmed ? 13 : 14,
+        color: dimmed
+            ? AppTokens.textMuted.withOpacity(0.6)
+            : AppTokens.textPrimary,
+        height: 1.55,
+        fontStyle: FontStyle.italic,
+        fontWeight: dimmed ? FontWeight.normal : FontWeight.w500,
+      ),
+    );
+  }
+ 
+  List<InlineSpan> _buildSpans(BuildContext context) {
+    final spans = <InlineSpan>[];
+    final tokens = text.split(RegExp(r'(?<=\s)|(?=\s)'));
+ 
+    for (final token in tokens) {
+      if (token.trim().isEmpty) {
+        spans.add(const TextSpan(text: ' '));
+        continue;
+      }
+ 
+      final clean = token.replaceAll(RegExp(r"[^a-zA-Z'\-]"), '');
+      final isHighlighted =
+          highlightedToken != null &&
+          clean.toLowerCase() == highlightedToken!.toLowerCase();
+ 
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: GestureDetector(
+            onTap: () => onTokenTap(token),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+              decoration: isHighlighted
+                  ? BoxDecoration(
+                      color: AppTokens.teal.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                          color: AppTokens.teal.withOpacity(0.6),
+                          width: 1.2),
+                    )
+                  : null,
+              child: Text(
+                token,
+                style: TextStyle(
+                  fontSize: dimmed ? 13 : 14,
+                  color: isHighlighted
+                      ? AppTokens.teal
+                      : dimmed
+                          ? AppTokens.textMuted.withOpacity(0.6)
+                          : AppTokens.textPrimary,
+                  height: 1.55,
+                  fontStyle: FontStyle.italic,
+                  fontWeight: isHighlighted
+                      ? FontWeight.w700
+                      : dimmed
+                          ? FontWeight.normal
+                          : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return spans;
+  }
+}
+ 
+// ─────────────────────────────────────────────────────────────────────────────
+// Google translation block
+// ─────────────────────────────────────────────────────────────────────────────
+ 
 class _TranslationBlock extends StatelessWidget {
   const _TranslationBlock({
     required this.label,
@@ -3079,11 +3260,12 @@ class _TranslationBlock extends StatelessWidget {
     required this.loading,
     required this.color,
   });
+ 
   final String label;
   final String? translation;
   final bool loading;
   final Color color;
-
+ 
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -3112,9 +3294,7 @@ class _TranslationBlock extends StatelessWidget {
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: color,
-                    ),
+                        strokeWidth: 2, color: color),
                   ),
                 )
               : Directionality(
@@ -3134,6 +3314,121 @@ class _TranslationBlock extends StatelessWidget {
     );
   }
 }
+ 
+// ─────────────────────────────────────────────────────────────────────────────
+// AI meanings block — chips with active highlight
+// ─────────────────────────────────────────────────────────────────────────────
+ 
+class _AiMeaningsBlock extends StatelessWidget {
+  const _AiMeaningsBlock({
+    required this.meanings,
+    required this.activeMeaning,
+  });
+ 
+  final List<String> meanings;
+  final int activeMeaning;
+ 
+  @override
+  Widget build(BuildContext context) {
+    final arabicNumerals = ['١', '٢', '٣'];
+ 
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTokens.teal.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTokens.teal.withOpacity(0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '✦  AI Explanation',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppTokens.teal,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ...List.generate(meanings.length, (i) {
+            final isActive = i == activeMeaning;
+            return Padding(
+              padding: EdgeInsets.only(
+                  bottom: i < meanings.length - 1 ? 8 : 0),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: isActive
+                      ? AppTokens.teal.withOpacity(0.12)
+                      : AppTokens.bgDeep,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isActive
+                        ? AppTokens.teal
+                        : AppTokens.border,
+                    width: isActive ? 1.5 : 0.5,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    // Number bubble
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isActive
+                            ? AppTokens.teal
+                            : AppTokens.border.withOpacity(0.3),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        arabicNumerals[i],
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isActive
+                              ? Colors.white
+                              : AppTokens.textSecondary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    // Meaning text
+                    Expanded(
+                      child: Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: Text(
+                          meanings[i],
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.5,
+                            color: isActive
+                                ? AppTokens.teal
+                                : AppTokens.textSecondary,
+                            fontWeight: isActive
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+} 
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Translation History Screen
