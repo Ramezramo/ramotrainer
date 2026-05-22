@@ -1558,12 +1558,10 @@ class _ExamScreenState extends State<ExamScreen> with TickerProviderStateMixin {
           ),
           TextButton(
             onPressed: () async {
+              Navigator.pop(context);
               await _stopRecording();
               if (!mounted) return;
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const HomeScreen()),
-                (_) => false,
-              );
+              Navigator.pop(context);
             },
             child: Text('Exit', style: TextStyle(color: AppTokens.danger)),
           ),
