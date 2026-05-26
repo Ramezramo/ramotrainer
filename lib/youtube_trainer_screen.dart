@@ -214,7 +214,8 @@ class SrtParser {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class TranslationHistoryService {
-  static String get _kKey => 'subtitle_translation_history_${AppConfig.learningLang}';
+  static String get _kKey =>
+      'subtitle_translation_history_${AppConfig.learningLang}';
 
   static Future<List<SubtitleHistory>> load() async {
     await AppConfig.loadLearningLang(); // ensure lang is loaded
@@ -970,7 +971,7 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                   File(item.srtPath!).existsSync())
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(
-                                    maxWidth: 120,
+                                    maxWidth: 100,
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -1024,15 +1025,15 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                       size: 11,
                                       color: AppTokens.accent,
                                     ),
-                                    SizedBox(width: 3),
-                                    Text(
-                                      'Resume',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppTokens.accent,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
+                                    // SizedBox(width: 3),
+                                    // Text(
+                                    //   'Resume',
+                                    //   style: TextStyle(
+                                    //     fontSize: 11,
+                                    //     color: AppTokens.accent,
+                                    //     fontWeight: FontWeight.w600,
+                                    //   ),
+                                    // ),
                                   ],
                                 ),
                               ),
@@ -1347,7 +1348,6 @@ class _SheetSyncBtn extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // _VideoPlayerScreenState
 // ─────────────────────────────────────────────────────────────────────────────
-
 class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   Player? _player;
   VideoController? _videoController;
@@ -1358,6 +1358,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   int _currentSubIndex = -1;
 
   bool _showControls = false;
+  bool _showSeekBar = false; // ← جديد
 
   Timer? _hideTimer;
   Timer? _saveTimer;
@@ -1396,6 +1397,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     setState(() {
       _isFullscreen = true;
       _showControls = false;
+      _showSeekBar = false; // ← أخفِ عند الدخول للشاشة الكاملة
     });
     await SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,
@@ -1430,7 +1432,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     } else {
       _tapTimer = Timer(const Duration(milliseconds: 280), () {
         _tapTimer = null;
-        _togglePlayPause(); // same in both normal and fullscreen
+        _togglePlayPause();
       });
     }
   }
@@ -1439,14 +1441,16 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
 
   Future<void> _loadOffset() async {
     final prefs = await SharedPreferences.getInstance();
-    final key = 'subtitle_offset_${AppConfig.learningLang}_${widget.videoPath ?? widget.videoUrl}';
+    final key =
+        'subtitle_offset_${AppConfig.learningLang}_${widget.videoPath ?? widget.videoUrl}';
     final saved = prefs.getInt(key);
     if (saved != null && mounted) setState(() => _subtitleOffsetMs = saved);
   }
 
   Future<void> _saveOffset() async {
     final prefs = await SharedPreferences.getInstance();
-    final key = 'subtitle_offset_${AppConfig.learningLang}_${widget.videoPath ?? widget.videoUrl}';
+    final key =
+        'subtitle_offset_${AppConfig.learningLang}_${widget.videoPath ?? widget.videoUrl}';
     await prefs.setInt(key, _subtitleOffsetMs);
   }
 
@@ -1470,7 +1474,10 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     _posSub = player.stream.position.listen((pos) {
       if (!mounted) return;
       _position = pos;
-      if (_isPlaying) _pinnedSubIndex = -1;
+      if (_isPlaying) {
+        _pinnedSubIndex = -1;
+        if (_showSeekBar) setState(() => _showSeekBar = false); // ← جديد
+      }
       final idx = _currentSubtitleIndex(pos);
       if (idx != _currentSubIndex) {
         setState(() => _currentSubIndex = idx);
@@ -1564,16 +1571,11 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   }
 
   void _autoScrollToSubtitle(int idx) {
-    if (idx < 0 || !_subtitleScrollCtrl.hasClients) return;
-    final target =
-        (idx * _itemHeight) -
-        (_subtitleScrollCtrl.position.viewportDimension / 2) +
-        (_itemHeight / 2);
-    _subtitleScrollCtrl.animateTo(
-      target.clamp(0.0, _subtitleScrollCtrl.position.maxScrollExtent),
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
-    );
+    if (!_subtitleScrollCtrl.hasClients) return;
+    // ارجع للأعلى فقط عند بداية صفحة جديدة
+    if (idx % 10 == 0) {
+      _subtitleScrollCtrl.jumpTo(0);
+    }
   }
 
   void _togglePlayPause() {
@@ -1653,6 +1655,145 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
 
+  // ── Seek Bar Widget ────────────────────────────────────────────────────────
+
+  Widget _buildSeekBar() {
+    return AnimatedOpacity(
+      opacity: _showSeekBar ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 200),
+      child: IgnorePointer(
+        ignoring: !_showSeekBar,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.55),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withOpacity(0.12)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 2.5,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 7,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 14,
+                  ),
+                  activeTrackColor: AppTokens.accent,
+                  inactiveTrackColor: Colors.white24,
+                  thumbColor: Colors.white,
+                  overlayColor: Colors.white24,
+                ),
+                child: Slider(
+                  value: _duration.inMilliseconds > 0
+                      ? (_position.inMilliseconds / _duration.inMilliseconds)
+                            .clamp(0.0, 1.0)
+                      : 0.0,
+                  onChangeStart: (_) {
+                    // إلغاء tapTimer عند بدء السحب لتفادي تفعيل play/pause
+                    _tapTimer?.cancel();
+                    _tapTimer = null;
+                  },
+                  onChanged: (v) {
+                    if (_player == null) return;
+                    _player!.seek(
+                      Duration(
+                        milliseconds: (v * _duration.inMilliseconds).round(),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _formatDuration(_position),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                    Text(
+                      _formatDuration(_duration),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Seek Bar Toggle Button ─────────────────────────────────────────────────
+
+  Widget _buildSeekBarButton() {
+    return Positioned(
+      top: 4,
+      // نضعه بين زر التاريخ وزر الإعدادات
+      right: 90,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          _tapTimer?.cancel();
+          _tapTimer = null;
+          setState(() => _showSeekBar = !_showSeekBar);
+        },
+        child: Container(
+          width: 36,
+          height: 36,
+
+
+
+// IconButton(
+//                         icon: const Icon(Icons.history_rounded, size: 20),
+//                         color: AppTokens.textSecondary,
+//                         tooltip: 'Translation History',
+//                         onPressed: () => Navigator.push(
+//                           context,
+//                           MaterialPageRoute(
+//                             builder: (_) => const _TranslationHistoryScreen(),
+//                           ),
+//                         ),
+//                       ),
+
+
+
+          decoration: BoxDecoration(
+            color: AppTokens.textSecondary,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: _showSeekBar
+                  ? AppTokens.accent.withOpacity(0.6)
+                  : Colors.white.withOpacity(0.15),
+            ),
+          ),
+          child: Icon(
+            _showSeekBar
+                ? Icons.linear_scale_rounded
+                : Icons.linear_scale_rounded,
+            color: _showSeekBar ? AppTokens.accent : Colors.white,
+            size: 18,
+          ),
+        ),
+      ),
+    );
+  }
+
   // ── Sync bottom sheet ──────────────────────────────────────────────────────
 
   Future<void> _showSyncSheet() async {
@@ -1663,7 +1804,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          // Helpers that update both the sheet and the parent state
           void adjust(int ms) {
             setState(() => _subtitleOffsetMs += ms);
             setSheetState(() {});
@@ -1694,7 +1834,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // ── Drag handle ─────────────────────────────────────
                 Center(
                   child: Container(
                     width: 40,
@@ -1706,8 +1845,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-
-                // ── Header row ──────────────────────────────────────
                 Row(
                   children: [
                     Container(
@@ -1755,10 +1892,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 24),
-
-                // ── Big offset display (tap = reset, long = presets) ─
                 Center(
                   child: GestureDetector(
                     onTap: reset,
@@ -1815,10 +1949,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 24),
-
-                // ── Adjustment buttons ───────────────────────────────
                 Row(
                   children: [
                     _SheetSyncBtn(
@@ -1846,10 +1977,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 12),
-
-                // ── Presets button ───────────────────────────────────
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
@@ -1882,128 +2010,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
 
   // ── Controls overlay (fullscreen only) ────────────────────────────────────
   Widget _buildControlsOverlay() => const SizedBox.shrink();
-  // Widget _buildControlsOverlay() {
-  //   if (!_isFullscreen) return const SizedBox.shrink();
-
-  //   return AnimatedOpacity(
-  //     opacity: _showControls ? 1.0 : 0.0,
-  //     duration: const Duration(milliseconds: 250),
-  //     child: IgnorePointer(
-  //       ignoring: !_showControls,
-  //       child: Container(
-  //         decoration: const BoxDecoration(
-  //           gradient: LinearGradient(
-  //             begin: Alignment.topCenter,
-  //             end: Alignment.bottomCenter,
-  //             colors: [
-  //               Colors.black54,
-  //               Colors.transparent,
-  //               Colors.transparent,
-  //               Colors.black54,
-  //             ],
-  //             stops: [0.0, 0.25, 0.75, 1.0],
-  //           ),
-  //         ),
-  //         child: Column(
-  //           children: [
-  //             // ── Top: back + exit fullscreen ────────────────────────
-  //             Padding(
-  //               padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-  //               child: Row(
-  //                 children: [
-  //                   IconButton(
-  //                     icon: const Icon(Icons.arrow_back_rounded,
-  //                         color: Colors.white, size: 22),
-  //                     onPressed: _exitFullscreen,
-  //                   ),
-  //                   const Spacer(),
-  //                   IconButton(
-  //                     icon: const Icon(Icons.fullscreen_exit_rounded,
-  //                         color: Colors.white, size: 26),
-  //                     tooltip: 'Exit fullscreen',
-  //                     onPressed: _exitFullscreen,
-  //                   ),
-  //                 ],
-  //               ),
-  //             ),
-
-  //             // ── Centre: play/pause ──────────────────────────────────
-  //             Expanded(
-  //               child: Center(
-  //                 child: GestureDetector(
-  //                   onTap: _togglePlayPause,
-  //                   child: Container(
-  //                     width: 56,
-  //                     height: 56,
-  //                     decoration: BoxDecoration(
-  //                       color: Colors.black.withOpacity(0.45),
-  //                       shape: BoxShape.circle,
-  //                     ),
-  //                     child: Icon(
-  //                       _isPlaying
-  //                           ? Icons.pause_rounded
-  //                           : Icons.play_arrow_rounded,
-  //                       color: Colors.white,
-  //                       size: 34,
-  //                     ),
-  //                   ),
-  //                 ),
-  //               ),
-  //             ),
-
-  //             // ── Bottom: seek bar + timestamps ───────────────────────
-  //             Padding(
-  //               padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-  //               child: Column(
-  //                 mainAxisSize: MainAxisSize.min,
-  //                 children: [
-  //                   SliderTheme(
-  //                     data: SliderTheme.of(context).copyWith(
-  //                       trackHeight: 2.5,
-  //                       thumbShape: const RoundSliderThumbShape(
-  //                           enabledThumbRadius: 7),
-  //                       overlayShape: const RoundSliderOverlayShape(
-  //                           overlayRadius: 14),
-  //                       activeTrackColor: AppTokens.accent,
-  //                       inactiveTrackColor: Colors.white24,
-  //                       thumbColor: Colors.white,
-  //                       overlayColor: Colors.white24,
-  //                     ),
-  //                     child: Slider(
-  //                       value: _duration.inMilliseconds > 0
-  //                           ? (_position.inMilliseconds /
-  //                                   _duration.inMilliseconds)
-  //                               .clamp(0.0, 1.0)
-  //                           : 0.0,
-  //                       onChanged: (v) {
-  //                         if (_player == null) return;
-  //                         _player!.seek(Duration(
-  //                             milliseconds:
-  //                                 (v * _duration.inMilliseconds).round()));
-  //                         _resetHideTimer();
-  //                       },
-  //                     ),
-  //                   ),
-  //                   Row(
-  //                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-  //                     children: [
-  //                       Text(_formatDuration(_position),
-  //                           style: const TextStyle(
-  //                               color: Colors.white70, fontSize: 11)),
-  //                       Text(_formatDuration(_duration),
-  //                           style: const TextStyle(
-  //                               color: Colors.white70, fontSize: 11)),
-  //                     ],
-  //                   ),
-  //                 ],
-  //               ),
-  //             ),
-  //           ],
-  //         ),
-  //       ),
-  //     ),
-  //   );
-  // }
 
   // ── Fullscreen view ────────────────────────────────────────────────────────
 
@@ -2012,7 +2018,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          // 1. Video
           Positioned.fill(
             child: _initialized && _videoController != null
                 ? Video(
@@ -2024,8 +2029,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                     child: CircularProgressIndicator(color: AppTokens.accent),
                   ),
           ),
-
-          // 2. Controls overlay + video tap handler
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -2033,8 +2036,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
               child: _buildControlsOverlay(),
             ),
           ),
-
-          // 3. Subtitles — above tap layer so word taps work
           if (_showSubtitles)
             Positioned(
               left: 0,
@@ -2130,10 +2131,19 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                       ),
                     ),
 
-                  // Settings button — top-right
+                  // ── Seek Bar ← جديد ──────────────────────────────────
+                  if (!_isPlaying)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: _showSubtitles ? 56 : 8,
+                      child: _buildSeekBar(),
+                    ),
+
+                  // Settings button
                   if (!_isPlaying) _buildSettingsButton(),
 
-                  // Back button — visible only when paused
+                  // Back button
                   if (!_isPlaying)
                     Positioned(
                       top: 4,
@@ -2148,7 +2158,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                       ),
                     ),
 
-                  // History button — visible only when paused
+                  // History button
                   if (!_isPlaying)
                     Positioned(
                       top: 4,
@@ -2165,6 +2175,9 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                         ),
                       ),
                     ),
+
+                  // ── Seek Bar Toggle Button ← جديد ────────────────────
+                  if (!_isPlaying) _buildSeekBarButton(),
                 ],
               ),
             ),
@@ -2331,7 +2344,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Drag handle
                 Center(
                   child: Container(
                     width: 40,
@@ -2343,8 +2355,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-
-                // Header
                 Row(
                   children: [
                     const Icon(
@@ -2363,7 +2373,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                         ),
                       ),
                     ),
-                    // Save current offset as preset
                     TextButton.icon(
                       onPressed: () async {
                         final nameCtrl = TextEditingController();
@@ -2440,11 +2449,9 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 8),
                 const Divider(color: AppTokens.border),
                 const SizedBox(height: 4),
-
                 if (presets.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
@@ -2562,8 +2569,7 @@ class _SyncButton extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Subtitle list
 // ─────────────────────────────────────────────────────────────────────────────
-
-class _SubtitleList extends StatelessWidget {
+class _SubtitleList extends StatefulWidget {
   const _SubtitleList({
     required this.subtitles,
     required this.currentIndex,
@@ -2577,6 +2583,14 @@ class _SubtitleList extends StatelessWidget {
   final ValueChanged<int> onTap;
   final void Function(String word, String subtitle) onWordTap;
 
+  @override
+  State<_SubtitleList> createState() => _SubtitleListState();
+}
+
+class _SubtitleListState extends State<_SubtitleList> {
+  static const int _windowSize = 6;
+  int? _manualPage; // null = يتبع currentIndex تلقائياً
+
   String _fmt(Duration d) {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
@@ -2584,106 +2598,201 @@ class _SubtitleList extends StatelessWidget {
   }
 
   @override
+  void didUpdateWidget(_SubtitleList old) {
+    super.didUpdateWidget(old);
+    // إذا تغير currentIndex لصفحة مختلفة، نلغي الصفحة اليدوية
+    final autoPpage = widget.currentIndex ~/ _windowSize;
+    final oldAutoPage = old.currentIndex ~/ _windowSize;
+    if (autoPpage != oldAutoPage) {
+      _manualPage = null;
+    }
+  }
+
+  void _swipeNext(int totalPages) {
+    final currentPage = _manualPage ?? (widget.currentIndex ~/ _windowSize);
+    if (currentPage < totalPages - 1) {
+      setState(() => _manualPage = currentPage + 1);
+    }
+  }
+
+  void _swipePrev() {
+    final currentPage = _manualPage ?? (widget.currentIndex ~/ _windowSize);
+    if (currentPage > 0) {
+      setState(() => _manualPage = currentPage - 1);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      color: AppTokens.bgDeep,
-      child: ListView.builder(
-        controller: scrollController,
-        padding: const EdgeInsets.only(bottom: 24),
-        itemCount: subtitles.length,
-        itemBuilder: (_, i) {
-          final entry = subtitles[i];
-          final isCurrent = i == currentIndex;
-          return GestureDetector(
-            onTap: () => onTap(i),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              height: 72,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: isCurrent
-                    ? AppTokens.teal.withOpacity(0.1)
-                    : Colors.transparent,
-                border: Border(
-                  left: BorderSide(
-                    color: isCurrent ? AppTokens.teal : Colors.transparent,
-                    width: 3,
-                  ),
-                  bottom: BorderSide(color: AppTokens.border.withOpacity(0.4)),
-                ),
-              ),
+    final total = widget.subtitles.length;
+    if (total == 0) return Container(color: AppTokens.bgDeep);
+
+    final totalPages = (total / _windowSize).ceil();
+    final autoPage = widget.currentIndex.clamp(0, total - 1) ~/ _windowSize;
+    final page = _manualPage ?? autoPage;
+    final start = page * _windowSize;
+    final end = (start + _windowSize).clamp(0, total);
+    final window = widget.subtitles.sublist(start, end);
+
+    return GestureDetector(
+      onHorizontalDragEnd: (details) {
+        if (details.primaryVelocity == null) return;
+        if (details.primaryVelocity! < -300) {
+          _swipeNext(totalPages); // سوايب لليسار = الصفحة التالية
+        } else if (details.primaryVelocity! > 300) {
+          _swipePrev(); // سوايب لليمين = الصفحة السابقة
+        }
+      },
+      child: Container(
+        color: AppTokens.bgDeep,
+        child: Column(
+          children: [
+            // ── مؤشر الصفحة ────────────────────────────────────
+            // ── مؤشر الصفحة ── بدّل هذا الجزء فقط ────────────────────
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  SizedBox(
-                    width: 42,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _fmt(entry.start),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: isCurrent
-                                ? AppTokens.teal
-                                : AppTokens.textMuted,
-                          ),
-                        ),
-                        Container(
-                          height: 1,
-                          color: AppTokens.border,
-                          margin: const EdgeInsets.symmetric(vertical: 2),
-                        ),
-                        Text(
-                          _fmt(entry.end),
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: AppTokens.textMuted,
-                          ),
-                        ),
-                      ],
+                  Icon(
+                    Icons.chevron_left_rounded,
+                    size: 16,
+                    color: page > 0 ? AppTokens.teal : AppTokens.border,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${page + 1} / $totalPages',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppTokens.textMuted,
+                      fontFamily: 'monospace',
                     ),
                   ),
-                  Container(
-                    width: 1,
-                    height: 36,
-                    color: AppTokens.border,
-                    margin: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  Expanded(
-                    child: isCurrent
-                        ? _TappableSubtitleText(
-                            text: entry.text,
-                            subtitle: entry.text,
-                            onWordTap: onWordTap,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: AppTokens.textPrimary,
-                              height: 1.4,
-                            ),
-                          )
-                        : Text(
-                            entry.text,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: AppTokens.textSecondary,
-                              height: 1.4,
-                            ),
-                          ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: page < totalPages - 1
+                        ? AppTokens.teal
+                        : AppTokens.border,
                   ),
                 ],
               ),
             ),
-          );
-        },
+
+            // ── القائمة ─────────────────────────────────────────
+            Expanded(
+              child: ListView.builder(
+                controller: widget.scrollController,
+                padding: const EdgeInsets.only(bottom: 24),
+                itemCount: window.length,
+                itemBuilder: (_, i) {
+                  final realIndex = start + i;
+                  final entry = window[i];
+                  final isCurrent = realIndex == widget.currentIndex;
+
+                  return GestureDetector(
+                    onTap: () => widget.onTap(realIndex),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      height: 75,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isCurrent
+                            ? AppTokens.teal.withOpacity(0.1)
+                            : Colors.transparent,
+                        border: Border(
+                          left: BorderSide(
+                            color: isCurrent
+                                ? AppTokens.teal
+                                : Colors.transparent,
+                            width: 3,
+                          ),
+                          bottom: BorderSide(
+                            color: AppTokens.border.withOpacity(0.4),
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 42,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  _fmt(entry.start),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: isCurrent
+                                        ? AppTokens.teal
+                                        : AppTokens.textMuted,
+                                  ),
+                                ),
+                                Container(
+                                  height: 1,
+                                  color: AppTokens.border,
+                                  margin: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                ),
+                                Text(
+                                  _fmt(entry.end),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: AppTokens.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            width: 1,
+                            height: 36,
+                            color: AppTokens.border,
+                            margin: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          Expanded(
+                            child: isCurrent
+                                ? _TappableSubtitleText(
+                                    text: entry.text,
+                                    subtitle: entry.text,
+                                    onWordTap: widget.onWordTap,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      color: AppTokens.textPrimary,
+                                      height: 1.4,
+                                    ),
+                                  )
+                                : Text(
+                                    entry.text,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      color: AppTokens.textSecondary,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Tappable word text
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2751,7 +2860,7 @@ class WordTranslationSheet extends StatefulWidget {
     this.prevSubtitle,
     this.nextSubtitle,
   });
- 
+
   final String initialWord;
   final String subtitle;
   final String? prevSubtitle;
@@ -2760,12 +2869,13 @@ class WordTranslationSheet extends StatefulWidget {
     String word,
     String googleTranslation,
     String? aiTranslation,
-  ) onSaveToDictionary;
- 
+  )
+  onSaveToDictionary;
+
   @override
   State<WordTranslationSheet> createState() => _WordTranslationSheetState();
 }
- 
+
 class _WordTranslationSheetState extends State<WordTranslationSheet> {
   late String _selectedPhrase;
   String? _googleTranslation;
@@ -2775,19 +2885,19 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
   bool _loadingAi = false;
   bool _aiShown = false;
   bool _saved = false;
- 
+
   // Tracks which token is highlighted (single-word tap)
   String? _highlightedToken;
- 
+
   @override
   void initState() {
     super.initState();
     _selectedPhrase = widget.initialWord;
     _fetchGoogle();
   }
- 
+
   // ── Fetch ──────────────────────────────────────────────────────────────────
- 
+
   Future<void> _fetchGoogle() async {
     if (_selectedPhrase.isEmpty) return;
     setState(() {
@@ -2797,14 +2907,14 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
       _aiShown = false;
       _saved = false;
     });
- 
+
     final result = await GoogleTranslateService.translate(_selectedPhrase);
     if (!mounted) return;
     setState(() {
       _googleTranslation = result;
       _loadingGoogle = false;
     });
- 
+
     await TranslationHistoryService.save(
       SubtitleHistory(
         word: _selectedPhrase,
@@ -2814,7 +2924,7 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
       ),
     );
   }
- 
+
   Future<void> _fetchAi() async {
     setState(() => _loadingAi = true);
     try {
@@ -2836,10 +2946,10 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
         '2. سطر واحد يبدأ بـ ACTIVE: يحتوي فقط على رقم المعنى المناسب للجملة (1 أو 2 أو 3).\n'
         'لا تضف أي شيء آخر.',
       );
- 
+
       final result = await AiService.ask(buffer.toString());
       if (!mounted) return;
- 
+
       final lines = result.split('\n');
       final meanings = <String>[];
       int active = 0;
@@ -2852,13 +2962,13 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
           if (n != null) active = (n - 1).clamp(0, 2);
         }
       }
- 
+
       setState(() {
         _aiMeanings = meanings;
         _aiActiveMeaning = active;
         _aiShown = true;
       });
- 
+
       await TranslationHistoryService.updateAiTranslation(
         _selectedPhrase,
         widget.subtitle,
@@ -2875,7 +2985,7 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
       if (mounted) setState(() => _loadingAi = false);
     }
   }
- 
+
   Future<void> _save() async {
     await widget.onSaveToDictionary(
       _selectedPhrase,
@@ -2884,9 +2994,9 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
     );
     if (mounted) setState(() => _saved = true);
   }
- 
+
   // ── Selection helpers ──────────────────────────────────────────────────────
- 
+
   void _onTokenTapped(String token) {
     final clean = token.replaceAll(RegExp(r"[^a-zA-Z'\-]"), '').trim();
     if (clean.isEmpty) return;
@@ -2897,7 +3007,7 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
     });
     _fetchGoogle();
   }
- 
+
   void _onPhraseSelected(String phrase) {
     final clean = phrase.trim();
     if (clean.isEmpty || clean == _selectedPhrase) return;
@@ -2908,7 +3018,7 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
     });
     _fetchGoogle();
   }
- 
+
   void _clearSelection() {
     setState(() {
       _selectedPhrase = widget.initialWord;
@@ -2920,14 +3030,14 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
     });
     _fetchGoogle();
   }
- 
+
   // ── Build ──────────────────────────────────────────────────────────────────
- 
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
- 
+
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Container(
@@ -2954,7 +3064,7 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                 ),
               ),
               const SizedBox(height: 16),
- 
+
               // ── Selected phrase + actions ────────────────────────
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -2974,7 +3084,9 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                   if (_saved)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: AppTokens.teal.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(10),
@@ -2982,8 +3094,11 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.check_rounded,
-                              size: 14, color: AppTokens.teal),
+                          Icon(
+                            Icons.check_rounded,
+                            size: 14,
+                            color: AppTokens.teal,
+                          ),
                           SizedBox(width: 4),
                           Text(
                             'Saved',
@@ -2998,21 +3113,27 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                     )
                   else
                     IconButton(
-                      icon: const Icon(Icons.menu_book_rounded,
-                          size: 22, color: AppTokens.gold),
+                      icon: const Icon(
+                        Icons.menu_book_rounded,
+                        size: 22,
+                        color: AppTokens.gold,
+                      ),
                       tooltip: 'Save to Dictionary',
                       onPressed: _loadingGoogle ? null : _save,
                     ),
                   IconButton(
-                    icon: Icon(Icons.close_rounded,
-                        size: 20, color: AppTokens.textSecondary),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: AppTokens.textSecondary,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
- 
+
               const SizedBox(height: 4),
- 
+
               // ── Hint ────────────────────────────────────────────
               Text(
                 'Tap a word or drag to select a phrase',
@@ -3021,9 +3142,9 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                   color: AppTokens.textMuted.withOpacity(0.6),
                 ),
               ),
- 
+
               const SizedBox(height: 10),
- 
+
               // ── Selectable context box ───────────────────────────
               Container(
                 width: double.infinity,
@@ -3048,17 +3169,20 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                       ),
                       const SizedBox(height: 6),
                     ],
- 
+
                     // Current sentence (highlighted container)
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 7),
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
                       decoration: BoxDecoration(
                         color: AppTokens.teal.withOpacity(0.08),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                            color: AppTokens.teal.withOpacity(0.3)),
+                          color: AppTokens.teal.withOpacity(0.3),
+                        ),
                       ),
                       child: _SelectableSentence(
                         text: widget.subtitle,
@@ -3068,7 +3192,7 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                         onPhraseSelected: _onPhraseSelected,
                       ),
                     ),
- 
+
                     // Next sentence
                     if (widget.nextSubtitle != null &&
                         widget.nextSubtitle!.isNotEmpty) ...[
@@ -3084,9 +3208,9 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                   ],
                 ),
               ),
- 
+
               const SizedBox(height: 16),
- 
+
               // ── Google Translate ─────────────────────────────────
               _TranslationBlock(
                 label: '🌐  Google Translate',
@@ -3094,9 +3218,9 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                 loading: _loadingGoogle,
                 color: AppTokens.blue,
               ),
- 
+
               const SizedBox(height: 12),
- 
+
               // ── AI Explanation ───────────────────────────────────
               if (_aiShown && _aiMeanings.isNotEmpty)
                 _AiMeaningsBlock(
@@ -3127,8 +3251,7 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       foregroundColor: AppTokens.teal,
-                      side:
-                          BorderSide(color: AppTokens.teal.withOpacity(0.45)),
+                      side: BorderSide(color: AppTokens.teal.withOpacity(0.45)),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -3142,11 +3265,11 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
     );
   }
 }
- 
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Selectable sentence — tap a token or drag to select a phrase
 // ─────────────────────────────────────────────────────────────────────────────
- 
+
 class _SelectableSentence extends StatelessWidget {
   const _SelectableSentence({
     required this.text,
@@ -3155,19 +3278,17 @@ class _SelectableSentence extends StatelessWidget {
     required this.onTokenTap,
     required this.onPhraseSelected,
   });
- 
+
   final String text;
   final bool dimmed;
   final String? highlightedToken;
   final void Function(String token) onTokenTap;
   final void Function(String phrase) onPhraseSelected;
- 
+
   @override
   Widget build(BuildContext context) {
     return SelectableText.rich(
-      TextSpan(
-        children: _buildSpans(context),
-      ),
+      TextSpan(children: _buildSpans(context)),
       onSelectionChanged: (selection, cause) {
         if (selection.isCollapsed) return;
         final start = selection.start.clamp(0, text.length);
@@ -3189,22 +3310,22 @@ class _SelectableSentence extends StatelessWidget {
       ),
     );
   }
- 
+
   List<InlineSpan> _buildSpans(BuildContext context) {
     final spans = <InlineSpan>[];
     final tokens = text.split(RegExp(r'(?<=\s)|(?=\s)'));
- 
+
     for (final token in tokens) {
       if (token.trim().isEmpty) {
         spans.add(const TextSpan(text: ' '));
         continue;
       }
- 
+
       final clean = token.replaceAll(RegExp(r"[^a-zA-Z'\-]"), '');
       final isHighlighted =
           highlightedToken != null &&
           clean.toLowerCase() == highlightedToken!.toLowerCase();
- 
+
       spans.add(
         WidgetSpan(
           alignment: PlaceholderAlignment.baseline,
@@ -3218,8 +3339,9 @@ class _SelectableSentence extends StatelessWidget {
                       color: AppTokens.teal.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(
-                          color: AppTokens.teal.withOpacity(0.6),
-                          width: 1.2),
+                        color: AppTokens.teal.withOpacity(0.6),
+                        width: 1.2,
+                      ),
                     )
                   : null,
               child: Text(
@@ -3229,15 +3351,15 @@ class _SelectableSentence extends StatelessWidget {
                   color: isHighlighted
                       ? AppTokens.teal
                       : dimmed
-                          ? AppTokens.textMuted.withOpacity(0.6)
-                          : AppTokens.textPrimary,
+                      ? AppTokens.textMuted.withOpacity(0.6)
+                      : AppTokens.textPrimary,
                   height: 1.55,
                   fontStyle: FontStyle.italic,
                   fontWeight: isHighlighted
                       ? FontWeight.w700
                       : dimmed
-                          ? FontWeight.normal
-                          : FontWeight.w500,
+                      ? FontWeight.normal
+                      : FontWeight.w500,
                 ),
               ),
             ),
@@ -3248,11 +3370,11 @@ class _SelectableSentence extends StatelessWidget {
     return spans;
   }
 }
- 
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Google translation block
 // ─────────────────────────────────────────────────────────────────────────────
- 
+
 class _TranslationBlock extends StatelessWidget {
   const _TranslationBlock({
     required this.label,
@@ -3260,12 +3382,12 @@ class _TranslationBlock extends StatelessWidget {
     required this.loading,
     required this.color,
   });
- 
+
   final String label;
   final String? translation;
   final bool loading;
   final Color color;
- 
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -3294,7 +3416,9 @@ class _TranslationBlock extends StatelessWidget {
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: color),
+                      strokeWidth: 2,
+                      color: color,
+                    ),
                   ),
                 )
               : Directionality(
@@ -3314,24 +3438,21 @@ class _TranslationBlock extends StatelessWidget {
     );
   }
 }
- 
+
 // ─────────────────────────────────────────────────────────────────────────────
 // AI meanings block — chips with active highlight
 // ─────────────────────────────────────────────────────────────────────────────
- 
+
 class _AiMeaningsBlock extends StatelessWidget {
-  const _AiMeaningsBlock({
-    required this.meanings,
-    required this.activeMeaning,
-  });
- 
+  const _AiMeaningsBlock({required this.meanings, required this.activeMeaning});
+
   final List<String> meanings;
   final int activeMeaning;
- 
+
   @override
   Widget build(BuildContext context) {
     final arabicNumerals = ['١', '٢', '٣'];
- 
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -3355,21 +3476,20 @@ class _AiMeaningsBlock extends StatelessWidget {
           ...List.generate(meanings.length, (i) {
             final isActive = i == activeMeaning;
             return Padding(
-              padding: EdgeInsets.only(
-                  bottom: i < meanings.length - 1 ? 8 : 0),
+              padding: EdgeInsets.only(bottom: i < meanings.length - 1 ? 8 : 0),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 9),
+                  horizontal: 12,
+                  vertical: 9,
+                ),
                 decoration: BoxDecoration(
                   color: isActive
                       ? AppTokens.teal.withOpacity(0.12)
                       : AppTokens.bgDeep,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: isActive
-                        ? AppTokens.teal
-                        : AppTokens.border,
+                    color: isActive ? AppTokens.teal : AppTokens.border,
                     width: isActive ? 1.5 : 0.5,
                   ),
                 ),
@@ -3427,8 +3547,7 @@ class _AiMeaningsBlock extends StatelessWidget {
       ),
     );
   }
-} 
-
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Translation History Screen

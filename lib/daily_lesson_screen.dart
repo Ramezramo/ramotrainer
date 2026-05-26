@@ -1413,6 +1413,7 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
       context: context,
       backgroundColor: AppTokens.bgCard,
       isScrollControlled: true,
+      isDismissible: true,
       useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -2992,6 +2993,9 @@ class _HistoryEntryTile extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Grammar Picker Bottom Sheet  ← KEYBOARD FIX IS HERE
 // ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Grammar Picker Bottom Sheet
+// ─────────────────────────────────────────────────────────────────────────────
 
 class _GrammarPickerSheet extends StatefulWidget {
   const _GrammarPickerSheet({required this.level});
@@ -3005,18 +3009,43 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
   final TextEditingController _textCtrl = TextEditingController();
+  final DraggableScrollableController _sheetCtrl =
+      DraggableScrollableController();
+  final FocusNode _focusNode = FocusNode();
   String? _selected;
 
   @override
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
+
+    // When the TextField gains focus, snap sheet to max so content is visible
+    _focusNode.addListener(() {
+      if (_focusNode.hasFocus) {
+        // Small delay lets the keyboard animation start first
+        Future.delayed(const Duration(milliseconds: 100), () {
+          if (_sheetCtrl.isAttached) {
+            _sheetCtrl.animateTo(
+              0.95,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
+    });
+
+    // Switch to Custom Input tab automatically when sheet is opened
+    // (no-op, just ensuring tab listener is in place)
+    _tabs.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _tabs.dispose();
     _textCtrl.dispose();
+    _sheetCtrl.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -3027,357 +3056,355 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
 
   @override
   Widget build(BuildContext context) {
-    // Read the keyboard height once here at the top level of build.
-    final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
-
     return DraggableScrollableSheet(
+      controller: _sheetCtrl,
       initialChildSize: 0.72,
       minChildSize: 0.5,
       maxChildSize: 0.95,
       expand: false,
       builder: (_, scrollCtrl) {
-        // Strip the keyboard inset from descendants so nothing double-counts
-        // it, then add explicit bottom padding to push content above keyboard.
-        return MediaQuery.removeViewInsets(
-          context: context,
-          removeBottom: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 12),
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTokens.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Handle + header (never scrolls away) ────────────────────
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTokens.border,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: AppTokens.accent.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.edit_note_rounded,
-                        size: 18,
-                        color: AppTokens.accent,
-                      ),
+            ),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: AppTokens.accent.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Choose a Grammar Topic',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppTokens.textPrimary,
-                            ),
+                    child: const Icon(
+                      Icons.edit_note_rounded,
+                      size: 18,
+                      color: AppTokens.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Choose a Grammar Topic',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppTokens.textPrimary,
                           ),
-                          Text(
-                            'Or let the AI pick for you',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTokens.textSecondary,
-                            ),
+                        ),
+                        Text(
+                          'Or let the AI pick for you',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTokens.textSecondary,
                           ),
-                        ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: widget.level.color.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: widget.level.color.withOpacity(0.4),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: widget.level.color.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: widget.level.color.withOpacity(0.4),
-                        ),
-                      ),
-                      child: Text(
-                        widget.level.label,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: widget.level.color,
-                        ),
+                    child: Text(
+                      widget.level.label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: widget.level.color,
                       ),
                     ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppTokens.bgElevated,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTokens.border),
+                ),
+                child: TabBar(
+                  controller: _tabs,
+                  indicator: BoxDecoration(
+                    color: AppTokens.accent.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: AppTokens.accent.withOpacity(0.4),
+                    ),
+                  ),
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  dividerColor: Colors.transparent,
+                  labelStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  labelColor: AppTokens.accent,
+                  unselectedLabelColor: AppTokens.textSecondary,
+                  tabs: const [
+                    Tab(text: '📋  Topic List'),
+                    Tab(text: '✏️  Custom Input'),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Container(
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: AppTokens.bgElevated,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTokens.border),
+            ),
+            const SizedBox(height: 12),
+
+            // ── Tab content ──────────────────────────────────────────────
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                children: [
+                  // ── Tab 1: curated list ────────────────────────────────
+                  ListView.separated(
+                    controller: scrollCtrl,
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                    itemCount: _topics.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final topic = _topics[i];
+                      final isSelected = _selected == topic;
+                      return GestureDetector(
+                        onTap: () => setState(() => _selected = topic),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppTokens.accent.withOpacity(0.1)
+                                : AppTokens.bgElevated,
+                            borderRadius:
+                                BorderRadius.circular(AppTokens.radiusMd),
+                            border: Border.all(
+                              color: isSelected
+                                  ? AppTokens.accent.withOpacity(0.5)
+                                  : AppTokens.border,
+                              width: isSelected ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? AppTokens.accent.withOpacity(0.15)
+                                      : AppTokens.bgCard,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? AppTokens.accent.withOpacity(0.5)
+                                        : AppTokens.border,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: isSelected
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        size: 13,
+                                        color: AppTokens.accent,
+                                      )
+                                    : Text(
+                                        '${i + 1}',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTokens.textMuted,
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  topic,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? AppTokens.textPrimary
+                                        : AppTokens.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              if (isSelected)
+                                const Icon(
+                                  Icons.arrow_forward_ios_rounded,
+                                  size: 12,
+                                  color: AppTokens.accent,
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                  child: TabBar(
-                    controller: _tabs,
-                    indicator: BoxDecoration(
-                      color: AppTokens.accent.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: AppTokens.accent.withOpacity(0.4),
+
+                  // ── Tab 2: custom text input ───────────────────────────
+                  // KEY CHANGE: use ListView (not SingleChildScrollView)
+                  // so it shares the same scroll controller as the sheet,
+                  // allowing the sheet to be dragged up when needed.
+                  ListView(
+                    controller: scrollCtrl,
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                    children: [
+                      Text(
+                        'Type any $_langName grammar topic you want to practise:',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppTokens.textSecondary,
+                        ),
                       ),
-                    ),
-                    indicatorSize: TabBarIndicatorSize.tab,
-                    dividerColor: Colors.transparent,
-                    labelStyle: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    unselectedLabelStyle: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    labelColor: AppTokens.accent,
-                    unselectedLabelColor: AppTokens.textSecondary,
-                    tabs: const [
-                      Tab(text: '📋  Topic List'),
-                      Tab(text: '✏️  Custom Input'),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _textCtrl,
+                        // ↓ attach our FocusNode so we can react to focus
+                        focusNode: _focusNode,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          color: AppTokens.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: _isGerman
+                              ? 'e.g. Konjunktiv II, Passiv, Relativsätze…'
+                              : 'e.g. Present Perfect, Conditionals, Passive…',
+                          hintStyle: const TextStyle(
+                            color: AppTokens.textMuted,
+                            fontSize: 14,
+                          ),
+                          filled: true,
+                          fillColor: AppTokens.bgElevated,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppTokens.radiusMd),
+                            borderSide:
+                                const BorderSide(color: AppTokens.border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppTokens.radiusMd),
+                            borderSide:
+                                const BorderSide(color: AppTokens.border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppTokens.radiusMd),
+                            borderSide: const BorderSide(
+                              color: AppTokens.accent,
+                              width: 1.5,
+                            ),
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.edit_rounded,
+                            size: 18,
+                            color: AppTokens.textMuted,
+                          ),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (v) {
+                          if (v.trim().isNotEmpty) _confirm(v.trim());
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Quick ideas:',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTokens.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _topics.take(5).map((t) {
+                          return GestureDetector(
+                            onTap: () {
+                              _textCtrl.text = t;
+                              setState(() {});
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTokens.bgElevated,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: AppTokens.border),
+                              ),
+                              child: Text(
+                                t,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppTokens.textSecondary,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      // Extra space so content isn't jammed against the
+                      // action bar when the keyboard is open
+                      const SizedBox(height: 80),
                     ],
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: TabBarView(
-                  controller: _tabs,
-                  children: [
-                    // ── Tab 1: curated list ───────────────────────────────
-                    ListView.separated(
-                      controller: scrollCtrl,
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                      itemCount: _topics.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (_, i) {
-                        final topic = _topics[i];
-                        final isSelected = _selected == topic;
-                        return GestureDetector(
-                          onTap: () => setState(() => _selected = topic),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 13,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppTokens.accent.withOpacity(0.1)
-                                  : AppTokens.bgElevated,
-                              borderRadius: BorderRadius.circular(
-                                AppTokens.radiusMd,
-                              ),
-                              border: Border.all(
-                                color: isSelected
-                                    ? AppTokens.accent.withOpacity(0.5)
-                                    : AppTokens.border,
-                                width: isSelected ? 1.5 : 1,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 22,
-                                  height: 22,
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? AppTokens.accent.withOpacity(0.15)
-                                        : AppTokens.bgCard,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? AppTokens.accent.withOpacity(0.5)
-                                          : AppTokens.border,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: isSelected
-                                      ? const Icon(
-                                          Icons.check_rounded,
-                                          size: 13,
-                                          color: AppTokens.accent,
-                                        )
-                                      : Text(
-                                          '${i + 1}',
-                                          style: const TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppTokens.textMuted,
-                                          ),
-                                        ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    topic,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: isSelected
-                                          ? AppTokens.textPrimary
-                                          : AppTokens.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                                if (isSelected)
-                                  const Icon(
-                                    Icons.arrow_forward_ios_rounded,
-                                    size: 12,
-                                    color: AppTokens.accent,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+            ),
 
-                    // ── Tab 2: custom text input ──────────────────────────
-                    SingleChildScrollView(
-                      // Wrap in scroll so content above the keyboard stays
-                      // reachable even on small screens.
-                      controller: scrollCtrl,
-                      padding: EdgeInsets.fromLTRB(20, 4, 20, keyboardHeight + 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Type any $_langName grammar topic you want to practise:',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppTokens.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _textCtrl,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              color: AppTokens.textPrimary,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: _isGerman
-                                  ? 'e.g. Konjunktiv II, Passiv, Relativsätze…'
-                                  : 'e.g. Present Perfect, Conditionals, Passive…',
-                              hintStyle: const TextStyle(
-                                color: AppTokens.textMuted,
-                                fontSize: 14,
-                              ),
-                              filled: true,
-                              fillColor: AppTokens.bgElevated,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppTokens.radiusMd,
-                                ),
-                                borderSide: const BorderSide(
-                                  color: AppTokens.border,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppTokens.radiusMd,
-                                ),
-                                borderSide: const BorderSide(
-                                  color: AppTokens.border,
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppTokens.radiusMd,
-                                ),
-                                borderSide: const BorderSide(
-                                  color: AppTokens.accent,
-                                  width: 1.5,
-                                ),
-                              ),
-                              prefixIcon: const Icon(
-                                Icons.edit_rounded,
-                                size: 18,
-                                color: AppTokens.textMuted,
-                              ),
-                            ),
-                            onChanged: (_) => setState(() {}),
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (v) {
-                              if (v.trim().isNotEmpty) _confirm(v.trim());
-                            },
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Quick ideas:',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTokens.textMuted,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: _topics.take(5).map((t) {
-                              return GestureDetector(
-                                onTap: () {
-                                  _textCtrl.text = t;
-                                  setState(() {});
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppTokens.bgElevated,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border:
-                                        Border.all(color: AppTokens.border),
-                                  ),
-                                  child: Text(
-                                    t,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppTokens.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // ── Bottom action row ────────────────────────────────────────
-              // Sits above the keyboard thanks to the padding below it.
-              Container(
-                padding: EdgeInsets.fromLTRB(20, 12, 20, keyboardHeight > 0 ? keyboardHeight + 8 : 24),
+            // ── Bottom action row ────────────────────────────────────────
+            // Wrap in SafeArea so it sits above the nav bar on notched
+            // devices; the keyboard itself pushes the whole sheet up
+            // because showModalBottomSheet uses isScrollControlled: true
+            // together with the Scaffold's resizeToAvoidBottomInset.
+            SafeArea(
+              top: false,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 decoration: const BoxDecoration(
                   color: AppTokens.bgCard,
                   border: Border(top: BorderSide(color: AppTokens.border)),
@@ -3419,9 +3446,8 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                               : _textCtrl.text.trim();
 
                           return ElevatedButton.icon(
-                            onPressed: canConfirm
-                                ? () => _confirm(topic)
-                                : null,
+                            onPressed:
+                                canConfirm ? () => _confirm(topic) : null,
                             icon: const Icon(
                               Icons.play_arrow_rounded,
                               size: 16,
@@ -3434,7 +3460,8 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                               foregroundColor: Colors.white,
                               disabledForegroundColor:
                                   Colors.white.withOpacity(0.4),
-                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 13),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(
                                   AppTokens.radiusMd,
@@ -3449,10 +3476,10 @@ class _GrammarPickerSheetState extends State<_GrammarPickerSheet>
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
   }
-}
+} 

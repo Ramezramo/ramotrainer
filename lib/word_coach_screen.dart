@@ -626,10 +626,12 @@ _queue.add(requeue);
           cs: cs,
         );
       case QuizType.fillBlank:
-        return _FillBlankCard(
+       return _MultipleChoiceCard(
           question: _current,
           answered: _answered,
-          controller: _fillController,
+          selectedAnswer: _selectedAnswer,
+          shakeAnim: _shakeAnim,
+          popAnim: _popAnim,
           onAnswer: _answer,
           cs: cs,
         );

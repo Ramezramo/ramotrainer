@@ -37,12 +37,40 @@ class _VersantAi {
   static const _examCountKey = 'versant_exam_count';
 
   static final List<String> _topics = [
-    'travel', 'technology', 'food', 'sports', 'weather', 'work',
-    'health', 'family', 'education', 'environment', 'money', 'hobbies',
-    'cities', 'animals', 'culture', 'relationships', 'science', 'art',
-    'history', 'politics', 'fashion', 'music', 'movies', 'books',
-    'cooking', 'nature', 'transportation', 'shopping', 'social media',
-    'dreams', 'celebrations', 'volunteering', 'fitness', 'news',
+    'travel',
+    'technology',
+    'food',
+    'sports',
+    'weather',
+    'work',
+    'health',
+    'family',
+    'education',
+    'environment',
+    'money',
+    'hobbies',
+    'cities',
+    'animals',
+    'culture',
+    'relationships',
+    'science',
+    'art',
+    'history',
+    'politics',
+    'fashion',
+    'music',
+    'movies',
+    'books',
+    'cooking',
+    'nature',
+    'transportation',
+    'shopping',
+    'social media',
+    'dreams',
+    'celebrations',
+    'volunteering',
+    'fitness',
+    'news',
   ];
 
   static List<String> _pickTopics(int count) {
@@ -66,14 +94,17 @@ class _VersantAi {
   }
 
   static Future<void> _persistUsedItems(
-      Map<ExamSection, List<String>> items) async {
+    Map<ExamSection, List<String>> items,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode(items.map((k, v) => MapEntry(k.name, v)));
     await prefs.setString(_prefsKey, encoded);
   }
 
   static Future<void> _appendUsed(
-      ExamSection section, List<String> newItems) async {
+    ExamSection section,
+    List<String> newItems,
+  ) async {
     final all = await _loadUsedItems();
     all[section] = [...(all[section] ?? []), ...newItems];
     await _persistUsedItems(all);
@@ -123,7 +154,7 @@ class _VersantAi {
   static Future<String> _buildGenPrompt(ExamSection section, int count) async {
     final isEn = AppConfig.learningLang == 'en';
     final lang = isEn ? 'English' : 'German';
-    final level = isEn ? 'B1-B2' : 'A2-B1';
+    final level = isEn ? 'B1' : 'A2-B1';
     final topics = _pickTopics(count);
     final topicLine =
         'Use these specific topics (one per item): ${topics.join(', ')}.';
@@ -131,31 +162,36 @@ class _VersantAi {
 
     switch (section) {
       case ExamSection.readAloud:
-        return '''Generate $count unique $lang sentences at $level level for reading aloud.
+        return '''Generate $count unique $lang sentences at $level level for repetition practice.
+Each sentence must be 8-12 words.
+Keep vocabulary common and sentences natural. Avoid rare words, idioms, or overly complex structures.
 $topicLine
-Use varied sentence structures (simple, compound, complex). Each sentence must feel completely different in style and content.
+Vary sentence rhythm and vocabulary. No two sentences should have the same opening pattern.
 $avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
 
       case ExamSection.repeat:
         return '''Generate $count unique $lang sentences at $level level for repetition practice.
-Each sentence must be 8-14 words.
+Each sentence must be 8-12 words.
+Keep vocabulary common and sentences natural. Avoid rare words, idioms, or overly complex structures.
 $topicLine
 Vary sentence rhythm and vocabulary. No two sentences should have the same opening pattern.
 $avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
 
       case ExamSection.sentenceBuilds:
-        return '''Generate $count unique $lang sentence-building prompts.
-Each prompt is exactly 3 word groups separated by " | " that form one correct $lang sentence at $level when rearranged.
+        return '''Generate $count unique $lang sentence-building prompts at $level level.
+Each prompt is exactly 3 word groups separated by " | " that form one correct $lang sentence when rearranged.
+Keep vocabulary common and sentences natural. Avoid rare words, idioms, or overly complex structures.
 $topicLine
-Each prompt must use different grammar structures (e.g. past tense, present perfect, modal verbs, questions).
+Each prompt must use different grammar structures (e.g. simple present, simple past, questions).
 $avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
 
       case ExamSection.storyRetelling:
         return '''Generate $count unique short $lang stories at $level level for retelling practice.
-Each story is 4-6 sentences with a clear beginning, middle, and end.
+Each story is 4-5 sentences with a clear beginning, middle, and end.
+Keep vocabulary common and sentences natural. Avoid rare words, idioms, or overly complex structures.
 $topicLine
 Each story must have completely different characters, settings, and plot. Mix genres: some funny, some dramatic, some everyday situations.
 $avoid
@@ -163,6 +199,7 @@ Return a JSON array of $count strings, each string being one complete story. No 
 
       case ExamSection.shortAnswers:
         return '''Generate $count unique everyday $lang questions at $level level requiring a 1-2 sentence spoken answer.
+Keep vocabulary common and questions natural. Avoid rare words, idioms, or overly complex structures.
 $topicLine
 Vary question types: some ask for opinions, some for descriptions, some for personal experiences.
 $avoid
@@ -171,8 +208,20 @@ Return a JSON array of $count strings. No markdown, no explanation, no examples.
       case ExamSection.openQuestions:
         return '''Generate $count unique conversational $lang questions at $level level for a speaking exam.
 Each question must be under 12 words.
+Keep vocabulary common and questions natural. Avoid rare words, idioms, or overly complex structures.
 $topicLine
 Mix question starters: What, How, Why, Do you, Have you, Would you, Can you. No two questions should start the same way.
+$avoid
+Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
+      case ExamSection.wordRecall:
+        return '''Generate $count unique $lang vocabulary questions at $level level where the answer is exactly 1–3 words.
+Each question must be phrased as a natural spoken question ending with a question mark.
+The answer must be a single common word or very short phrase — nothing obscure or abstract.
+$topicLine
+Example style: "What do you call the underground train that runs beneath a city?" → metro
+Example style: "What is the word for the meal you eat in the middle of the day?" → lunch
+Example style: "What do you call a person who treats sick animals?" → vet
+Write only the question. Do NOT include the answer, any brackets, or any hint.
 $avoid
 Return a JSON array of $count strings. No markdown, no explanation, no examples.''';
     }
@@ -182,6 +231,7 @@ Return a JSON array of $count strings. No markdown, no explanation, no examples.
 // ─── DATA MODELS ─────────────────────────────────────────────────────────────
 
 enum ExamSection {
+  wordRecall,
   readAloud,
   repeat,
   sentenceBuilds,
@@ -193,6 +243,8 @@ enum ExamSection {
 extension ExamSectionX on ExamSection {
   String get name {
     switch (this) {
+      case ExamSection.wordRecall:
+        return 'Word Recall';
       case ExamSection.readAloud:
         return 'Read Aloud';
       case ExamSection.repeat:
@@ -210,6 +262,8 @@ extension ExamSectionX on ExamSection {
 
   String get icon {
     switch (this) {
+      case ExamSection.wordRecall:
+        return '🧠';
       case ExamSection.readAloud:
         return '📖';
       case ExamSection.repeat:
@@ -239,6 +293,8 @@ extension ExamSectionX on ExamSection {
         return 'Listen to a question and give a brief spoken answer of one or two sentences. Your voice will be recorded.';
       case ExamSection.openQuestions:
         return 'A topic will appear on screen. Speak freely about it for the full time given. Your voice will be recorded.';
+      case ExamSection.wordRecall:
+        return 'Listen to a clue or definition read aloud. Then say the word or short phrase it describes — answer in 1 to 3 words. Speak clearly into the microphone.';
     }
   }
 
@@ -256,6 +312,8 @@ extension ExamSectionX on ExamSection {
         return 5;
       case ExamSection.openQuestions:
         return 2;
+      case ExamSection.wordRecall:
+        return 5;
     }
   }
 
@@ -273,6 +331,8 @@ extension ExamSectionX on ExamSection {
         return 15;
       case ExamSection.openQuestions:
         return 40;
+      case ExamSection.wordRecall:
+        return 10;
     }
   }
 
@@ -322,6 +382,12 @@ extension ExamSectionX on ExamSection {
           'Did I speak for most of the time given?',
           'Did I stay on topic?',
           'Did I express ideas clearly and fluently?',
+        ];
+      case ExamSection.wordRecall:
+        return [
+          'Did I say the correct word or phrase?',
+          'Did I answer within the time limit?',
+          'Was my pronunciation clear?',
         ];
     }
   }
@@ -867,6 +933,8 @@ class _HomeScreenState extends State<HomeScreen>
         return 'Speaking';
       case ExamSection.openQuestions:
         return 'Extended';
+      case ExamSection.wordRecall:
+        return 'Vocabulary';
     }
   }
 
@@ -933,7 +1001,7 @@ class _ExamScreenState extends State<ExamScreen> with TickerProviderStateMixin {
   int _totalSeconds = 0;
 
   String? _currentRecordingPath;
-
+Future<List<String>>? _nextSectionPrefetch;
   ExamSection get _currentSection => ExamSection.values[_sectionIndex];
 
   @override
@@ -948,14 +1016,15 @@ class _ExamScreenState extends State<ExamScreen> with TickerProviderStateMixin {
     _startSection();
   }
 
-  @override
-  void dispose() {
-    _tts.stop();
-    _recorder.closeRecorder();
-    _countdownTimer?.cancel();
-    _timerCtrl.dispose();
-    super.dispose();
-  }
+@override
+void dispose() {
+  _nextSectionPrefetch = null;
+  _tts.stop();
+  _recorder.closeRecorder();
+  _countdownTimer?.cancel();
+  _timerCtrl.dispose();
+  super.dispose();
+}
 
   Future<void> _initRecorder() async {
     await _recorder.openRecorder();
@@ -973,21 +1042,34 @@ class _ExamScreenState extends State<ExamScreen> with TickerProviderStateMixin {
   // ── Section flow ────────────────────────────────────────────────────────
 
   void _startSection() => setState(() => _phase = _Phase.sectionIntro);
+Future<void> _proceedFromIntro() async {
+  setState(() {
+    _phase = _Phase.generating;
+    _statusMessage = 'Generating questions with AI…';
+  });
 
-  Future<void> _proceedFromIntro() async {
-    setState(() {
-      _phase = _Phase.generating;
-      _statusMessage = 'Generating questions with AI…';
-    });
-
+  if (_nextSectionPrefetch != null) {
+    _currentSectionQuestions = await _nextSectionPrefetch!;
+    _nextSectionPrefetch = null;
+  } else {
     _currentSectionQuestions = await _VersantAi.generateQuestions(
       _currentSection,
       _currentSection.questionCount,
     );
-
-    _questionIndex = 0;
-    _showQuestion();
   }
+
+  final nextIndex = _sectionIndex + 1;
+  if (nextIndex < ExamSection.values.length) {
+    final nextSection = ExamSection.values[nextIndex];
+    _nextSectionPrefetch = _VersantAi.generateQuestions(
+      nextSection,
+      nextSection.questionCount,
+    );
+  }
+
+  _questionIndex = 0;
+  _showQuestion();
+}
 
   void _showQuestion() {
     if (_questionIndex >= _currentSectionQuestions.length) {
@@ -1110,14 +1192,14 @@ class _ExamScreenState extends State<ExamScreen> with TickerProviderStateMixin {
     }
   }
 
- void _goToReview() async {
-  await _VersantAi.markExamCompleted();
-  Navigator.of(context).pushReplacement(
-    MaterialPageRoute(
-      builder: (_) => SaveScreen(recordings: List.from(_recordings)),
-    ),
-  );
-}
+  void _goToReview() async {
+    await _VersantAi.markExamCompleted();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => SaveScreen(recordings: List.from(_recordings)),
+      ),
+    );
+  }
 
   // ── UI ──────────────────────────────────────────────────────────────────
 
@@ -1561,7 +1643,11 @@ class _ExamScreenState extends State<ExamScreen> with TickerProviderStateMixin {
               Navigator.pop(context);
               await _stopRecording();
               if (!mounted) return;
-              Navigator.pop(context);
+
+              await Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (_) => HomeScreen()),
+              );
             },
             child: Text('Exit', style: TextStyle(color: AppTokens.danger)),
           ),
