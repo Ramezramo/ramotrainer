@@ -1757,22 +1757,17 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
           width: 36,
           height: 36,
 
-
-
-// IconButton(
-//                         icon: const Icon(Icons.history_rounded, size: 20),
-//                         color: AppTokens.textSecondary,
-//                         tooltip: 'Translation History',
-//                         onPressed: () => Navigator.push(
-//                           context,
-//                           MaterialPageRoute(
-//                             builder: (_) => const _TranslationHistoryScreen(),
-//                           ),
-//                         ),
-//                       ),
-
-
-
+          // IconButton(
+          //                         icon: const Icon(Icons.history_rounded, size: 20),
+          //                         color: AppTokens.textSecondary,
+          //                         tooltip: 'Translation History',
+          //                         onPressed: () => Navigator.push(
+          //                           context,
+          //                           MaterialPageRoute(
+          //                             builder: (_) => const _TranslationHistoryScreen(),
+          //                           ),
+          //                         ),
+          //                       ),
           decoration: BoxDecoration(
             color: AppTokens.textSecondary,
             shape: BoxShape.circle,
@@ -3019,6 +3014,23 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
     _fetchGoogle();
   }
 
+  Future<void> _openPhrasePicker() async {
+    final phrase = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _PhrasePickerSheet(
+        prevSubtitle: widget.prevSubtitle,
+        currentSubtitle: widget.subtitle,
+        nextSubtitle: widget.nextSubtitle,
+      ),
+    );
+    if (phrase != null && phrase.trim().isNotEmpty) {
+      _onPhraseSelected(phrase.trim());
+    }
+  }
+
   void _clearSelection() {
     setState(() {
       _selectedPhrase = widget.initialWord;
@@ -3135,12 +3147,52 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
               const SizedBox(height: 4),
 
               // ── Hint ────────────────────────────────────────────
-              Text(
-                'Tap a word or drag to select a phrase',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppTokens.textMuted.withOpacity(0.6),
-                ),
+              Row(
+                children: [
+                  Text(
+                    'Tap a word to translate',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppTokens.textMuted.withOpacity(0.6),
+                    ),
+                  ),
+                  const Spacer(),
+                  GestureDetector(
+                    onTap: _openPhrasePicker,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTokens.accent.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppTokens.accent.withOpacity(0.3),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.text_fields_rounded,
+                            size: 13,
+                            color: AppTokens.accent,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Select Phrase',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppTokens.accent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
 
               const SizedBox(height: 10),
@@ -3760,6 +3812,360 @@ class _TranslationHistoryScreenState extends State<_TranslationHistoryScreen> {
                 );
               },
             ),
+    );
+  }
+}
+// ─────────────────────────────────────────────────────────────────────────────
+// Phrase Picker Sheet
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _TokenEntry {
+  final String display; // raw token with punctuation
+  final String clean; // stripped word
+  final int globalIndex;
+  final String sectionKey; // 'prev' | 'current' | 'next'
+
+  const _TokenEntry({
+    required this.display,
+    required this.clean,
+    required this.globalIndex,
+    required this.sectionKey,
+  });
+}
+
+class _PhrasePickerSheet extends StatefulWidget {
+  const _PhrasePickerSheet({
+    required this.currentSubtitle,
+    this.prevSubtitle,
+    this.nextSubtitle,
+  });
+
+  final String currentSubtitle;
+  final String? prevSubtitle;
+  final String? nextSubtitle;
+
+  @override
+  State<_PhrasePickerSheet> createState() => _PhrasePickerSheetState();
+}
+
+class _PhrasePickerSheetState extends State<_PhrasePickerSheet> {
+  late final List<_TokenEntry> _allTokens;
+  int? _startIndex;
+  int? _endIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _allTokens = _buildTokens();
+  }
+
+  List<_TokenEntry> _buildTokens() {
+    final tokens = <_TokenEntry>[];
+    int globalIndex = 0;
+
+    void addSentence(String text, String key) {
+      final words = text.trim().split(RegExp(r'\s+'));
+      for (final word in words) {
+        if (word.isEmpty) continue;
+        final clean = word.replaceAll(RegExp(r'[.,!?;:"""()\[\]…]'), '').trim();
+        tokens.add(
+          _TokenEntry(
+            display: word,
+            clean: clean.isEmpty ? word : clean,
+            globalIndex: globalIndex++,
+            sectionKey: key,
+          ),
+        );
+      }
+    }
+
+    if (widget.prevSubtitle != null && widget.prevSubtitle!.isNotEmpty) {
+      addSentence(widget.prevSubtitle!, 'prev');
+    }
+    addSentence(widget.currentSubtitle, 'current');
+    if (widget.nextSubtitle != null && widget.nextSubtitle!.isNotEmpty) {
+      addSentence(widget.nextSubtitle!, 'next');
+    }
+
+    return tokens;
+  }
+
+  void _onTokenTap(int globalIndex) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (_startIndex == null) {
+        // Nothing selected yet — set start
+        _startIndex = globalIndex;
+        _endIndex = null;
+      } else if (_endIndex == null) {
+        if (globalIndex == _startIndex) {
+          // Tapped same word — deselect
+          _startIndex = null;
+        } else {
+          // Set end — always keep start < end
+          final lo = globalIndex < _startIndex! ? globalIndex : _startIndex!;
+          final hi = globalIndex < _startIndex! ? _startIndex! : globalIndex;
+          _startIndex = lo;
+          _endIndex = hi;
+        }
+      } else {
+        // Already have a range — reset and start fresh
+        _startIndex = globalIndex;
+        _endIndex = null;
+      }
+    });
+  }
+
+  bool _isInRange(int globalIndex) {
+    if (_startIndex == null) return false;
+    if (_endIndex == null) return globalIndex == _startIndex;
+    return globalIndex >= _startIndex! && globalIndex <= _endIndex!;
+  }
+
+  bool _isStart(int globalIndex) => globalIndex == _startIndex;
+  bool _isEnd(int globalIndex) => globalIndex == _endIndex;
+
+  String get _selectedPhrase {
+    if (_startIndex == null) return '';
+    final end = _endIndex ?? _startIndex!;
+    return _allTokens
+        .where((t) => t.globalIndex >= _startIndex! && t.globalIndex <= end)
+        .map((t) => t.display)
+        .join(' ');
+  }
+
+  bool get _canConfirm =>
+      _startIndex != null &&
+      (_endIndex != null ? _endIndex! > _startIndex! : false);
+
+  Widget _buildSection(String label, String sectionKey, Color labelColor) {
+    final tokens = _allTokens.where((t) => t.sectionKey == sectionKey).toList();
+    if (tokens.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 3,
+              height: 12,
+              decoration: BoxDecoration(
+                color: labelColor,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: labelColor,
+                letterSpacing: 1.2,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          runSpacing: 8,
+          children: tokens.map((token) {
+            final inRange = _isInRange(token.globalIndex);
+            final isEdge =
+                _isStart(token.globalIndex) || _isEnd(token.globalIndex);
+
+            return GestureDetector(
+              onTap: () => _onTokenTap(token.globalIndex),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: inRange
+                      ? (isEdge
+                            ? AppTokens.teal
+                            : AppTokens.teal.withOpacity(0.18))
+                      : AppTokens.bgDeep,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: inRange ? AppTokens.teal : AppTokens.border,
+                    width: inRange ? 1.5 : 1,
+                  ),
+                ),
+                child: Text(
+                  token.display,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: inRange ? FontWeight.w700 : FontWeight.normal,
+                    color: inRange
+                        ? (isEdge ? Colors.white : AppTokens.teal)
+                        : (sectionKey == 'current'
+                              ? AppTokens.textPrimary
+                              : AppTokens.textSecondary),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final hasSelection = _startIndex != null;
+    final phrase = _selectedPhrase;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTokens.bgCard,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border.all(color: AppTokens.border),
+      ),
+      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomPadding),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Drag handle ──────────────────────────────────────
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTokens.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // ── Header ──────────────────────────────────────────
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: AppTokens.accent.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.text_fields_rounded,
+                  size: 16,
+                  color: AppTokens.accent,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Select a Phrase',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppTokens.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Tap first word, then last word',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppTokens.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded, size: 20),
+                color: AppTokens.textSecondary,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+
+          // ── Word chips ───────────────────────────────────────
+          if (widget.prevSubtitle != null &&
+              widget.prevSubtitle!.isNotEmpty) ...[
+            _buildSection('PREVIOUS', 'prev', AppTokens.textMuted),
+            const SizedBox(height: 16),
+          ],
+          _buildSection('CURRENT', 'current', AppTokens.teal),
+          if (widget.nextSubtitle != null &&
+              widget.nextSubtitle!.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _buildSection('NEXT', 'next', AppTokens.textMuted),
+          ],
+
+          const SizedBox(height: 20),
+
+          // ── Selected phrase preview ──────────────────────────
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: hasSelection
+                  ? AppTokens.teal.withOpacity(0.07)
+                  : AppTokens.bgDeep,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: hasSelection
+                    ? AppTokens.teal.withOpacity(0.35)
+                    : AppTokens.border,
+              ),
+            ),
+            child: Text(
+              phrase.isEmpty ? 'No phrase selected yet…' : '"$phrase"',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: phrase.isEmpty
+                    ? AppTokens.textMuted
+                    : AppTokens.textPrimary,
+                fontStyle: phrase.isEmpty ? FontStyle.italic : FontStyle.normal,
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // ── Confirm button ───────────────────────────────────
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _canConfirm
+                  ? () => Navigator.pop(context, phrase)
+                  : null,
+              icon: const Icon(Icons.translate_rounded, size: 18),
+              label: const Text(
+                'Translate this phrase',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTokens.teal,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: AppTokens.bgElevated,
+                disabledForegroundColor: AppTokens.textMuted,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

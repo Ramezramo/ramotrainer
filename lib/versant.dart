@@ -231,11 +231,11 @@ Return a JSON array of $count strings. No markdown, no explanation, no examples.
 // ─── DATA MODELS ─────────────────────────────────────────────────────────────
 
 enum ExamSection {
+  storyRetelling,
   wordRecall,
   readAloud,
   repeat,
   sentenceBuilds,
-  storyRetelling,
   shortAnswers,
   openQuestions,
 }
@@ -1815,7 +1815,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   ),
 
                   const SizedBox(height: 16),
-                  _AudioPlayerCard(
+                  AudioPlayerCard(
                     key: ValueKey(_current),
                     audioPath: _rec.audioPath,
                   ),
@@ -1886,7 +1886,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   ),
 
                   const SizedBox(height: 20),
-                  _ScorePicker(
+                  ScorePicker(
                     currentScore: _rec.selfScore,
                     onScore: _setScore,
                   ),
@@ -1967,14 +1967,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
 // ─── AUDIO PLAYER CARD ───────────────────────────────────────────────────────
 
-class _AudioPlayerCard extends StatefulWidget {
+class AudioPlayerCard extends StatefulWidget {
   final String audioPath;
-  const _AudioPlayerCard({super.key, required this.audioPath});
+  const AudioPlayerCard({super.key, required this.audioPath});
   @override
-  State<_AudioPlayerCard> createState() => _AudioPlayerCardState();
+  State<AudioPlayerCard> createState() => _AudioPlayerCardState();
 }
 
-class _AudioPlayerCardState extends State<_AudioPlayerCard> {
+class _AudioPlayerCardState extends State<AudioPlayerCard> {
   late AudioPlayer _player;
   bool _playing = false;
   Duration _position = Duration.zero;
@@ -2149,10 +2149,10 @@ class _AudioPlayerCardState extends State<_AudioPlayerCard> {
 
 // ─── SCORE PICKER ────────────────────────────────────────────────────────────
 
-class _ScorePicker extends StatelessWidget {
+class ScorePicker extends StatelessWidget {
   final int? currentScore;
   final ValueChanged<int> onScore;
-  const _ScorePicker({required this.currentScore, required this.onScore});
+  const ScorePicker({required this.currentScore, required this.onScore});
 
   @override
   Widget build(BuildContext context) {

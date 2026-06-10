@@ -21,6 +21,7 @@ import 'package:ramotrainer/sentence_checker.dart';
 import 'package:ramotrainer/serverstatus.dart';
 import 'package:ramotrainer/shadwing.dart';
 import 'package:ramotrainer/shadowing_full_phrase_screen.dart';
+import 'package:ramotrainer/starred_interview_screen.dart';
 import 'package:ramotrainer/translator_screen.dart';
 import 'package:ramotrainer/versant.dart';
 import 'package:ramotrainer/word_coach_screen.dart';
@@ -841,7 +842,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     await _initPlayer(forceSource: _playerSource);
   }
-
+  void _openStarredInterviewScreen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StarredInterviewScreen(),
+      ),
+    );
+    await _initPlayer(forceSource: _playerSource);
+  }
   void _openExplain() {
     final phrase = _phraseController.text.trim();
     if (phrase.isEmpty) return;
@@ -995,6 +1004,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   AppTool.phraseBuilder,
                   AppTool.sentenceChecker,
                   AppTool.versant,
+                  AppTool.starredInterview,
                   // AppTool.conversationWithVideoRecord,
                 },
                 onTap: (tool) {
@@ -1020,6 +1030,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       _push(const TranslatorScreen());
                     case AppTool.history:
                       _openHistory();
+                    case AppTool.starredInterview:
+                      _openStarredInterviewScreen();
                     case AppTool.savedTexts:
                       _openSavedTexts();
                     case AppTool.dictionary:
@@ -1140,6 +1152,7 @@ class _HomeScreenState extends State<HomeScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 enum AppTool {
+  starredInterview,
   conversationWithVideoRecord,
   sentenceChecker,
   phraseBuilder,
@@ -1185,6 +1198,12 @@ class _ToolsGrid extends StatelessWidget {
       'Vercant',
       Icons.volume_up_rounded,
       AppTokens.teal,
+    ),
+    (
+      AppTool.starredInterview,
+      'Starred Interview',
+      Icons.star_rounded,
+      AppTokens.gold,
     ),
     (
       AppTool.wordCoach,
