@@ -8,6 +8,8 @@ import 'consts.dart';
 import 'dictionary_service.dart';
 import 'main_file_api_service.dart';
 import 'mainpagewidgetssection2.dart';
+import 'dart:async' show unawaited;
+import 'package:ramotrainer/study_tracker_screen.dart';
 // import 'app_config.dart'; // ← import your AppConfig
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1278,6 +1280,12 @@ class _DailyLessonScreenState extends State<DailyLessonScreen> {
   void initState() {
     super.initState();
     _init();
+    StudyLog.start(type: SessionType.dailyLesson);
+  }
+  @override
+  void dispose() {
+    unawaited(StudyLog.end());
+    super.dispose();
   }
 
   Future<void> _init() async {

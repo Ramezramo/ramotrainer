@@ -3,7 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dictionary_service.dart'; // your existing file
-
+import 'dart:async' show unawaited;
+import 'package:ramotrainer/study_tracker_screen.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 // SPACED REPETITION MODEL  (SM-2 + consecutiveCorrect mastery)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -285,10 +286,12 @@ class _WordCoachScreenState extends State<WordCoachScreen>
     _shakeAnim = Tween(begin: 0.0, end: 1.0).animate(_shakeCtrl);
     _popAnim = CurvedAnimation(parent: _popCtrl, curve: Curves.elasticOut);
     _init();
+    StudyLog.start(type: SessionType.wordCoach);
   }
 
   @override
   void dispose() {
+    unawaited(StudyLog.end());
     _shakeCtrl.dispose();
     _popCtrl.dispose();
     _fillController.dispose();
@@ -352,10 +355,11 @@ class _WordCoachScreenState extends State<WordCoachScreen>
     _records[_current.entry.word] = record;
     CoachService.saveRecords(_records);
 
-    if (correct) {
+   if (correct) {
       _sessionCorrect++;
       _clearedWords.add(_current.entry.word);
       _popCtrl.forward(from: 0);
+      StudyLog.addWords(1);
     } else {
       _sessionWrong++;
       _clearedWords.remove(_current.entry.word);

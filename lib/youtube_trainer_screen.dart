@@ -13,6 +13,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:ramotrainer/study_tracker_screen.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Data models
@@ -1373,6 +1374,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   bool _isPlaying = false;
+  DateTime? _sessionStart;
 
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<Duration>? _durSub;
@@ -1491,6 +1493,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
 
     _playSub = player.stream.playing.listen((playing) {
       if (mounted) setState(() => _isPlaying = playing);
+      if (playing && _sessionStart == null) _sessionStart = DateTime.now();
     });
 
     final source = widget.videoPath != null
@@ -1629,6 +1632,21 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
 
   @override
   void dispose() {
+    final start = _sessionStart;
+    if (start != null) {
+      final mins = _position.inSeconds ~/ 60;
+      if (mins > 0) {
+        final name = widget.videoPath != null
+            ? widget.videoPath!.split('/').last
+            : (widget.videoUrl ?? 'Video');
+        StudyLog.record(StudySession(
+          type: SessionType.listening,
+          startedAt: start,
+          durationMinutes: mins,
+          subtitle: name.length > 45 ? '${name.substring(0, 45)}…' : name,
+        ));
+      }
+    }
     _saveProgress();
     _saveOffset();
     SystemChrome.setPreferredOrientations([

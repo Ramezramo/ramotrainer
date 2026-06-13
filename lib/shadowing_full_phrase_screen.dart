@@ -25,6 +25,8 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:just_audio/just_audio.dart' as just_audio;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'dart:async' show unawaited;
+import 'package:ramotrainer/study_tracker_screen.dart';
 
 import 'consts.dart'; // AppTokens
 
@@ -112,6 +114,7 @@ class _ShadowingFullPhraseScreenState extends State<ShadowingFullPhraseScreen>
 
   // ── Multiple rounds tracking ──────────────────────────────────────────────
   int _roundCount = 0;
+  DateTime? _sessionStart;
 
   // ── Word-by-word TTS highlight ────────────────────────────────────────────
   /// Flat list of every token (word + trailing punctuation) in the phrase.
@@ -152,9 +155,10 @@ class _ShadowingFullPhraseScreenState extends State<ShadowingFullPhraseScreen>
     // Tokenise the phrase once, then group into sentences
     _tokens = _WordToken.tokenise(widget.phrase);
     _sentences = _Sentence.fromTokens(_tokens);
-
+_sessionStart = DateTime.now();
     _initTts();
     _initRecorder();
+    StudyLog.start(type: SessionType.shadowing, subtitle: widget.phrase);
   }
 
   Future<void> _initTts() async {
@@ -211,6 +215,7 @@ class _ShadowingFullPhraseScreenState extends State<ShadowingFullPhraseScreen>
 
   @override
   void dispose() {
+    unawaited(StudyLog.end());
     _stopAmplitudePolling();
     _tts.stop();
     _playerSub?.cancel();

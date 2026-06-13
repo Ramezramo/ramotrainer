@@ -22,6 +22,7 @@ import 'package:ramotrainer/serverstatus.dart';
 import 'package:ramotrainer/shadwing.dart';
 import 'package:ramotrainer/shadowing_full_phrase_screen.dart';
 import 'package:ramotrainer/starred_interview_screen.dart';
+import 'package:ramotrainer/study_tracker_screen.dart';
 import 'package:ramotrainer/translator_screen.dart';
 import 'package:ramotrainer/versant.dart';
 import 'package:ramotrainer/word_coach_screen.dart';
@@ -862,7 +863,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (phrase.isEmpty) return;
     _push(PhraseChatScreen(phrase: phrase));
   }
-
+void _openStudyTracker() {
+  Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => const StudyTrackerScreen()),
+  );
+}
   void _openShadowing() {
     final phrase = _phraseController.text.trim();
     if (phrase.isEmpty) return;
@@ -1049,6 +1055,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               ),
               const SizedBox(height: 16),
+              // ── Study tracker banner ───────────────────────────────────
+              const StudyTrackerBanner(),
+              const SizedBox(height: 12),
 
               // ── Phrase editor card ─────────────────────────────────────
               _PhraseEditorCard(
@@ -1094,6 +1103,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 mainAxisSpacing: 10,
                 childAspectRatio: 1.65,
                 children: [
+                  
+                   PrimaryActionButton(
+                    label: 'Study tracker',
+                    icon: Icons.access_alarms_sharp,
+                    color: AppTokens.accent,
+                    onPressed:  _openStudyTracker ,
+                    isPrimary: true,
+                  ),
                   PrimaryActionButton(
                     label: 'Start Training',
                     icon: Icons.play_arrow_rounded,

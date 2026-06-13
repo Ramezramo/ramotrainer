@@ -13,6 +13,8 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:just_audio/just_audio.dart' as just_audio;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'dart:async' show unawaited;
+import 'package:ramotrainer/study_tracker_screen.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -205,6 +207,7 @@ class _ShadowSheetState extends State<_ShadowSheet>
 
     _initTts();
     _initRecorder();
+    StudyLog.start(type: SessionType.shadowing, subtitle: widget.sentence);
   }
 
   Future<void> _initTts() async {
@@ -237,6 +240,7 @@ class _ShadowSheetState extends State<_ShadowSheet>
 
   @override
   void dispose() {
+    unawaited(StudyLog.end());
     _stopAmplitudePolling();
     _tts.stop();
     _playerSub?.cancel();
