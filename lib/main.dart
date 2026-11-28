@@ -595,10 +595,11 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(builder: (_) => const ExportPdfPage()),
     );
   }
+
   void _openVersant() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) =>  VersantApp()),
+      MaterialPageRoute(builder: (_) => VersantApp()),
     );
   }
 
@@ -624,12 +625,14 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(builder: (_) => YoutubeTrainerScreen()),
     );
   }
+
   void _openConversationRecordScreen() async {
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => ConversationPracticeScreen()),
     );
   }
+
   void _openRollenSpiel() {
     Navigator.push(
       context,
@@ -843,15 +846,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     await _initPlayer(forceSource: _playerSource);
   }
+
   void _openStarredInterviewScreen() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => StarredInterviewScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => StarredInterviewScreen()),
     );
     await _initPlayer(forceSource: _playerSource);
   }
+
   void _openExplain() {
     final phrase = _phraseController.text.trim();
     if (phrase.isEmpty) return;
@@ -863,19 +866,16 @@ class _HomeScreenState extends State<HomeScreen> {
     if (phrase.isEmpty) return;
     _push(PhraseChatScreen(phrase: phrase));
   }
-void _openStudyTracker() {
-  Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => const StudyTrackerScreen()),
-  );
-}
+
   void _openShadowing() {
     final phrase = _phraseController.text.trim();
     if (phrase.isEmpty) return;
-    _push(ShadowingFullPhraseScreen(
-      phrase: phrase,
-      langCode: AppConfig.learningLang,
-    ));
+    _push(
+      ShadowingFullPhraseScreen(
+        phrase: phrase,
+        langCode: AppConfig.learningLang,
+      ),
+    );
   }
 
   void _loadFromEntry(String text) {
@@ -960,213 +960,525 @@ void _openStudyTracker() {
     );
   }
 
+  int _homeTab = 0;
+
+  void _showConnectionSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppTokens.bgCard,
+      constraints: const BoxConstraints(maxWidth: 540),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _HomeTitle('Connection settings'),
+                const SizedBox(height: 16),
+                ServerStatusBanner(
+                  serverOnline: _serverOnline,
+                  onTap: () async {
+                    final check = _checkServer();
+                    setSheetState(() {});
+                    await check;
+                    if (sheetContext.mounted) setSheetState(() {});
+                  },
+                  onOpenAiSettings: () {
+                    Navigator.pop(sheetContext);
+                    _openAiSettings();
+                  },
+                  onEditUrl: () {
+                    Navigator.pop(sheetContext);
+                    _showEditUrlDialog();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openTool(AppTool tool) {
+    switch (tool) {
+      case AppTool.conversationWithVideoRecord:
+        _openConversationRecordScreen();
+
+      case AppTool.versant:
+        _openVersant();
+      case AppTool.sentenceChecker:
+        _openSentenceChecker();
+      case AppTool.pdfConvertor:
+        _openPdfConvertor();
+      case AppTool.phraseBuilder:
+        _openPhraseBuilder();
+      case AppTool.howToSay:
+        _openHowToSay();
+      case AppTool.interviewQuestion:
+        _openInterviewQuestion();
+      case AppTool.wordCoach:
+        _push(const WordCoachScreen());
+      case AppTool.translator:
+        _push(const TranslatorScreen());
+      case AppTool.history:
+        _openHistory();
+      case AppTool.starredInterview:
+        _openStarredInterviewScreen();
+      case AppTool.savedTexts:
+        _openSavedTexts();
+      case AppTool.dictionary:
+        _openDictionary();
+      case AppTool.rollenSpiel:
+        _openRollenSpiel();
+      case AppTool.grammarCheck:
+      case AppTool.pronunciation:
+      case AppTool.flashcards:
+      case AppTool.notes:
+      case AppTool.quiz:
+      case AppTool.streak:
+        break;
+    }
+  }
+
+  Widget _practicePage(BuildContext context) {
+    final text = _phraseController.text;
+    final hasPhrase = text.trim().isNotEmpty;
+    final sentenceCount = splitIntoSentences(text).length;
+
+    final workspace = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Phrase trainer',
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            color: AppTokens.textPrimary,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -1,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Review your phrase and practice it in five steps.',
+          style: TextStyle(color: Color(0xFFB6B8CB), fontSize: 14),
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: hasPhrase ? _startTraining : null,
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('Start training'),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 50),
+            backgroundColor: AppTokens.accent,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            const Expanded(child: _HomeTitle('Practice phrase')),
+            if (hasPhrase)
+              Text(
+                sentenceCount == 1 ? '1 sentence' : '$sentenceCount sentences',
+                style: const TextStyle(color: Color(0xFFB6B8CB), fontSize: 12),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _PhraseEditorCard(
+          initialText: _phraseController.text,
+          isSaved: _isSaved,
+          onToggleSaved: _toggleSaved,
+          onExplain: _openExplain,
+          onAiDiscussion: _openAiDiscussion,
+          onAiInterviewPrompt: () {
+            final phrase = _phraseController.text.trim();
+            if (phrase.isEmpty) return;
+            _showInterviewSheet(context, [phrase]);
+          },
+          onCommit: _onPhraseCommitted,
+          playerTotal: _playerEntries.length,
+          playerIndex: _playerIndex,
+          playerSource: _playerSource,
+          onPlayerPrev: _playerPrev,
+          onPlayerNext: _playerNext,
+          onSwitchSource: _switchPlayerSource,
+          sentenceCountOverride: _sentenceCountOverride,
+          onSentenceCountChanged: _saveSentenceCount,
+          serverOnline: _serverOnline ?? false,
+          learningLang: _learningLang,
+          onTogglePhraseLang: _togglePhraseLang,
+        ),
+      ],
+    );
+
+    final activities = _HomeGroup(
+      title: 'Practice activities',
+      items: [
+        _HomeAction('Daily lesson', Icons.wb_sunny_outlined, _openDailyLesson),
+        _HomeAction('Conversation', Icons.forum_outlined, _openConversation),
+        _HomeAction(
+          'Shadowing',
+          Icons.mic_none_rounded,
+          hasPhrase ? _openShadowing : null,
+        ),
+        _HomeAction(
+          'Final exam',
+          Icons.emoji_events_outlined,
+          hasPhrase ? _startFinalExam : null,
+        ),
+        _HomeAction(
+          'YouTube trainer',
+          Icons.smart_display_outlined,
+          _openYoutubeTrainerScreen,
+        ),
+        _HomeAction(
+          'Phrase generator',
+          Icons.auto_awesome_outlined,
+          _openPhraseGenerator,
+        ),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 760) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              workspace,
+              const SizedBox(height: 26),
+              activities,
+              const SizedBox(height: 16),
+              const StudyTrackerBanner(),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 5, child: workspace),
+            const SizedBox(width: 32),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  activities,
+                  const SizedBox(height: 16),
+                  const StudyTrackerBanner(),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sentences = splitIntoSentences(_phraseController.text);
-    final hasPhrase = _phraseController.text.trim().isNotEmpty;
-
-    final displaySentences = _sentenceCountOverride != null
-        ? splitIntoSentences(_phraseController.text)
-        : sentences;
-
+    final isGerman = _learningLang == 'de';
     return Scaffold(
       backgroundColor: AppTokens.bgDeep,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        backgroundColor: AppTokens.bgDeep,
+        foregroundColor: AppTokens.textPrimary,
+        scrolledUnderElevation: 0,
+        toolbarHeight: 68,
+        flexibleSpace: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1072),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppTokens.accent,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const SizedBox.square(
+                        dimension: 36,
+                        child: Icon(
+                          Icons.translate_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'RamoTrainer',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _toggleLearningLang,
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 17),
+                      label: Text(isGerman ? 'German' : 'English'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        foregroundColor: AppTokens.textPrimary,
+                        side: const BorderSide(color: AppTokens.border),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Connection settings',
+                      onPressed: _showConnectionSettings,
+                      icon: const Icon(Icons.settings_outlined),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
       body: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header ────────────────────────────────────────────────
-              _HomeHeader(
-                onDictionaryTap: _openDictionary,
-                learningLang: _learningLang,
-                onLangToggle: _toggleLearningLang,
-              ),
-              const SizedBox(height: 16),
-
-              // ── Server status ──────────────────────────────────────────
-              ServerStatusBanner(
-                serverOnline: _serverOnline,
-                onTap: _checkServer,
-                onOpenAiSettings: _openAiSettings,
-                onEditUrl: _showEditUrlDialog,
-              ),
-              const SizedBox(height: 12),
-
-              // ── Tools grid ────────────────────────────────────────────
-              _ToolsGrid(
-                enabled: const {
-                  AppTool.interviewQuestion,
-                  AppTool.wordCoach,
-                  AppTool.translator,
-                  AppTool.history,
-                  AppTool.savedTexts,
-                  AppTool.dictionary,
-                  AppTool.howToSay,
-                  AppTool.rollenSpiel,
-                  AppTool.pdfConvertor,
-                  AppTool.phraseBuilder,
-                  AppTool.sentenceChecker,
-                  AppTool.versant,
-                  AppTool.starredInterview,
-                  // AppTool.conversationWithVideoRecord,
-                },
-                onTap: (tool) {
-                  switch (tool) {
-                    case AppTool.conversationWithVideoRecord:
-                      _openConversationRecordScreen();
-
-                    case AppTool.versant:
-                      _openVersant();
-                    case AppTool.sentenceChecker:
-                      _openSentenceChecker();
-                    case AppTool.pdfConvertor:
-                      _openPdfConvertor();
-                    case AppTool.phraseBuilder:
-                      _openPhraseBuilder();
-                    case AppTool.howToSay:
-                      _openHowToSay();
-                    case AppTool.interviewQuestion:
-                      _openInterviewQuestion();
-                    case AppTool.wordCoach:
-                      _push(const WordCoachScreen());
-                    case AppTool.translator:
-                      _push(const TranslatorScreen());
-                    case AppTool.history:
-                      _openHistory();
-                    case AppTool.starredInterview:
-                      _openStarredInterviewScreen();
-                    case AppTool.savedTexts:
-                      _openSavedTexts();
-                    case AppTool.dictionary:
-                      _openDictionary();
-                    case AppTool.rollenSpiel:
-                      _openRollenSpiel();
-                    case AppTool.grammarCheck:
-                    case AppTool.pronunciation:
-                    case AppTool.flashcards:
-                    case AppTool.notes:
-                    case AppTool.quiz:
-                    case AppTool.streak:
-                      break;
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
-              // ── Study tracker banner ───────────────────────────────────
-              const StudyTrackerBanner(),
-              const SizedBox(height: 12),
-
-              // ── Phrase editor card ─────────────────────────────────────
-              _PhraseEditorCard(
-                initialText: _phraseController.text,
-                isSaved: _isSaved,
-                onToggleSaved: _toggleSaved,
-                onExplain: _openExplain,
-                onAiDiscussion: _openAiDiscussion,
-                onAiInterviewPrompt: () {
-                  final phrase = _phraseController.text.trim();
-                  if (phrase.isEmpty) return;
-                  _showInterviewSheet(context, [phrase]);
-                },
-                onCommit: _onPhraseCommitted,
-                playerTotal: _playerEntries.length,
-                playerIndex: _playerIndex,
-                playerSource: _playerSource,
-                onPlayerPrev: _playerPrev,
-                onPlayerNext: _playerNext,
-                onSwitchSource: _switchPlayerSource,
-                sentenceCountOverride: _sentenceCountOverride,
-                onSentenceCountChanged: _saveSentenceCount,
-                serverOnline: _serverOnline ?? false,
-                learningLang: _learningLang,
-                onTogglePhraseLang: _togglePhraseLang,
-              ),
-
-              if (hasPhrase) ...[
-                const SizedBox(height: 12),
-                SentenceInfo(sentences: displaySentences),
-                const SizedBox(height: 6),
-                SentenceChips(count: displaySentences.length),
-              ],
-              const SizedBox(height: 16),
-
-              // ── Primary actions ────────────────────────────────────────
-              GridView.extent(
-                maxCrossAxisExtent: 130,
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 1.65,
+        bottom: false,
+        child: IndexedStack(
+          index: _homeTab,
+          sizing: StackFit.expand,
+          children: [
+            _HomePageBody(child: _practicePage(context)),
+            _HomePageBody(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  
-                   PrimaryActionButton(
-                    label: 'Study tracker',
-                    icon: Icons.access_alarms_sharp,
-                    color: AppTokens.accent,
-                    onPressed:  _openStudyTracker ,
-                    isPrimary: true,
+                  _HomeGroup(
+                    title: 'Words and sentences',
+                    items: [
+                      _HomeAction(
+                        'Translator',
+                        Icons.translate_rounded,
+                        () => _openTool(AppTool.translator),
+                      ),
+                      _HomeAction(
+                        'Word coach',
+                        Icons.fitness_center_outlined,
+                        () => _openTool(AppTool.wordCoach),
+                      ),
+                      _HomeAction(
+                        'How to say',
+                        Icons.record_voice_over_outlined,
+                        () => _openTool(AppTool.howToSay),
+                      ),
+                      _HomeAction(
+                        'Phrase builder',
+                        Icons.auto_awesome_outlined,
+                        () => _openTool(AppTool.phraseBuilder),
+                      ),
+                      _HomeAction(
+                        'Sentence checker',
+                        Icons.spellcheck_rounded,
+                        () => _openTool(AppTool.sentenceChecker),
+                      ),
+                      _HomeAction(
+                        'Dictionary',
+                        Icons.menu_book_outlined,
+                        _openDictionary,
+                      ),
+                    ],
                   ),
-                  PrimaryActionButton(
-                    label: 'Start Training',
-                    icon: Icons.play_arrow_rounded,
-                    color: AppTokens.accent,
-                    onPressed: hasPhrase ? _startTraining : null,
-                    isPrimary: true,
+                  const SizedBox(height: 24),
+                  _HomeGroup(
+                    title: 'Speaking and interviews',
+                    items: [
+                      _HomeAction(
+                        'Interview questions',
+                        Icons.question_answer_outlined,
+                        () => _openTool(AppTool.interviewQuestion),
+                      ),
+                      _HomeAction(
+                        'Role-play',
+                        Icons.forum_outlined,
+                        () => _openTool(AppTool.rollenSpiel),
+                      ),
+                      _HomeAction(
+                        'Versant',
+                        Icons.graphic_eq_rounded,
+                        () => _openTool(AppTool.versant),
+                      ),
+                    ],
                   ),
-                  PrimaryActionButton(
-                    label: 'Final Exam',
-                    icon: Icons.emoji_events_rounded,
-                    color: AppTokens.gold,
-                    onPressed: hasPhrase ? _startFinalExam : null,
-                  ),
-                  PrimaryActionButton(
-                    label: 'Daily Lesson',
-                    icon: Icons.wb_sunny_rounded,
-                    color: AppTokens.teal,
-                    onPressed: _openDailyLesson,
-                  ),
-                  PrimaryActionButton(
-                    label: 'Conversation',
-                    icon: Icons.forum_rounded,
-                    color: AppTokens.teal,
-                    onPressed: _openConversation,
-                  ),
-                  PrimaryActionButton(
-                    label: 'Generator',
-                    icon: Icons.auto_awesome_rounded,
-                    color: AppTokens.teal,
-                    onPressed: _openPhraseGenerator,
-                  ),
-                  PrimaryActionButton(
-                    label: 'YouTube Trainer',
-                    icon: Icons.smart_display_rounded,
-                    color: AppTokens.teal,
-                    onPressed: _openYoutubeTrainerScreen,
-                  ),
-                  PrimaryActionButton(
-                    label: 'Shadowing',
-                    icon: Icons.mic_none_rounded,
-                    color: const Color(0xFF6C63FF),
-                    onPressed: hasPhrase ? _openShadowing : null,
+                  const SizedBox(height: 24),
+                  _HomeGroup(
+                    title: 'Export',
+                    items: [
+                      _HomeAction(
+                        'Expert PDF',
+                        Icons.picture_as_pdf_outlined,
+                        () => _openTool(AppTool.pdfConvertor),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
+            _HomePageBody(
+              child: _HomeGroup(
+                title: 'Your library',
+                items: [
+                  _HomeAction(
+                    'Saved texts',
+                    Icons.bookmark_border_rounded,
+                    _openSavedTexts,
+                  ),
+                  _HomeAction(
+                    'Practice history',
+                    Icons.history_rounded,
+                    _openHistory,
+                  ),
+                  _HomeAction(
+                    'Starred interviews',
+                    Icons.star_border_rounded,
+                    _openStarredInterviewScreen,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        height: 64,
+        backgroundColor: AppTokens.bgCard,
+        indicatorColor: const Color(0xFF303065),
+        selectedIndex: _homeTab,
+        onDestinationSelected: (index) {
+          FocusScope.of(context).unfocus();
+          setState(() => _homeTab = index);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.play_circle_outline_rounded),
+            selectedIcon: Icon(Icons.play_circle_fill_rounded),
+            label: 'Practice',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: 'Tools',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bookmark_border_rounded),
+            selectedIcon: Icon(Icons.bookmark_rounded),
+            label: 'Library',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomePageBody extends StatelessWidget {
+  const _HomePageBody({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1040),
+          child: SizedBox(width: double.infinity, child: child),
         ),
       ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Tools Grid
-// ─────────────────────────────────────────────────────────────────────────────
+class _HomeTitle extends StatelessWidget {
+  const _HomeTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: const TextStyle(
+        color: AppTokens.textPrimary,
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+}
+
+class _HomeGroup extends StatelessWidget {
+  const _HomeGroup({required this.title, required this.items});
+
+  final String title;
+  final List<_HomeAction> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _HomeTitle(title),
+        const SizedBox(height: 10),
+        Material(
+          color: AppTokens.bgCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: AppTokens.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0)
+                  const Divider(height: 1, indent: 52, color: AppTokens.border),
+                items[i],
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeAction extends StatelessWidget {
+  const _HomeAction(this.label, this.icon, this.onTap);
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      enabled: onTap != null,
+      onTap: onTap,
+      minTileHeight: 54,
+      leading: Icon(icon, size: 21),
+      iconColor: const Color(0xFFA6A6FF),
+      textColor: AppTokens.textPrimary,
+      title: Text(label, style: const TextStyle(fontSize: 14)),
+      trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+    );
+  }
+}
 
 enum AppTool {
   starredInterview,
@@ -1190,367 +1502,6 @@ enum AppTool {
   savedTexts,
   dictionary,
 }
-
-class _ToolsGrid extends StatelessWidget {
-  const _ToolsGrid({
-    required this.onTap,
-    this.enabled = const {
-      AppTool.wordCoach,
-      AppTool.translator,
-      AppTool.history,
-      AppTool.savedTexts,
-      AppTool.dictionary,
-      AppTool.howToSay,
-      AppTool.interviewQuestion,
-    },
-  });
-
-  final ValueChanged<AppTool> onTap;
-  final Set<AppTool> enabled;
-
-  static const _tools = [
-    (AppTool.conversationWithVideoRecord, 'Conv. + Video', Icons.video_call_rounded, AppTokens.textMuted),
-        (
-      AppTool.versant,
-      'Vercant',
-      Icons.volume_up_rounded,
-      AppTokens.teal,
-    ),
-    (
-      AppTool.starredInterview,
-      'Starred Interview',
-      Icons.star_rounded,
-      AppTokens.gold,
-    ),
-    (
-      AppTool.wordCoach,
-      'Word Coach',
-      Icons.fitness_center_rounded,
-      AppTokens.accent,
-    ),
-    (AppTool.translator, 'Translator', Icons.translate_rounded, AppTokens.teal),
-    (
-      AppTool.interviewQuestion,
-      'Interview Q',
-      Icons.question_answer_rounded,
-      AppTokens.teal,
-    ),
-    (
-      AppTool.howToSay,
-      'How to Say',
-      Icons.volume_up_rounded,
-      AppTokens.tealSoft,
-    ),
-    (
-      AppTool.rollenSpiel,
-      'Rollen Spiel',
-      Icons.forum_rounded,
-      AppTokens.orange,
-    ),
-    (AppTool.pdfConvertor, 'Expert PDF', Icons.forum_rounded, AppTokens.orange),
-    (
-      AppTool.phraseBuilder,
-      'Phrase Builder',
-      Icons.auto_awesome_rounded,
-      AppTokens.orange,
-    ),
-    (
-      AppTool.sentenceChecker,
-      'Sentence Checker',
-      Icons.check_rounded,
-      AppTokens.blue,
-    ),
-    (AppTool.grammarCheck, 'Grammar', Icons.spellcheck_rounded, AppTokens.blue),
-    (
-      AppTool.pronunciation,
-      'Pronounce',
-      Icons.record_voice_over_rounded,
-      AppTokens.teal,
-    ),
-    (AppTool.flashcards, 'Flashcards', Icons.style_rounded, AppTokens.gold),
-    (AppTool.notes, 'Notes', Icons.edit_note_rounded, AppTokens.textSecondary),
-    (AppTool.quiz, 'Quiz', Icons.quiz_rounded, AppTokens.orange),
-    (
-      AppTool.streak,
-      'Streak',
-      Icons.local_fire_department_rounded,
-      AppTokens.danger,
-    ),
-    (AppTool.history, 'History', Icons.history_rounded, AppTokens.blue),
-    (AppTool.savedTexts, 'Saved Texts', Icons.star_rounded, AppTokens.gold),
-    (AppTool.dictionary, 'Dictionary', Icons.menu_book_rounded, AppTokens.gold),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final activeTools = _tools.where((t) => enabled.contains(t.$1)).toList();
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth > 600 ? 4 : 3;
-        return GridView.builder(
-          padding: EdgeInsets.zero,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: activeTools.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: constraints.maxWidth / (crossAxisCount * 40),
-          ),
-          itemBuilder: (context, index) {
-            final t = activeTools[index];
-            return _ToolChip(
-              label: t.$2,
-              icon: t.$3,
-              color: t.$4,
-              onTap: () => onTap(t.$1),
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-class _ToolChip extends StatelessWidget {
-  const _ToolChip({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-  final String label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-          border: Border.all(color: color.withOpacity(0.22)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: color),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                label,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Primary action button
-// ─────────────────────────────────────────────────────────────────────────────
-
-class PrimaryActionButton extends StatelessWidget {
-  const PrimaryActionButton({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.onPressed,
-    this.outlined = false,
-    this.isPrimary = false,
-  });
-  final String label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback? onPressed;
-  final bool outlined;
-  final bool isPrimary;
-
-  @override
-  Widget build(BuildContext context) {
-    final disabled = onPressed == null;
-    final effectiveColor = disabled ? AppTokens.textMuted : color;
-
-    return GestureDetector(
-      onTap: onPressed,
-      child: Container(
-        decoration: BoxDecoration(
-          color: isPrimary && !disabled
-              ? color
-              : disabled
-              ? AppTokens.bgElevated
-              : color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-          border: Border.all(
-            color: disabled
-                ? AppTokens.border
-                : isPrimary
-                ? color
-                : color.withOpacity(0.25),
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: isPrimary && !disabled ? Colors.white : effectiveColor,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: isPrimary && !disabled ? Colors.white : effectiveColor,
-                height: 1.2,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Home Header
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({
-    required this.onDictionaryTap,
-    required this.learningLang,
-    required this.onLangToggle,
-  });
-  final VoidCallback onDictionaryTap;
-  final String learningLang;
-  final VoidCallback onLangToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDE = learningLang == 'de';
-    final chipColor = isDE ? AppTokens.accent : AppTokens.teal;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(0, 56, 0, 8),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppTokens.accent, Color(0xFF9B5CFF)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTokens.accent.withOpacity(0.35),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.psychology_rounded,
-              color: Colors.white,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Phrase Trainer',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: AppTokens.textPrimary,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                const Text(
-                  'Memorize and master phrases',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppTokens.textSecondary,
-                    letterSpacing: 0.1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: onLangToggle,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: chipColor.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: chipColor.withOpacity(0.35)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    isDE ? '🇩🇪' : '🇬🇧',
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    isDE ? 'DE' : 'EN',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: chipColor,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(Icons.swap_horiz_rounded, size: 12, color: chipColor),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          maunIconBtn(
-            icon: Icons.menu_book_rounded,
-            color: AppTokens.gold,
-            onTap: onDictionaryTap,
-            tooltip: 'My Dictionary',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Phrase Editor Card
-// ─────────────────────────────────────────────────────────────────────────────
 
 class _PhraseEditorCard extends StatefulWidget {
   const _PhraseEditorCard({
@@ -1843,7 +1794,6 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildTopBar(),
-          _buildPlayerBar(),
           if (!_expanded) _buildCollapsedPreview(),
           if (_expanded) ...[
             _buildEditorToolbar(),
@@ -1851,142 +1801,73 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
             if (_showFindReplace) _buildFindReplace(),
             _buildAiReshapeBar(),
           ],
-          Container(height: 1, color: AppTokens.border),
+          const Divider(height: 1, color: AppTokens.border),
+          _buildPlayerBar(),
         ],
       ),
     );
   }
 
   Widget _buildTopBar() {
-    final isDE = widget.learningLang == 'de';
-    final otherFlag = isDE ? '🇬🇧' : '🇩🇪';
+    final otherLanguage = widget.learningLang == 'de' ? 'English' : 'German';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
+      padding: const EdgeInsets.fromLTRB(12, 5, 4, 5),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Text(
-              'YOUR PHRASE',
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: AppTokens.textMuted,
-                letterSpacing: 1.2,
+              widget.learningLang == 'de' ? 'German' : 'English',
+              style: const TextStyle(
+                color: Color(0xFFB6B8CB),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              maunIconBtn(
-                icon: Icons.smart_toy_rounded,
-                color: AppTokens.teal,
-                onTap: widget.onAiDiscussion,
-                tooltip: 'AI Discussion',
+          IconButton(
+            tooltip: widget.isSaved ? 'Remove from saved' : 'Save phrase',
+            onPressed: widget.onToggleSaved,
+            icon: Icon(
+              widget.isSaved
+                  ? Icons.bookmark_rounded
+                  : Icons.bookmark_border_rounded,
+              color: widget.isSaved ? AppTokens.gold : AppTokens.textPrimary,
+            ),
+          ),
+          IconButton(
+            tooltip: _expanded ? 'Done editing' : 'Edit phrase',
+            onPressed: _expanded ? _close : _open,
+            icon: Icon(_expanded ? Icons.check_rounded : Icons.edit_outlined),
+          ),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Phrase options',
+            onSelected: (action) => action(),
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: widget.onExplain,
+                child: const Text('Explain in Arabic'),
               ),
-              const SizedBox(width: 2),
-              maunIconBtn(
-                icon: Icons.mic_rounded,
-                color: AppTokens.teal,
-                onTap: widget.onAiInterviewPrompt,
-                tooltip: 'AI Interview Prompt',
+              PopupMenuItem(
+                value: widget.onAiDiscussion,
+                child: const Text('Discuss with AI'),
               ),
-              const SizedBox(width: 2),
-              maunIconBtn(
-                icon: Icons.chat_rounded,
-                color: AppTokens.teal,
-                onTap: widget.onAiDiscussion,
-                tooltip: 'Discuss with AI',
+              PopupMenuItem(
+                value: widget.onAiInterviewPrompt,
+                child: const Text('AI interview prompt'),
               ),
-              const SizedBox(width: 2),
-              maunIconBtn(
-                icon: Icons.translate_rounded,
-                color: AppTokens.teal,
-                onTap: widget.onExplain,
-                tooltip: 'Explain in Arabic',
+              PopupMenuItem(
+                enabled: !_pairSwitching,
+                value: _handlePairToggle,
+                child: Text('Switch phrase to $otherLanguage'),
               ),
-              const SizedBox(width: 2),
-              _pairSwitching
-                  ? const SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Center(
-                        child: SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppTokens.orange,
-                          ),
-                        ),
-                      ),
-                    )
-                  : Tooltip(
-                      message: isDE
-                          ? 'Switch to English version'
-                          : 'Switch to German version',
-                      child: GestureDetector(
-                        onTap: _handlePairToggle,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTokens.orange.withOpacity(0.10),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AppTokens.orange.withOpacity(0.30),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                otherFlag,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              const SizedBox(width: 3),
-                              const Icon(
-                                Icons.swap_horiz_rounded,
-                                size: 13,
-                                color: AppTokens.orange,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-              const SizedBox(width: 2),
-              maunIconBtn(
-                icon: widget.isSaved
-                    ? Icons.star_rounded
-                    : Icons.star_outline_rounded,
-                color: widget.isSaved
-                    ? AppTokens.gold
-                    : AppTokens.textSecondary,
-                onTap: widget.onToggleSaved,
-                tooltip: widget.isSaved ? 'Remove from saved' : 'Save',
-              ),
-              const SizedBox(width: 2),
-              if (_expanded)
-                maunIconBtn(
-                  icon: Icons.check_rounded,
-                  color: AppTokens.accent,
-                  onTap: _close,
-                  tooltip: 'Done',
-                )
-              else
-                maunIconBtn(
-                  icon: Icons.edit_rounded,
-                  color: AppTokens.textSecondary,
-                  onTap: _open,
-                  tooltip: 'Edit',
-                ),
             ],
+            icon: _pairSwitching
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.more_horiz_rounded),
           ),
         ],
       ),
@@ -2029,7 +1910,10 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: AppTokens.border)),
       ),
-      child: Row(
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ToolbarBtn(
             icon: Icons.undo_rounded,
@@ -2043,12 +1927,6 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
             enabled: canRedo,
             onTap: canRedo ? _redo : null,
           ),
-          Container(
-            width: 1,
-            height: 20,
-            color: AppTokens.border,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-          ),
           ToolbarBtn(
             icon: Icons.find_replace_rounded,
             label: 'Find & Replace',
@@ -2056,33 +1934,19 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
             active: _showFindReplace,
             onTap: () => setState(() => _showFindReplace = !_showFindReplace),
           ),
-          Container(
-            width: 1,
-            height: 20,
-            color: AppTokens.border,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-          ),
-          // ← NEW
           ToolbarBtn(
             icon: Icons.add_rounded,
             label: 'New',
             enabled: true,
             onTap: _newPhrase,
           ),
-          Container(
-            width: 1,
-            height: 20,
-            color: AppTokens.border,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-          ),
-          Expanded(
-            child: Text(
-              _wordCountLabel(),
-              style: const TextStyle(fontSize: 11, color: AppTokens.textMuted),
-              textAlign: TextAlign.right,
+          Text(
+            _wordCountLabel(),
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppTokens.textSecondary,
             ),
           ),
-          const SizedBox(width: 8),
         ],
       ),
     );
@@ -2348,7 +2212,7 @@ class _PhraseEditorCardState extends State<_PhraseEditorCard> {
 
   Widget _buildPlayerBar() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 2, 2, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       child: Row(
         children: [
           GestureDetector(

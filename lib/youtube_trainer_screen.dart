@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ramotrainer/consts.dart';
@@ -14,6 +15,15 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:ramotrainer/study_tracker_screen.dart';
+import 'package:saf_util/saf_util.dart';
+import 'package:saf_stream/saf_stream.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:youtube_player_iframe/youtube_player_iframe.dart' as yt;
+
+import 'youtube_link.dart';
+import 'youtube_transcript.dart';
+import 'subtitle_file_native.dart'
+    if (dart.library.js_interop) 'subtitle_file_web.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Data models
@@ -76,6 +86,7 @@ class VideoHistoryEntry {
   final Duration duration;
   final String? srtPath;
   final String? srtName;
+  final bool saved;
   final DateTime watchedAt;
 
   VideoHistoryEntry({
@@ -85,6 +96,7 @@ class VideoHistoryEntry {
     required this.duration,
     this.srtPath,
     this.srtName,
+    this.saved = false,
     required this.watchedAt,
   });
 
@@ -95,6 +107,7 @@ class VideoHistoryEntry {
     'durationMs': duration.inMilliseconds,
     'srtPath': srtPath,
     'srtName': srtName,
+    if (saved) 'saved': true,
     'watchedAt': watchedAt.toIso8601String(),
   };
 
@@ -106,6 +119,7 @@ class VideoHistoryEntry {
         duration: Duration(milliseconds: j['durationMs'] ?? 0),
         srtPath: j['srtPath'],
         srtName: j['srtName'],
+        saved: j['saved'] == true,
         watchedAt: DateTime.parse(j['watchedAt']),
       );
 
@@ -130,7 +144,8 @@ class VideoHistoryService {
     final items = await load();
     items.removeWhere((e) => e.videoPath == entry.videoPath);
     items.insert(0, entry);
-    if (items.length > _maxEntries) items.removeLast();
+    var recentCount = 0;
+    items.removeWhere((item) => !item.saved && ++recentCount > _maxEntries);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _kKey,
@@ -168,6 +183,10 @@ class VideoHistoryService {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class SrtParser {
+  static final _timestamp = RegExp(
+    r'^(\d{2,}):([0-5]\d):([0-5]\d)[,.](\d{1,3})(?:\s+.*)?$',
+  );
+
   static List<SrtEntry> parse(String content) {
     final entries = <SrtEntry>[];
     final normalized = content.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
@@ -182,7 +201,7 @@ class SrtParser {
       if (timeParts.length != 2) continue;
       final start = _parseDuration(timeParts[0].trim());
       final end = _parseDuration(timeParts[1].trim());
-      if (start == null || end == null) continue;
+      if (start == null || end == null || end <= start) continue;
       final text = lines.sublist(2).join('\n').trim();
       if (text.isEmpty) continue;
       entries.add(SrtEntry(index: idx, start: start, end: end, text: text));
@@ -191,21 +210,15 @@ class SrtParser {
   }
 
   static Duration? _parseDuration(String s) {
-    final clean = s.replaceAll(',', '.').trim();
-    final parts = clean.split(':');
-    if (parts.length != 3) return null;
-    final hours = int.tryParse(parts[0]) ?? 0;
-    final minutes = int.tryParse(parts[1]) ?? 0;
-    final secParts = parts[2].split('.');
-    final seconds = int.tryParse(secParts[0]) ?? 0;
-    final ms = secParts.length > 1
-        ? int.tryParse(secParts[1].padRight(3, '0').substring(0, 3)) ?? 0
-        : 0;
+    final time = _timestamp.firstMatch(s);
+    if (time == null) return null;
+    final hours = int.tryParse(time[1]!);
+    if (hours == null) return null;
     return Duration(
       hours: hours,
-      minutes: minutes,
-      seconds: seconds,
-      milliseconds: ms,
+      minutes: int.parse(time[2]!),
+      seconds: int.parse(time[3]!),
+      milliseconds: int.parse(time[4]!.padRight(3, '0')),
     );
   }
 }
@@ -309,6 +322,7 @@ class YoutubeTrainerScreen extends StatefulWidget {
 
 class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
   String? _videoPath;
+  String? _videoName;
   String? _videoUrl;
   List<SrtEntry> _subtitles = [];
   bool _loadingVideo = false;
@@ -316,23 +330,25 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
   String? _srtName;
   String? _srtPath;
   final _urlController = TextEditingController();
+  final _youtubeController = TextEditingController();
+  String? _youtubeError;
 
   @override
   void dispose() {
     _urlController.dispose();
+    _youtubeController.dispose();
     super.dispose();
   }
 
   Future<void> _pickVideo() async {
     setState(() => _loadingVideo = true);
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.video,
-        allowMultiple: false,
-      );
-      if (result != null && result.files.single.path != null) {
+      final picked = await SafUtil().pickFile(mimeTypes: ['video/*']);
+      if (picked != null) {
         setState(() {
-          _videoPath = result.files.single.path!;
+          _videoPath =
+              picked.uri; // a content:// URI, not a path — stays valid forever
+          _videoName = picked.name;
           _videoUrl = null;
         });
       }
@@ -344,19 +360,18 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
   Future<void> _pickSrt() async {
     setState(() => _loadingSrt = true);
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['srt'],
-        allowMultiple: false,
-      );
-      if (result != null && result.files.single.path != null) {
-        final path = result.files.single.path!;
-        final content = await File(path).readAsString();
+      final picked = await SafUtil()
+          .pickFile(); // SAF has no extension filter, so check after
+      if (picked != null && picked.name.toLowerCase().endsWith('.srt')) {
+        final bytes = await SafStream().readFileBytes(
+          picked.uri,
+        ); // tiny file, read straight from source
+        final content = utf8.decode(bytes);
         final parsed = SrtParser.parse(content);
         setState(() {
           _subtitles = parsed;
-          _srtName = result.files.single.name;
-          _srtPath = path;
+          _srtName = picked.name;
+          _srtPath = picked.uri; // content:// URI
         });
       }
     } finally {
@@ -364,12 +379,50 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
     }
   }
 
+  void _openYoutubeLink() {
+    final link = YoutubeLink.tryParse(_youtubeController.text);
+    if (link == null) {
+      setState(() => _youtubeError = 'Enter a link to a YouTube video.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _showYoutubePlayer(link);
+  }
+
+  Future<void> _showYoutubePlayer(
+    YoutubeLink link, {
+    VideoHistoryEntry? entry,
+  }) async {
+    final history =
+        entry ?? await VideoHistoryService.find(link.watchUri.toString());
+    if (!mounted) return;
+    final position = link.startSeconds > 0
+        ? Duration(seconds: link.startSeconds)
+        : history?.position ?? Duration.zero;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _YoutubeLinkPlayer(
+          link: link,
+          initialPosition: position,
+          history: history,
+        ),
+      ),
+    );
+  }
+
   void _useUrl() {
     final url = _urlController.text.trim();
     if (url.isEmpty) return;
+    final youtube = YoutubeLink.tryParse(url);
+    if (youtube != null) {
+      FocusScope.of(context).unfocus();
+      _showYoutubePlayer(youtube);
+      return;
+    }
     setState(() {
       _videoUrl = url;
       _videoPath = null;
+      _videoName = null;
     });
   }
 
@@ -383,6 +436,7 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
         builder: (_) => _VideoPlayerScreen(
           videoPath: _videoPath,
           videoUrl: _videoUrl,
+          videoName: _videoName,
           subtitles: _subtitles,
           srtPath: _srtPath,
           srtName: _srtName,
@@ -393,24 +447,31 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
   }
 
   Future<void> _resumeFromHistory(VideoHistoryEntry entry) async {
+    final youtube = YoutubeLink.tryParse(entry.videoPath);
+    if (youtube != null) {
+      await _showYoutubePlayer(youtube, entry: entry);
+      return;
+    }
     setState(() => _loadingVideo = true);
 
-    _videoPath = entry.videoPath.startsWith('file://')
-        ? entry.videoPath.replaceFirst('file://', '')
-        : (entry.videoPath.startsWith('/') ? entry.videoPath : null);
-    _videoUrl = _videoPath == null ? entry.videoPath : null;
+    final isSafUri = entry.videoPath.startsWith('content://');
+    _videoPath = isSafUri ? entry.videoPath : null;
+    _videoUrl = isSafUri
+        ? null
+        : entry.videoPath; // keeps remote-URL history working unchanged
+    _videoName = entry.videoName;
 
     _subtitles = [];
     _srtName = null;
     _srtPath = null;
-    if (entry.srtPath != null && File(entry.srtPath!).existsSync()) {
-      try {
-        final content = await File(entry.srtPath!).readAsString();
-        final parsed = SrtParser.parse(content);
-        _subtitles = parsed;
+    if (entry.srtPath != null) {
+      final stillThere = await SafUtil().exists(entry.srtPath!, false);
+      if (stillThere) {
+        final bytes = await SafStream().readFileBytes(entry.srtPath!);
+        _subtitles = SrtParser.parse(utf8.decode(bytes));
         _srtName = entry.srtName;
         _srtPath = entry.srtPath;
-      } catch (_) {}
+      }
     }
 
     setState(() => _loadingVideo = false);
@@ -432,6 +493,7 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
         builder: (_) => _VideoPlayerScreen(
           videoPath: _videoPath,
           videoUrl: _videoUrl,
+          videoName: _videoName,
           subtitles: _subtitles,
           srtPath: _srtPath,
           srtName: _srtName,
@@ -514,36 +576,56 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTokens.teal.withOpacity(0.07),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppTokens.teal.withOpacity(0.25)),
+            Text(
+              'Watch from YouTube',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Paste a video link. Use the player’s CC button for captions when available.',
+              style: TextStyle(color: AppTokens.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _youtubeController,
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.go,
+              autocorrect: false,
+              decoration: InputDecoration(
+                labelText: 'YouTube link',
+                hintText: 'https://www.youtube.com/watch?v=…',
+                prefixIcon: const Icon(Icons.link_rounded),
+                border: const OutlineInputBorder(),
+                errorText: _youtubeError,
               ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    color: AppTokens.teal,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Pick a video and its matching .srt subtitle file. '
-                      'Tap any word while playing to translate it instantly.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTokens.teal.withOpacity(0.9),
-                        height: 1.5,
-                      ),
-                    ),
-                  ),
-                ],
+              onChanged: (_) {
+                if (_youtubeError != null) setState(() => _youtubeError = null);
+              },
+              onSubmitted: (_) => _openYoutubeLink(),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _openYoutubeLink,
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Watch video'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 24),
+            const Divider(),
+            const SizedBox(height: 16),
+            Text(
+              'Practice with an SRT file',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Use a local video or a direct media link with matching subtitles to tap words and translate them.',
+              style: TextStyle(color: AppTokens.textSecondary),
+            ),
+            const SizedBox(height: 16),
             _SectionHeader(
               icon: Icons.videocam_rounded,
               label: 'VIDEO SOURCE',
@@ -553,7 +635,7 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
             _PickTile(
               icon: Icons.video_library_rounded,
               label: _videoPath != null
-                  ? _videoPath!.split('/').last
+                  ? (_videoName ?? 'Video selected')
                   : 'Pick from device gallery',
               sublabel: _videoPath != null ? 'Video ready ✓' : null,
               color: AppTokens.accent,
@@ -589,7 +671,7 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
                         fontSize: 14,
                       ),
                       decoration: const InputDecoration(
-                        hintText: 'Or paste a video URL…',
+                        hintText: 'Or paste a direct media URL',
                         hintStyle: TextStyle(
                           color: AppTokens.textMuted,
                           fontSize: 14,
@@ -710,9 +792,649 @@ class _YoutubeTrainerScreenState extends State<YoutubeTrainerScreen> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Video History Screen
+// YouTube link player
 // ─────────────────────────────────────────────────────────────────────────────
 
+class _YoutubeLinkPlayer extends StatefulWidget {
+  const _YoutubeLinkPlayer({
+    required this.link,
+    required this.initialPosition,
+    this.history,
+  });
+
+  final YoutubeLink link;
+  final Duration initialPosition;
+  final VideoHistoryEntry? history;
+
+  @override
+  State<_YoutubeLinkPlayer> createState() => _YoutubeLinkPlayerState();
+}
+
+class _YoutubeLinkPlayerState extends State<_YoutubeLinkPlayer> {
+  yt.YoutubePlayerController? _controller;
+  StreamSubscription<yt.YoutubeVideoState>? _progress;
+  late Duration _position = widget.initialPosition;
+  Duration? _lastSavedPosition;
+  Timer? _saveTimer;
+  Future<void> _historyWrite = Future<void>.value();
+  late bool _saved = widget.history?.saved ?? false;
+  bool _saving = false;
+  bool _hasPlaybackPosition = false;
+  bool _importing = false;
+  bool _pickingSrt = false;
+  String? _importError;
+  StreamSubscription<yt.YoutubePlayerValue>? _playback;
+  List<SrtEntry> _captions = [];
+  int? _selectedCaption;
+  int _activeCaption = -1;
+  String _transcriptText = '';
+
+  String get _transcriptKey =>
+      'youtube_transcript_${AppConfig.learningLang}_${widget.link.videoId}';
+
+  @override
+  void initState() {
+    super.initState();
+    final supported =
+        kIsWeb ||
+        const {
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+          TargetPlatform.macOS,
+        }.contains(defaultTargetPlatform);
+    if (!supported) return;
+
+    final controller = yt.YoutubePlayerController.fromVideoId(
+      videoId: widget.link.videoId,
+      startSeconds: _position.inMilliseconds / Duration.millisecondsPerSecond,
+      params: yt.YoutubePlayerParams(
+        captionLanguage: AppConfig.learningLang,
+        showFullscreenButton: true,
+      ),
+    );
+    _controller = controller;
+    unawaited(_loadOrImportTranscript());
+    _playback = controller.stream.listen((value) {
+      if (mounted &&
+          value.playerState == yt.PlayerState.playing &&
+          _selectedCaption != null) {
+        setState(() => _selectedCaption = null);
+      }
+      if (value.playerState == yt.PlayerState.paused ||
+          value.playerState == yt.PlayerState.ended) {
+        unawaited(_saveProgress());
+      }
+    });
+    _progress = controller.videoStateStream.listen((state) {
+      if (state.position > Duration.zero ||
+          controller.value.playerState == yt.PlayerState.playing) {
+        _hasPlaybackPosition = true;
+        _position = state.position;
+        final index = _captionAt(state.position);
+        if (mounted && index != _activeCaption) {
+          setState(() => _activeCaption = index);
+        }
+      }
+    });
+    _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(_saveProgress());
+    });
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    unawaited(_saveProgress());
+    _progress?.cancel();
+    _playback?.cancel();
+    _controller?.close();
+    super.dispose();
+  }
+
+  List<SrtEntry> _parseCaptions(String input) {
+    final srt = SrtParser.parse(input);
+    if (srt.isNotEmpty) return srt;
+    final transcript = parseYoutubeTranscript(input);
+    return [
+      for (var i = 0; i < transcript.length; i++)
+        SrtEntry(
+          index: i,
+          text: transcript[i].text,
+          start: transcript[i].start,
+          end: i + 1 < transcript.length
+              ? transcript[i + 1].start
+              : transcript[i].start + const Duration(seconds: 4),
+        ),
+    ];
+  }
+
+  int _captionAt(Duration position) => _captions.lastIndexWhere(
+    (caption) => caption.start <= position && position < caption.end,
+  );
+
+  void _setTranscript(String text, List<SrtEntry> captions) {
+    setState(() {
+      _transcriptText = text;
+      _captions = captions;
+      _selectedCaption = null;
+      _activeCaption = _captionAt(_position);
+    });
+  }
+
+  Future<void> _loadOrImportTranscript() async {
+    final prefs = await SharedPreferences.getInstance();
+    final text = prefs.getString(_transcriptKey);
+    if (!mounted || _transcriptText.isNotEmpty) return;
+    if (text != null) {
+      final captions = _parseCaptions(text);
+      if (captions.isNotEmpty) {
+        _setTranscript(text, captions);
+        return;
+      }
+    }
+    await _fetchTranscript();
+  }
+
+  String get _srtName => 'youtube-${widget.link.videoId}.srt';
+
+  String _srtContents() => encodeSrt(
+    _captions.map(
+      (caption) => (start: caption.start, end: caption.end, text: caption.text),
+    ),
+  );
+
+  Future<bool> _storeCaptions(String input, List<SrtEntry> captions) async {
+    _setTranscript(input, captions);
+    final contents = _srtContents();
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.setString(_transcriptKey, contents);
+  }
+
+  Future<void> _fetchTranscript({bool showUnavailable = false}) async {
+    if (_importing) return;
+    setState(() {
+      _importing = true;
+      _importError = null;
+    });
+    try {
+      final result = await importYoutubeTranscript(widget.link.videoId);
+      if (!mounted || _captions.isNotEmpty) return;
+      final text = result.text;
+      final captions = text == null ? const <SrtEntry>[] : _parseCaptions(text);
+      if (text == null || captions.isEmpty) {
+        final message =
+            result.error ??
+            (showUnavailable
+                ? 'Automatic import needs Android or the RamoTrainer Chrome helper.'
+                : null);
+        setState(() => _importError = message);
+        return;
+      }
+      if (!await _storeCaptions(text, captions)) {
+        _notify('Subtitles loaded, but could not be saved for next time.');
+      }
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _importError = 'The transcript could not be loaded or saved.',
+        );
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<bool> _saveProgress({bool bookmark = false}) {
+    final metadata = _controller?.value.metaData;
+    final position = _position;
+    if (!bookmark &&
+        (!_hasPlaybackPosition ||
+            _lastSavedPosition == position ||
+            (metadata?.videoId.isNotEmpty == true &&
+                metadata!.videoId != widget.link.videoId))) {
+      return Future.value(true);
+    }
+    final history = widget.history;
+    final entry = VideoHistoryEntry(
+      videoPath: widget.link.watchUri.toString(),
+      videoName: metadata?.title.isNotEmpty == true
+          ? metadata!.title
+          : history?.videoName ?? 'YouTube video (${widget.link.videoId})',
+      position: position,
+      duration: metadata != null && metadata.duration > Duration.zero
+          ? metadata.duration
+          : history?.duration ?? Duration.zero,
+      srtName: _captions.isNotEmpty ? _srtName : history?.srtName,
+      watchedAt: DateTime.now(),
+      saved: _saved || bookmark,
+    );
+    _lastSavedPosition = position;
+    final save = _historyWrite
+        .then((_) async {
+          await VideoHistoryService.save(entry);
+          return true;
+        })
+        .catchError((Object error) {
+          if (_lastSavedPosition == position) _lastSavedPosition = null;
+          return false;
+        });
+    _historyWrite = save.then((_) {});
+    return save;
+  }
+
+  void _notify(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _saveVideo() async {
+    setState(() {
+      _saving = true;
+      _saved = true;
+    });
+    final ok = await _saveProgress(bookmark: true);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    _notify(
+      ok ? 'Video saved to Recently Watched.' : 'Could not save the video.',
+    );
+  }
+
+  Future<void> _exportSrt() async {
+    try {
+      final saved = await saveSubtitleFile(
+        _srtName,
+        utf8.encode(_srtContents()),
+      );
+      if (saved) _notify('Subtitle file exported.');
+    } catch (_) {
+      _notify('Could not export the subtitle file.');
+    }
+  }
+
+  Future<void> _importSrt() async {
+    setState(() => _pickingSrt = true);
+    try {
+      // Android file providers may report SRT files as generic documents.
+      final useExtensionFilter =
+          kIsWeb || defaultTargetPlatform != TargetPlatform.android;
+      final selected = await FilePicker.platform.pickFiles(
+        type: useExtensionFilter ? FileType.custom : FileType.any,
+        allowedExtensions: useExtensionFilter ? const ['srt'] : null,
+        withData: true,
+      );
+      if (!mounted || selected == null) return;
+      final file = selected.files.single;
+      if (!file.name.toLowerCase().endsWith('.srt')) {
+        _notify('Choose an .srt subtitle file.');
+        return;
+      }
+      final bytes = file.bytes;
+      if (bytes == null) {
+        _notify('Could not read the subtitle file.');
+        return;
+      }
+      final input = utf8.decode(bytes);
+      final captions = SrtParser.parse(input);
+      if (captions.isEmpty) {
+        _notify('This file has no valid SRT subtitles.');
+        return;
+      }
+      final saved = await _storeCaptions(input, captions);
+      _notify(
+        saved
+            ? 'Imported ${captions.length} subtitle lines.'
+            : 'Subtitles imported, but could not be saved for next time.',
+      );
+    } on FormatException {
+      _notify('Save the SRT as UTF-8 and try again.');
+    } catch (_) {
+      _notify('Could not import the subtitle file.');
+    } finally {
+      if (mounted) setState(() => _pickingSrt = false);
+    }
+  }
+
+  Future<void> _editTranscript() async {
+    var draft = _transcriptText;
+    String? error;
+    final input = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          title: const Text('Interactive subtitles'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'On YouTube, open Show transcript and copy the text with its timestamps.',
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: draft,
+                onChanged: (value) => draft = value,
+                minLines: 4,
+                maxLines: 8,
+                decoration: InputDecoration(
+                  labelText: 'Paste transcript',
+                  hintText: '0:00\nHallo und willkommen.',
+                  errorText: error,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (_parseCaptions(draft).isEmpty) {
+                  updateDialog(() => error = 'Paste text with timestamps.');
+                  return;
+                }
+                Navigator.pop(dialogContext, draft);
+              },
+              child: const Text('Use subtitles'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || input == null) return;
+    try {
+      if (!await _storeCaptions(input, _parseCaptions(input))) {
+        _notify('Subtitles loaded, but could not be saved for next time.');
+      }
+    } catch (_) {
+      _notify('Subtitles loaded, but could not be saved for next time.');
+    }
+  }
+
+  Future<void> _stepCaption(int direction) async {
+    final controller = _controller;
+    if (controller == null || _captions.isEmpty) return;
+    final current = _selectedCaption ?? _activeCaption;
+    final next = current < 0
+        ? 0
+        : (current + direction).clamp(0, _captions.length - 1);
+    if (next == current) return;
+    final start = _captions[next].start;
+    setState(() => _selectedCaption = next);
+    await controller.pauseVideo();
+    if (mounted && _selectedCaption == next) {
+      await controller.seekTo(
+        seconds: start.inMilliseconds / Duration.millisecondsPerSecond,
+        allowSeekAhead: true,
+      );
+      if (mounted && _selectedCaption == next) {
+        _position = start;
+        _hasPlaybackPosition = true;
+        unawaited(_saveProgress());
+      }
+    }
+  }
+
+  Future<void> _translateCaptionWord(String word, String subtitle) async {
+    final controller = _controller;
+    final index = _selectedCaption ?? _activeCaption;
+    if (controller == null || index < 0) return;
+
+    final state = controller.value.playerState;
+    final resume =
+        state == yt.PlayerState.playing || state == yt.PlayerState.buffering;
+    if (resume) unawaited(controller.pauseVideo());
+    await _openWordTranslationSheet(
+      context,
+      word: word,
+      fullSubtitle: subtitle,
+      prevSubtitle: index > 0 ? _captions[index - 1].text : null,
+      nextSubtitle: index + 1 < _captions.length
+          ? _captions[index + 1].text
+          : null,
+    );
+    if (resume && mounted) unawaited(controller.playVideo());
+  }
+
+  Widget _buildInteractiveSubtitles() {
+    final index = _selectedCaption ?? _activeCaption;
+    return Card(
+      color: AppTokens.bgCard,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Expanded(child: Text('Interactive subtitles')),
+                if (_captions.isEmpty) TextButton(
+                  onPressed: _pickingSrt ? null : _editTranscript,
+                  child: Text(
+                    _captions.isEmpty ? 'Paste transcript' : 'Edit transcript',
+                  ),
+                ),
+                if (_captions.isNotEmpty)
+                  PopupMenuButton<VoidCallback>(
+                    tooltip: 'Subtitle options',
+                    onSelected: (action) => action(),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        enabled: !_pickingSrt,
+                        value: _importSrt,
+                        child: const Text('Import SRT'),
+                      ),
+                      PopupMenuItem(value: _editTranscript, child: const Text('Edit transcript')),
+                      PopupMenuItem(value: _exportSrt, child: const Text('Export SRT')),
+                      PopupMenuItem(value: _openDownsub, child: const Text('Open in DownSub')),
+                      PopupMenuItem(value: _openOnYoutube, child: const Text('Open on YouTube')),
+                    ],
+                    icon: const Icon(Icons.more_horiz_rounded),
+                  ),
+              ],
+            ),
+            if (_captions.isEmpty) OutlinedButton.icon(
+              onPressed: _pickingSrt ? null : _importSrt,
+              icon: const Icon(Icons.upload_file_outlined),
+              label: Text(_pickingSrt ? 'Opening file picker…' : 'Import SRT'),
+            ),
+            if (_captions.isEmpty) TextButton.icon(
+              onPressed: _openDownsub,
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: const Text('Open in DownSub'),
+            ),
+            if (_captions.isEmpty) ...[
+              if (_importing)
+                const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text('Loading the transcript from YouTube…'),
+                )
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    _importError ??
+                        'Load the YouTube transcript to tap words and swipe between lines.',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _pickingSrt
+                      ? null
+                      : () => _fetchTranscript(showUnavailable: true),
+                  icon: const Icon(Icons.subtitles_outlined),
+                  label: const Text('Get from YouTube'),
+                ),
+              ],
+            ] else ...[
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragEnd: (details) {
+                  final speed = details.primaryVelocity ?? 0;
+                  if (speed.abs() > 100) {
+                    unawaited(_stepCaption(speed < 0 ? 1 : -1));
+                  }
+                },
+                child: index < 0
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Text(
+                          'Play the video or jump to the first subtitle.',
+                        ),
+                      )
+                    : _CurrentSubtitleBar(
+                        compact: true,
+                        entry: _captions[index],
+                        onWordTap: (word, subtitle) =>
+                            unawaited(_translateCaptionWord(word, subtitle)),
+                        isPaused: true,
+                      ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'Previous subtitle',
+                    onPressed: index > 0 ? () => _stepCaption(-1) : null,
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Text('${index + 1} / ${_captions.length}'),
+                  IconButton(
+                    tooltip: 'Next subtitle',
+                    onPressed: index + 1 < _captions.length
+                        ? () => _stepCaption(1)
+                        : null,
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDownsub() async {
+    final url = Uri.https('downsub.com', '/', {
+      'url': widget.link.watchUri.toString(),
+    });
+    try {
+      final opened = await launchUrl(
+        url,
+        mode: LaunchMode.externalApplication,
+        webOnlyWindowName: '_blank',
+      );
+      if (!opened) _notify('Could not open DownSub.');
+    } catch (_) {
+      _notify('Could not open DownSub.');
+    }
+  }
+
+  Future<void> _openOnYoutube() async {
+    final opened = await launchUrl(
+      widget.link.playbackUri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not open YouTube.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    return Scaffold(
+      backgroundColor: AppTokens.bgDeep,
+      appBar: AppBar(
+        title: const Text('YouTube Trainer'),
+        actions: [
+          IconButton(
+            tooltip: _saved ? 'Update saved video' : 'Save video',
+            onPressed: _saving ? null : _saveVideo,
+            icon: Icon(
+              _saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (controller != null) ...[
+                    LayoutBuilder(
+                      builder: (context, constraints) => yt.YoutubePlayer(
+                        controller: controller,
+                        aspectRatio: constraints.maxWidth < 356
+                            ? constraints.maxWidth / 200
+                            : 16 / 9,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _buildInteractiveSubtitles(),
+                    const SizedBox(height: 8),
+                    StreamBuilder<yt.YoutubePlayerValue>(
+                      stream: controller.stream,
+                      initialData: controller.value,
+                      builder: (context, snapshot) {
+                        final error = snapshot.data?.error;
+                        if (_captions.isNotEmpty &&
+                            (error == null || error == yt.YoutubeError.none)) {
+                          return const SizedBox.shrink();
+                        }
+                        final message = switch (error) {
+                          null || yt.YoutubeError.none =>
+                            'Use CC in the player when captions are available.',
+                          yt.YoutubeError.notEmbeddable ||
+                          yt.YoutubeError.sameAsNotEmbeddable ||
+                          yt.YoutubeError.sameAsNotEmbeddable2 =>
+                            'The video owner has disabled playback in other apps.',
+                          yt.YoutubeError.videoNotFound ||
+                          yt.YoutubeError.cannotFindVideo =>
+                            'This video is private or unavailable.',
+                          _ => 'YouTube could not play this video here.',
+                        };
+                        return Text(message, textAlign: TextAlign.center);
+                      },
+                    ),
+                  ] else
+                    const Text(
+                      'Open the video in YouTube to watch on this platform.',
+                      textAlign: TextAlign.center,
+                    ),
+                  if (_captions.isEmpty) ...[
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: _openOnYoutube,
+                      icon: const Icon(Icons.open_in_new_rounded),
+                      label: const Text('Open on YouTube'),
+                    ),
+                  ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Video History Screen
 class _VideoHistoryScreen extends StatefulWidget {
   const _VideoHistoryScreen({required this.onResume});
   final Future<void> Function(VideoHistoryEntry) onResume;
@@ -723,6 +1445,7 @@ class _VideoHistoryScreen extends StatefulWidget {
 
 class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
   List<VideoHistoryEntry> _items = [];
+  List<bool> _srtExists = [];
   bool _loading = true;
 
   @override
@@ -733,16 +1456,36 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
 
   Future<void> _load() async {
     final items = await VideoHistoryService.load();
-    if (mounted)
+    // Check each entry's SRT with a live SAF lookup instead of a stale
+    // filesystem existsSync() — the old check always failed for content://
+    // URIs, which made every history item show "SRT missing".
+    final flags = await Future.wait(
+      items.map((e) async {
+        if (e.srtPath == null) return false;
+        try {
+          return await SafUtil().exists(e.srtPath!, false);
+        } catch (_) {
+          return false;
+        }
+      }),
+    );
+    if (mounted) {
       setState(() {
         _items = items;
+        _srtExists = flags;
         _loading = false;
       });
+    }
   }
 
   Future<void> _delete(VideoHistoryEntry entry) async {
     await VideoHistoryService.remove(entry.videoPath);
-    setState(() => _items.removeWhere((e) => e.videoPath == entry.videoPath));
+    final idx = _items.indexWhere((e) => e.videoPath == entry.videoPath);
+    if (idx == -1) return;
+    setState(() {
+      _items.removeAt(idx);
+      _srtExists.removeAt(idx);
+    });
   }
 
   Future<void> _clearAll() async {
@@ -772,7 +1515,12 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
     );
     if (confirmed == true) {
       await VideoHistoryService.clear();
-      if (mounted) setState(() => _items = []);
+      if (mounted) {
+        setState(() {
+          _items = [];
+          _srtExists = [];
+        });
+      }
     }
   }
 
@@ -876,6 +1624,7 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
               itemBuilder: (_, i) {
                 final item = _items[i];
                 final hasDuration = item.duration.inSeconds > 0;
+                final srtOk = i < _srtExists.length && _srtExists[i];
                 return Dismissible(
                   key: ValueKey(item.videoPath),
                   direction: DismissDirection.endToStart,
@@ -968,8 +1717,7 @@ class _VideoHistoryScreenState extends State<_VideoHistoryScreen> {
                                 ),
                               ),
                               const Spacer(),
-                              if (item.srtPath != null &&
-                                  File(item.srtPath!).existsSync())
+                              if (item.srtPath != null && srtOk)
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     maxWidth: 100,
@@ -1207,17 +1955,19 @@ class _CurrentSubtitleBar extends StatelessWidget {
     required this.onWordTap,
     required this.isPaused,
     this.isFullscreen = false,
+    this.compact = false,
   });
   final SrtEntry? entry;
   final void Function(String word, String subtitle) onWordTap;
   final bool isPaused;
   final bool isFullscreen;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     if (entry == null) return const SizedBox.shrink();
 
-    final double fontSize = isFullscreen ? 22.0 : 15.0;
+    final double fontSize = compact ? 13.0 : isFullscreen ? 22.0 : 15.0;
     final EdgeInsets padding = isFullscreen
         ? const EdgeInsets.symmetric(horizontal: 24, vertical: 12)
         : const EdgeInsets.symmetric(horizontal: 16, vertical: 8);
@@ -1253,13 +2003,14 @@ class _CurrentSubtitleBar extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           _TappableSubtitleText(
+            maxLines: compact ? null : 3,
             text: entry!.text,
             subtitle: entry!.text,
             onWordTap: onWordTap,
             style: TextStyle(
               fontSize: fontSize,
               color: Colors.white,
-              fontWeight: FontWeight.w600,
+              fontWeight: compact ? FontWeight.w400 : FontWeight.w600,
               height: 1.4,
               shadows: const [
                 Shadow(
@@ -1285,6 +2036,7 @@ class _VideoPlayerScreen extends StatefulWidget {
   const _VideoPlayerScreen({
     required this.videoPath,
     required this.videoUrl,
+    this.videoName,
     required this.subtitles,
     required this.srtPath,
     required this.srtName,
@@ -1292,6 +2044,7 @@ class _VideoPlayerScreen extends StatefulWidget {
   });
   final String? videoPath;
   final String? videoUrl;
+  final String? videoName;
   final List<SrtEntry> subtitles;
   final String? srtPath;
   final String? srtName;
@@ -1367,7 +2120,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   int _subtitleOffsetMs = 0;
 
   bool _isFullscreen = false;
-
+  Offset _fabOffset = const Offset(16, 200);
   final ScrollController _subtitleScrollCtrl = ScrollController();
   static const _itemHeight = 72.0;
 
@@ -1380,6 +2133,7 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   StreamSubscription<Duration>? _durSub;
   StreamSubscription<bool>? _playSub;
   StreamSubscription<String>? _errorSub;
+  int? _videoFd;
 
   @override
   void initState() {
@@ -1496,13 +2250,23 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
       if (playing && _sessionStart == null) _sessionStart = DateTime.now();
     });
 
-    final source = widget.videoPath != null
-        ? 'file://${widget.videoPath}'
-        : widget.videoUrl!;
-
-    await player.open(Media(source), play: false);
-
     try {
+      // Build the media source. For SAF-picked files we open a *live* file
+      // descriptor and hand mpv a /proc/self/fd/<n> path — no copying, no
+      // upfront caching, exactly like a normal video player. This whole
+      // block is now inside the try/catch so a permission failure or a
+      // genuinely-deleted file surfaces the same friendly error below
+      // instead of throwing unhandled.
+      late final String source;
+      if (widget.videoPath != null) {
+        _videoFd = await SafUtil().getFileDescriptor(widget.videoPath!);
+        source = '/proc/self/fd/$_videoFd';
+      } else {
+        source = widget.videoUrl!;
+      }
+
+      await player.open(Media(source), play: false);
+
       await player.stream.duration
           .firstWhere((d) => d > Duration.zero)
           .timeout(const Duration(seconds: 10));
@@ -1548,9 +2312,10 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
   Future<void> _saveProgress() async {
     if (_player == null) return;
     final videoPath = widget.videoPath ?? widget.videoUrl ?? '';
-    final videoName = widget.videoPath != null
-        ? widget.videoPath!.split('/').last
-        : (widget.videoUrl ?? 'Unknown');
+    // Use the real picked name we captured on the setup screen — the path
+    // is now a content:// URI, so deriving a name from it would just be a
+    // percent-encoded document ID.
+    final videoName = widget.videoName ?? (widget.videoUrl ?? 'Unknown');
     await VideoHistoryService.save(
       VideoHistoryEntry(
         videoPath: videoPath,
@@ -1636,15 +2401,17 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     if (start != null) {
       final mins = _position.inSeconds ~/ 60;
       if (mins > 0) {
-        final name = widget.videoPath != null
-            ? widget.videoPath!.split('/').last
-            : (widget.videoUrl ?? 'Video');
-        StudyLog.record(StudySession(
-          type: SessionType.listening,
-          startedAt: start,
-          durationMinutes: mins,
-          subtitle: name.length > 45 ? '${name.substring(0, 45)}…' : name,
-        ));
+        // Same fix as _saveProgress(): use the real captured name, not
+        // something derived from the (now content://) path.
+        final name = widget.videoName ?? (widget.videoUrl ?? 'Video');
+        StudyLog.record(
+          StudySession(
+            type: SessionType.listening,
+            startedAt: start,
+            durationMinutes: mins,
+            subtitle: name.length > 45 ? '${name.substring(0, 45)}…' : name,
+          ),
+        );
       }
     }
     _saveProgress();
@@ -1662,6 +2429,12 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     _playSub?.cancel();
     _errorSub?.cancel();
     _player?.dispose();
+
+    // Release the live file descriptor now that the player is closed.
+    if (_videoFd != null) {
+      SafUtil().closeFileDescriptor(_videoFd!);
+    }
+
     _subtitleScrollCtrl.dispose();
     super.dispose();
   }
@@ -1774,18 +2547,6 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
         child: Container(
           width: 36,
           height: 36,
-
-          // IconButton(
-          //                         icon: const Icon(Icons.history_rounded, size: 20),
-          //                         color: AppTokens.textSecondary,
-          //                         tooltip: 'Translation History',
-          //                         onPressed: () => Navigator.push(
-          //                           context,
-          //                           MaterialPageRoute(
-          //                             builder: (_) => const _TranslationHistoryScreen(),
-          //                           ),
-          //                         ),
-          //                       ),
           decoration: BoxDecoration(
             color: AppTokens.textSecondary,
             shape: BoxShape.circle,
@@ -2085,128 +2846,188 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
-        child: Column(
+        child: Stack(
           children: [
-            // Video area
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _onVideoTap,
-              child: Stack(
-                children: [
-                  // Video
-                  AspectRatio(
-                    aspectRatio:
-                        _initialized &&
-                            _player!.state.width != null &&
-                            _player!.state.height != null &&
-                            _player!.state.height! > 0
-                        ? _player!.state.width! / _player!.state.height!
-                        : 16 / 9,
-                    child: _initialized && _videoController != null
-                        ? Video(
-                            controller: _videoController!,
-                            controls: NoVideoControls,
-                          )
-                        : Container(
-                            color: Colors.black,
-                            child: const Center(
-                              child: CircularProgressIndicator(
-                                color: AppTokens.accent,
+            Column(
+              children: [
+                // Video area
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _onVideoTap,
+                  child: Stack(
+                    children: [
+                      // Video
+                      AspectRatio(
+                        aspectRatio:
+                            _initialized &&
+                                _player!.state.width != null &&
+                                _player!.state.height != null &&
+                                _player!.state.height! > 0
+                            ? _player!.state.width! / _player!.state.height!
+                            : 16 / 9,
+                        child: _initialized && _videoController != null
+                            ? Video(
+                                controller: _videoController!,
+                                controls: NoVideoControls,
+                              )
+                            : Container(
+                                color: Colors.black,
+                                child: const Center(
+                                  child: CircularProgressIndicator(
+                                    color: AppTokens.accent,
+                                  ),
+                                ),
+                              ),
+                      ),
+
+                      // Subtitles overlaid on video
+                      if (_showSubtitles)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onHorizontalDragEnd: _onSwipeSubtitle,
+                            onTap: () {},
+                            child: _CurrentSubtitleBar(
+                              entry:
+                                  (_pinnedSubIndex >= 0
+                                          ? _pinnedSubIndex
+                                          : _currentSubIndex) >=
+                                      0
+                                  ? widget.subtitles[_pinnedSubIndex >= 0
+                                        ? _pinnedSubIndex
+                                        : _currentSubIndex]
+                                  : null,
+                              onWordTap: _showWordTranslation,
+                              isPaused: _initialized && !_isPlaying,
+                              isFullscreen: false,
+                            ),
+                          ),
+                        ),
+
+                      // Seek Bar
+                      if (!_isPlaying)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: _showSubtitles ? 56 : 8,
+                          child: _buildSeekBar(),
+                        ),
+
+                      // Settings button
+                      if (!_isPlaying) _buildSettingsButton(),
+
+                      // Back button
+                      if (!_isPlaying)
+                        Positioned(
+                          top: 4,
+                          left: 4,
+                          child: IconButton(
+                            icon: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 18,
+                            ),
+                            color: AppTokens.textPrimary,
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                        ),
+
+                      // History button
+                      if (!_isPlaying)
+                        Positioned(
+                          top: 4,
+                          right: 48,
+                          child: IconButton(
+                            icon: const Icon(Icons.history_rounded, size: 20),
+                            color: AppTokens.textSecondary,
+                            tooltip: 'Translation History',
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const _TranslationHistoryScreen(),
                               ),
                             ),
                           ),
+                        ),
+
+                      // Seek Bar Toggle Button
+                      if (!_isPlaying) _buildSeekBarButton(),
+                    ],
                   ),
+                ),
 
-                  // Subtitles overlaid on video
-                  if (_showSubtitles)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onHorizontalDragEnd: _onSwipeSubtitle,
-                        onTap: () {},
-                        child: _CurrentSubtitleBar(
-                          entry:
-                              (_pinnedSubIndex >= 0
-                                      ? _pinnedSubIndex
-                                      : _currentSubIndex) >=
-                                  0
-                              ? widget.subtitles[_pinnedSubIndex >= 0
-                                    ? _pinnedSubIndex
-                                    : _currentSubIndex]
-                              : null,
-                          onWordTap: _showWordTranslation,
-                          isPaused: _initialized && !_isPlaying,
-                          isFullscreen: false,
-                        ),
-                      ),
-                    ),
-
-                  // ── Seek Bar ← جديد ──────────────────────────────────
-                  if (!_isPlaying)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: _showSubtitles ? 56 : 8,
-                      child: _buildSeekBar(),
-                    ),
-
-                  // Settings button
-                  if (!_isPlaying) _buildSettingsButton(),
-
-                  // Back button
-                  if (!_isPlaying)
-                    Positioned(
-                      top: 4,
-                      left: 4,
-                      child: IconButton(
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 18,
-                        ),
-                        color: AppTokens.textPrimary,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ),
-
-                  // History button
-                  if (!_isPlaying)
-                    Positioned(
-                      top: 4,
-                      right: 48,
-                      child: IconButton(
-                        icon: const Icon(Icons.history_rounded, size: 20),
-                        color: AppTokens.textSecondary,
-                        tooltip: 'Translation History',
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const _TranslationHistoryScreen(),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // ── Seek Bar Toggle Button ← جديد ────────────────────
-                  if (!_isPlaying) _buildSeekBarButton(),
-                ],
-              ),
+                // Subtitle list
+                Expanded(
+                  child: _SubtitleList(
+                    subtitles: widget.subtitles,
+                    currentIndex: _pinnedSubIndex >= 0
+                        ? _pinnedSubIndex
+                        : _currentSubIndex,
+                    scrollController: _subtitleScrollCtrl,
+                    onTap: _onSubtitleTap,
+                    onWordTap: _showWordTranslation,
+                  ),
+                ),
+              ],
             ),
 
-            // Subtitle list
-            Expanded(
-              child: _SubtitleList(
-                subtitles: widget.subtitles,
-                currentIndex: _pinnedSubIndex >= 0
-                    ? _pinnedSubIndex
-                    : _currentSubIndex,
-                scrollController: _subtitleScrollCtrl,
-                onTap: _onSubtitleTap,
-                onWordTap: _showWordTranslation,
+            // ── Draggable play/pause FAB ──────────────────────────────
+            Positioned(
+              left: _fabOffset.dx,
+              top: _fabOffset.dy,
+              child: GestureDetector(
+                onPanUpdate: (details) {
+                  setState(() {
+                    final size = MediaQuery.of(context).size;
+                    const btnSize = 56.0;
+                    _fabOffset = Offset(
+                      (_fabOffset.dx + details.delta.dx).clamp(
+                        0,
+                        size.width - btnSize,
+                      ),
+                      (_fabOffset.dy + details.delta.dy).clamp(
+                        0,
+                        size.height - btnSize,
+                      ),
+                    );
+                  });
+                },
+                onTap: _togglePlayPause,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: _isPlaying
+                        ? Colors.black.withOpacity(0.55)
+                        : AppTokens.accent.withOpacity(0.92),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: _isPlaying
+                          ? Colors.white.withOpacity(0.2)
+                          : AppTokens.accent,
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.35),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
               ),
             ),
+            // ─────────────────────────────────────────────────────────
           ],
         ),
       ),
@@ -2281,43 +3102,13 @@ class _VideoPlayerScreenState extends State<_VideoPlayerScreen> {
         ? widget.subtitles[activeIndex + 1].text
         : null;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => WordTranslationSheet(
-        initialWord: word,
-        subtitle: fullSubtitle,
+    unawaited(
+      _openWordTranslationSheet(
+        context,
+        word: word,
+        fullSubtitle: fullSubtitle,
         prevSubtitle: prevSubtitle,
         nextSubtitle: nextSubtitle,
-        onSaveToDictionary: (w, googleTranslation, aiTranslation) async {
-          final arabicExample = await GoogleTranslateService.translate(
-            fullSubtitle,
-          );
-          await DictionaryService.saveEntry(
-            TranslationResult(
-              word: w,
-              arabicTranslation: aiTranslation?.isNotEmpty == true
-                  ? aiTranslation!
-                  : googleTranslation,
-              article: null,
-              exampleSentence: fullSubtitle,
-              exampleSentenceArabic: arabicExample,
-            ),
-          );
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Saved to dictionary 📚'),
-                duration: Duration(seconds: 2),
-              ),
-            );
-          }
-        },
       ),
     );
   }
@@ -2601,7 +3392,7 @@ class _SubtitleList extends StatefulWidget {
 }
 
 class _SubtitleListState extends State<_SubtitleList> {
-  static const int _windowSize = 6;
+  static const int _windowSize = 7;
   int? _manualPage; // null = يتبع currentIndex تلقائياً
 
   String _fmt(Duration d) {
@@ -2816,11 +3607,13 @@ class _TappableSubtitleText extends StatelessWidget {
     required this.subtitle,
     required this.onWordTap,
     required this.style,
+    this.maxLines = 3,
   });
   final String text;
   final String subtitle;
   final void Function(String word, String subtitle) onWordTap;
   final TextStyle style;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -2858,10 +3651,58 @@ class _TappableSubtitleText extends StatelessWidget {
 
     return RichText(
       text: TextSpan(children: spans),
-      maxLines: 3,
-      overflow: TextOverflow.ellipsis,
+      maxLines: maxLines,
+      overflow: maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
     );
   }
+}
+
+Future<void> _openWordTranslationSheet(
+  BuildContext context, {
+  required String word,
+  required String fullSubtitle,
+  String? prevSubtitle,
+  String? nextSubtitle,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => WordTranslationSheet(
+      initialWord: word,
+      subtitle: fullSubtitle,
+      prevSubtitle: prevSubtitle,
+      nextSubtitle: nextSubtitle,
+      onSaveToDictionary: (w, googleTranslation, aiTranslation) async {
+        final arabicExample = await GoogleTranslateService.translate(
+          fullSubtitle,
+        );
+        await DictionaryService.saveEntry(
+          TranslationResult(
+            word: w,
+            arabicTranslation: aiTranslation?.isNotEmpty == true
+                ? aiTranslation!
+                : googleTranslation,
+            article: null,
+            exampleSentence: fullSubtitle,
+            exampleSentenceArabic: arabicExample,
+          ),
+        );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Saved to dictionary 📚'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      },
+    ),
+  );
 }
 
 class WordTranslationSheet extends StatefulWidget {
@@ -2899,8 +3740,11 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
   bool _aiShown = false;
   bool _saved = false;
 
-  // Tracks which token is highlighted (single-word tap)
   String? _highlightedToken;
+
+  Map<String, String> _allTranslations = {};
+  bool _loadingAllTranslations = false;
+  bool _allTranslationsShown = false;
 
   @override
   void initState() {
@@ -2997,6 +3841,35 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
     } finally {
       if (mounted) setState(() => _loadingAi = false);
     }
+  }
+
+  Future<void> _translateAll() async {
+    setState(() {
+      _loadingAllTranslations = true;
+      _allTranslationsShown = false;
+      _allTranslations = {};
+    });
+
+    // Join all available lines into one string so Google Translate
+    // handles them as a single coherent passage, preserving meaning.
+    final lines = [
+      if (widget.prevSubtitle != null && widget.prevSubtitle!.isNotEmpty)
+        widget.prevSubtitle!,
+      widget.subtitle,
+      if (widget.nextSubtitle != null && widget.nextSubtitle!.isNotEmpty)
+        widget.nextSubtitle!,
+    ];
+
+    final joined = lines.join('\n');
+    final result = await GoogleTranslateService.translate(joined);
+
+    if (!mounted) return;
+
+    setState(() {
+      _allTranslations = result != null ? {'current': result} : {};
+      _loadingAllTranslations = false;
+      _allTranslationsShown = true;
+    });
   }
 
   Future<void> _save() async {
@@ -3164,17 +4037,68 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
 
               const SizedBox(height: 4),
 
-              // ── Hint ────────────────────────────────────────────
+              // ── Hint + action buttons row ────────────────────────
               Row(
                 children: [
                   Text(
-                    'Tap a word to translate',
+                    'Tap a word ',
                     style: TextStyle(
                       fontSize: 11,
                       color: AppTokens.textMuted.withOpacity(0.6),
                     ),
                   ),
                   const Spacer(),
+
+                  // ── Translate All button ─────────────────────────
+                  GestureDetector(
+                    onTap: _loadingAllTranslations ? null : _translateAll,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTokens.blue.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppTokens.blue.withOpacity(0.3),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_loadingAllTranslations)
+                            SizedBox(
+                              width: 11,
+                              height: 11,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.5,
+                                color: AppTokens.blue,
+                              ),
+                            )
+                          else
+                            Icon(
+                              Icons.translate_rounded,
+                              size: 13,
+                              color: AppTokens.blue,
+                            ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Translate All',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppTokens.blue,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(width: 8),
+
+                  // ── Select Phrase button ─────────────────────────
                   GestureDetector(
                     onTap: _openPhrasePicker,
                     child: Container(
@@ -3227,7 +4151,6 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Previous sentence
                     if (widget.prevSubtitle != null &&
                         widget.prevSubtitle!.isNotEmpty) ...[
                       _SelectableSentence(
@@ -3240,7 +4163,6 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                       const SizedBox(height: 6),
                     ],
 
-                    // Current sentence (highlighted container)
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(
@@ -3263,7 +4185,6 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                       ),
                     ),
 
-                    // Next sentence
                     if (widget.nextSubtitle != null &&
                         widget.nextSubtitle!.isNotEmpty) ...[
                       const SizedBox(height: 6),
@@ -3278,6 +4199,49 @@ class _WordTranslationSheetState extends State<WordTranslationSheet> {
                   ],
                 ),
               ),
+
+              // ── All-translations result block ────────────────────
+              if (_allTranslationsShown && _allTranslations.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTokens.blue.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTokens.blue.withOpacity(0.2)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '🌐  Full Context Translation',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppTokens.blue,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // Single coherent translation of all lines joined
+                      Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: Text(
+                          _allTranslations['current']!,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppTokens.textPrimary,
+                            fontWeight: FontWeight.w500,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 16),
 
@@ -3397,43 +4361,27 @@ class _SelectableSentence extends StatelessWidget {
           clean.toLowerCase() == highlightedToken!.toLowerCase();
 
       spans.add(
-        WidgetSpan(
-          alignment: PlaceholderAlignment.baseline,
-          baseline: TextBaseline.alphabetic,
-          child: GestureDetector(
-            onTap: () => onTokenTap(token),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
-              decoration: isHighlighted
-                  ? BoxDecoration(
-                      color: AppTokens.teal.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: AppTokens.teal.withOpacity(0.6),
-                        width: 1.2,
-                      ),
-                    )
-                  : null,
-              child: Text(
-                token,
-                style: TextStyle(
-                  fontSize: dimmed ? 13 : 14,
-                  color: isHighlighted
-                      ? AppTokens.teal
-                      : dimmed
-                      ? AppTokens.textMuted.withOpacity(0.6)
-                      : AppTokens.textPrimary,
-                  height: 1.55,
-                  fontStyle: FontStyle.italic,
-                  fontWeight: isHighlighted
-                      ? FontWeight.w700
-                      : dimmed
-                      ? FontWeight.normal
-                      : FontWeight.w500,
-                ),
-              ),
-            ),
+        TextSpan(
+          text: token,
+          style: TextStyle(
+            fontSize: dimmed ? 13 : 14,
+            color: isHighlighted
+                ? AppTokens.teal
+                : dimmed
+                ? AppTokens.textMuted.withOpacity(0.6)
+                : AppTokens.textPrimary,
+            height: 1.55,
+            fontStyle: FontStyle.italic,
+            fontWeight: isHighlighted
+                ? FontWeight.w700
+                : dimmed
+                ? FontWeight.normal
+                : FontWeight.w500,
+            backgroundColor: isHighlighted
+                ? AppTokens.teal.withOpacity(0.15)
+                : null,
           ),
+          recognizer: TapGestureRecognizer()..onTap = () => onTokenTap(token),
         ),
       );
     }
@@ -3468,7 +4416,7 @@ class _TranslationBlock extends StatelessWidget {
         border: Border.all(color: color.withOpacity(0.2)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             label,
@@ -3501,6 +4449,7 @@ class _TranslationBlock extends StatelessWidget {
                       height: 1.6,
                     ),
                     textAlign: TextAlign.right,
+                    textDirection: TextDirection.rtl,
                   ),
                 ),
         ],
@@ -3912,22 +4861,18 @@ class _PhrasePickerSheetState extends State<_PhrasePickerSheet> {
     HapticFeedback.selectionClick();
     setState(() {
       if (_startIndex == null) {
-        // Nothing selected yet — set start
         _startIndex = globalIndex;
         _endIndex = null;
       } else if (_endIndex == null) {
         if (globalIndex == _startIndex) {
-          // Tapped same word — deselect
           _startIndex = null;
         } else {
-          // Set end — always keep start < end
           final lo = globalIndex < _startIndex! ? globalIndex : _startIndex!;
           final hi = globalIndex < _startIndex! ? _startIndex! : globalIndex;
           _startIndex = lo;
           _endIndex = hi;
         }
       } else {
-        // Already have a range — reset and start fresh
         _startIndex = globalIndex;
         _endIndex = null;
       }
@@ -3986,49 +4931,47 @@ class _PhrasePickerSheetState extends State<_PhrasePickerSheet> {
           ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 8,
-          children: tokens.map((token) {
-            final inRange = _isInRange(token.globalIndex);
-            final isEdge =
-                _isStart(token.globalIndex) || _isEnd(token.globalIndex);
+        RichText(
+          text: TextSpan(
+            children: tokens.map((token) {
+              final inRange = _isInRange(token.globalIndex);
+              final isEdge =
+                  _isStart(token.globalIndex) || _isEnd(token.globalIndex);
 
-            return GestureDetector(
-              onTap: () => _onTokenTap(token.globalIndex),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: inRange
-                      ? (isEdge
-                            ? AppTokens.teal
-                            : AppTokens.teal.withOpacity(0.18))
-                      : AppTokens.bgDeep,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: inRange ? AppTokens.teal : AppTokens.border,
-                    width: inRange ? 1.5 : 1,
+              return WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: GestureDetector(
+                  onTap: () => _onTokenTap(token.globalIndex),
+                  child: Container(
+                    decoration: inRange
+                        ? BoxDecoration(
+                            color: isEdge
+                                ? AppTokens.teal
+                                : AppTokens.teal.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(4),
+                          )
+                        : null,
+                    child: Text(
+                      '${token.display} ',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.8,
+                        fontWeight: inRange
+                            ? FontWeight.w700
+                            : FontWeight.normal,
+                        color: inRange
+                            ? (isEdge ? Colors.white : AppTokens.teal)
+                            : (sectionKey == 'current'
+                                  ? AppTokens.textPrimary
+                                  : AppTokens.textSecondary),
+                      ),
+                    ),
                   ),
                 ),
-                child: Text(
-                  token.display,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: inRange ? FontWeight.w700 : FontWeight.normal,
-                    color: inRange
-                        ? (isEdge ? Colors.white : AppTokens.teal)
-                        : (sectionKey == 'current'
-                              ? AppTokens.textPrimary
-                              : AppTokens.textSecondary),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
+              );
+            }).toList(),
+          ),
         ),
       ],
     );
@@ -4036,153 +4979,192 @@ class _PhrasePickerSheetState extends State<_PhrasePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final mediaQuery = MediaQuery.of(context);
+    final bottomPadding = mediaQuery.padding.bottom;
+    // Cap the sheet at 90% of screen height so it never overflows in
+    // landscape or on small devices.
+    final maxHeight = mediaQuery.size.height * 0.9;
     final hasSelection = _startIndex != null;
     final phrase = _selectedPhrase;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTokens.bgCard,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: AppTokens.border),
-      ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomPadding),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Drag handle ──────────────────────────────────────
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppTokens.border,
-                borderRadius: BorderRadius.circular(2),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTokens.bgCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: AppTokens.border),
+        ),
+        // Let the Column be as tall as needed; scroll handles overflow.
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Drag handle ──────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTokens.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
+            const SizedBox(height: 16),
 
-          // ── Header ──────────────────────────────────────────
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: AppTokens.accent.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(
-                  Icons.text_fields_rounded,
-                  size: 16,
-                  color: AppTokens.accent,
-                ),
+            // ── Header (never scrolls away) ──────────────────────
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: AppTokens.accent.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(
+                      Icons.text_fields_rounded,
+                      size: 16,
+                      color: AppTokens.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Select a Phrase',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppTokens.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Tap first word, then last word',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppTokens.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    color: AppTokens.textSecondary,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              const Expanded(
+            ),
+            const SizedBox(height: 16),
+
+            // ── Scrollable word chips ────────────────────────────
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Select a Phrase',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTokens.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      'Tap first word, then last word',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppTokens.textMuted,
-                      ),
-                    ),
+                    if (widget.prevSubtitle != null &&
+                        widget.prevSubtitle!.isNotEmpty) ...[
+                      _buildSection('PREVIOUS', 'prev', AppTokens.textMuted),
+                      const SizedBox(height: 16),
+                    ],
+                    _buildSection('CURRENT', 'current', AppTokens.teal),
+                    if (widget.nextSubtitle != null &&
+                        widget.nextSubtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      _buildSection('NEXT', 'next', AppTokens.textMuted),
+                    ],
+                    const SizedBox(height: 20),
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded, size: 20),
-                color: AppTokens.textSecondary,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
+            ),
 
-          // ── Word chips ───────────────────────────────────────
-          if (widget.prevSubtitle != null &&
-              widget.prevSubtitle!.isNotEmpty) ...[
-            _buildSection('PREVIOUS', 'prev', AppTokens.textMuted),
-            const SizedBox(height: 16),
+            // ── Bottom: preview + confirm (never scrolls away) ───
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + bottomPadding),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Selected phrase preview
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: hasSelection
+                          ? AppTokens.teal.withOpacity(0.07)
+                          : AppTokens.bgDeep,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: hasSelection
+                            ? AppTokens.teal.withOpacity(0.35)
+                            : AppTokens.border,
+                      ),
+                    ),
+                    child: Text(
+                      phrase.isEmpty ? 'No phrase selected yet…' : '"$phrase"',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: phrase.isEmpty
+                            ? AppTokens.textMuted
+                            : AppTokens.textPrimary,
+                        fontStyle: phrase.isEmpty
+                            ? FontStyle.italic
+                            : FontStyle.normal,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Confirm button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: _canConfirm
+                          ? () => Navigator.pop(context, phrase)
+                          : null,
+                      icon: const Icon(Icons.translate_rounded, size: 18),
+                      label: const Text(
+                        'Translate this phrase',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTokens.teal,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: AppTokens.bgElevated,
+                        disabledForegroundColor: AppTokens.textMuted,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-          _buildSection('CURRENT', 'current', AppTokens.teal),
-          if (widget.nextSubtitle != null &&
-              widget.nextSubtitle!.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            _buildSection('NEXT', 'next', AppTokens.textMuted),
-          ],
-
-          const SizedBox(height: 20),
-
-          // ── Selected phrase preview ──────────────────────────
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: hasSelection
-                  ? AppTokens.teal.withOpacity(0.07)
-                  : AppTokens.bgDeep,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: hasSelection
-                    ? AppTokens.teal.withOpacity(0.35)
-                    : AppTokens.border,
-              ),
-            ),
-            child: Text(
-              phrase.isEmpty ? 'No phrase selected yet…' : '"$phrase"',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: phrase.isEmpty
-                    ? AppTokens.textMuted
-                    : AppTokens.textPrimary,
-                fontStyle: phrase.isEmpty ? FontStyle.italic : FontStyle.normal,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          // ── Confirm button ───────────────────────────────────
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _canConfirm
-                  ? () => Navigator.pop(context, phrase)
-                  : null,
-              icon: const Icon(Icons.translate_rounded, size: 18),
-              label: const Text(
-                'Translate this phrase',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTokens.teal,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: AppTokens.bgElevated,
-                disabledForegroundColor: AppTokens.textMuted,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

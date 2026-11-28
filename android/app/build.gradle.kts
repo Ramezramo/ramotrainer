@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.ramotrainer"
+    namespace = "com.example.ramotrainer3"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
